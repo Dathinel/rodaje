@@ -83,7 +83,12 @@ internal sealed partial class TimelineScheduler
         // Saltar de keyframe en keyframe a más de 16× es lo pedido, no una pérdida.
         if (layer.CountDrops && running && !approximate && layer.CurrentMedia == media && layer.Current is { } previous)
         {
-            layer.Dropped += forward ? clip.ShownBetween(previous.Index, frame.Index) : clip.ShownBetween(frame.Index, previous.Index);
+            long lost = forward ? clip.ShownBetween(previous.Index, frame.Index) : clip.ShownBetween(frame.Index, previous.Index);
+            layer.Dropped += lost;
+            if (lost > 0 && variant is { IsProxy: false })
+            {
+                NoteDrops(media, lost);
+            }
         }
 
         bool replacement = layer.CurrentMedia == media && layer.Current?.Index == frame.Index;

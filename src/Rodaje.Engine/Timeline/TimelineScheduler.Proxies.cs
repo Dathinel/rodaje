@@ -31,6 +31,47 @@ internal sealed partial class TimelineScheduler
         }
     }
 
+    /// <summary>Cuadros perdidos del original que, seguidos, dicen que este equipo no lo reproduce a tiempo.</summary>
+    internal const int SlowDropThreshold = 12;
+
+    private static readonly long SlowDropWindow = 10 * System.Diagnostics.Stopwatch.Frequency;
+
+    /// <summary>
+    /// Bajo el candado. Si el original pierde <see cref="SlowDropThreshold"/> cuadros sin 10 s de respiro, se le dice al
+    /// resolvedor: el proxy se genera solo y la vista previa lo toma al terminar (también en Auto).
+    /// </summary>
+    private void NoteDrops(MediaState media, long lost)
+    {
+        if (_resolver is null || _proxyUsage == ProxyUsage.Never || media.SlowReported || media.IsStillImage)
+        {
+            return;
+        }
+
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        media.OriginalDrops = now - media.LastOriginalDrop > SlowDropWindow ? lost : media.OriginalDrops + lost;
+        media.LastOriginalDrop = now;
+        if (media.OriginalDrops < SlowDropThreshold)
+        {
+            return;
+        }
+
+        media.SlowReported = true;
+        MediaSourceResolver resolver = _resolver;
+        string path = media.Key.Path;
+        // Fuera del candado: avisa estados y puede encolar el proxy.
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                resolver.ReportSlow(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
+                or ObjectDisposedException)
+            {
+            }
+        });
+    }
+
     /// <summary>En el ejecutor de servicio: vuelve a resolver el medio y, si cambió de archivo, retira sus decodificadores.</summary>
     private void Reresolve(MediaState media, int layers)
     {

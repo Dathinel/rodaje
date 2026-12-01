@@ -154,6 +154,26 @@ public sealed class MediaSourceResolverTests : IDisposable
     }
 
     [Fact]
+    public void A_light_clip_that_dropped_frames_here_is_recommended_now_and_in_the_next_session()
+    {
+        var light = new ProxyCandidate(1080, 1920, "h264", 8, Rational.Fps30);
+        using (var resolver = new MediaSourceResolver(_store, generator: null))
+        {
+            Assert.False(resolver.Assess(_source, light).IsRecommended);
+
+            resolver.ReportSlow(_source);
+
+            ProxyRecommendation? after = resolver.GetStatus(_source).Recommendation;
+            Assert.True(after!.Reasons.HasFlag(ProxyReasons.SlowDecode));
+            Assert.Contains("perdió cuadros", after.Explanations[^1]);
+        }
+
+        using var next = new MediaSourceResolver(_store, generator: null);
+        Assert.True(next.Assess(_source, light).IsRecommended);
+        Assert.False(next.Assess(_source + ".otro", light).IsRecommended);
+    }
+
+    [Fact]
     public void Assess_does_not_hide_a_ready_proxy()
     {
         CommitFake();
