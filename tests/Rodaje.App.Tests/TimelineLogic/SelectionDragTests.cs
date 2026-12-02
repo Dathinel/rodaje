@@ -51,6 +51,108 @@ public class SelectionDragTests
         return drag;
     }
 
+    private static ClipDragSession StartTrim(EditorSession session, Clip clip, DragOperation edge, DragOptions options)
+    {
+        var drag = new ClipDragSession(session, new ClipDrag(session.Project, session.SequenceId, clip.Id, edge,
+            edge == DragOperation.TrimStart ? clip.Start : clip.End, options, null, selection: session.SelectedClipIds));
+        drag.Begin();
+        return drag;
+    }
+
+    [Fact]
+    public void RecortarElBordeDeUnoRecortaElMismoBordeDeTodosLosSeleccionados_EnPistasDistintas() => UiThread.Run(async () =>
+    {
+        EditorSession session = await Timeline();
+        string before = All(session);
+        int steps = session.History.Count;
+        Clip c = Named(session, "c");
+        session.Select([c.Id, Named(session, "muda").Id]);
+
+        ClipDragSession drag = StartTrim(session, c, DragOperation.TrimEnd, Options(session, magnetic: false));
+        drag.Move(S(24), Row(session, session.MainTrack!));
+        drag.Move(S(23), Row(session, session.MainTrack!));
+        drag.Complete();
+
+        Assert.Equal("a@0-10 b@10-20 c@20-23", Layout(session, session.MainTrack!));
+        Assert.Equal("muda@30-32", Layout(session, session.Sequence.VideoTracks[1]));
+        Assert.Equal("a@0-10 b@10-20 c@20-23", Layout(session, session.Sequence.AudioTracks[0]));
+        Assert.Equal(steps + 1, session.History.Count);
+        session.Undo();
+        Assert.Equal(before, All(session));
+
+        // El borde de entrada, igual: los dos empiezan dos segundos más tarde.
+        ClipDragSession start = StartTrim(session, Named(session, "muda"), DragOperation.TrimStart, Options(session, magnetic: false));
+        start.Move(S(32), Row(session, session.Sequence.VideoTracks[1]));
+        start.Complete();
+        Assert.Equal("a@0-10 b@10-20 c@22-25", Layout(session, session.MainTrack!));
+        Assert.Equal("muda@32-34", Layout(session, session.Sequence.VideoTracks[1]));
+    });
+
+    [Fact]
+    public void RecortarVariosDeLaMismaPista_SinRippleCadaUnoEnSuSitio_YConLaPrincipalMagneticaSeCierranLosHuecos() => UiThread.Run(async () =>
+    {
+        EditorSession session = await Timeline();
+        string before = All(session);
+        session.Select([Named(session, "a").Id, Named(session, "b").Id]);
+
+        ClipDragSession drag = StartTrim(session, Named(session, "b"), DragOperation.TrimEnd, Options(session, magnetic: false));
+        drag.Move(S(18), Row(session, session.MainTrack!));
+        drag.Complete();
+        Assert.Equal("a@0-8 b@10-18 c@20-25", Layout(session, session.MainTrack!));
+        Assert.Equal("a@0-8 b@10-18 c@20-25", Layout(session, session.Sequence.AudioTracks[0]));
+
+        // Sin ripple no se montan sobre el vecino: alargar «a» chocaría con «b», así que no se alarga ninguno más de lo que cabe.
+        ClipDragSession grow = StartTrim(session, Named(session, "b"), DragOperation.TrimEnd, Options(session, magnetic: false));
+        grow.Move(S(25), Row(session, session.MainTrack!));
+        grow.Complete();
+        Assert.Equal("a@0-10 b@10-20 c@20-25", Layout(session, session.MainTrack!));
+
+        session.Undo();
+        session.Undo();
+        Assert.Equal(before, All(session));
+        int steps = session.History.Count;
+        ClipDragSession ripple = StartTrim(session, Named(session, "b"), DragOperation.TrimEnd, Options(session, magnetic: true));
+        ripple.Move(S(19), Row(session, session.MainTrack!));
+        ripple.Move(S(18), Row(session, session.MainTrack!));
+        ripple.Move(S(18), Row(session, session.MainTrack!));
+        ripple.Complete();
+        Assert.Equal("a@0-8 b@8-16 c@16-21", Layout(session, session.MainTrack!));
+        Assert.Equal(steps + 1, session.History.Count);
+        session.Undo();
+        Assert.Equal(before, All(session));
+    });
+
+    [Fact]
+    public void ElRecorteEnGrupoSeDetieneDondeAUnoSeLeAcabaElMaterial_YNoTocaPistasBloqueadas() => UiThread.Run(async () =>
+    {
+        EditorSession session = await Timeline();
+        string before = All(session);
+        Clip muda = Named(session, "muda");
+        session.Select([Named(session, "c").Id, muda.Id]);
+
+        // «c» usa todo su medio: no puede alargarse, así que «muda» (que tiene 4 s más) tampoco.
+        ClipDragSession blocked = StartTrim(session, muda, DragOperation.TrimEnd, Options(session, magnetic: false));
+        blocked.Move(S(37), Row(session, session.Sequence.VideoTracks[1]));
+        blocked.Complete();
+        Assert.Equal(before, All(session));
+
+        // Con 2 s de margen en «c», los dos se alargan 2 s aunque se pidan 3.
+        Assert.True(session.Execute(Edits.Trim(session.SequenceId, Named(session, "c").Id, Rodaje.Core.Editing.TrimEdge.Out, S(-2))));
+        ClipDragSession capped = StartTrim(session, muda, DragOperation.TrimEnd, Options(session, magnetic: false));
+        capped.Move(S(37), Row(session, session.Sequence.VideoTracks[1]));
+        capped.Complete();
+        Assert.Equal("a@0-10 b@10-20 c@20-25", Layout(session, session.MainTrack!));
+        Assert.Equal("muda@30-36", Layout(session, session.Sequence.VideoTracks[1]));
+
+        // Con la pista de «muda» bloqueada, recortar «c» no la toca.
+        Assert.True(session.Execute(Edits.SetTrackState(session.SequenceId, session.Sequence.VideoTracks[1].Id, locked: true)));
+        ClipDragSession locked = StartTrim(session, Named(session, "c"), DragOperation.TrimEnd, Options(session, magnetic: false));
+        locked.Move(S(22), Row(session, session.MainTrack!));
+        locked.Complete();
+        Assert.Equal("a@0-10 b@10-20 c@20-22", Layout(session, session.MainTrack!));
+        Assert.Equal("muda@30-36", Layout(session, session.Sequence.VideoTracks[1]));
+    });
+
     [Fact]
     public void ArrastrarUnoMueveATodaLaSeleccion_EnUnPaso() => UiThread.Run(async () =>
     {
