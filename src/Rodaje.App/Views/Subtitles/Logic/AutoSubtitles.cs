@@ -83,6 +83,27 @@ internal static class AutoSubtitles
         return null;
     }
 
+    /// <summary>
+    /// Todos los clips con voz de la selección, en su orden y sin repetir: de cada uno, el de audio (él mismo o el enlazado
+    /// de un video) o, si no lo tiene aparte, el propio video con sonido.
+    /// </summary>
+    public static IReadOnlyList<Clip> TargetClips(Sequence sequence, IReadOnlyList<string> selection, Func<Clip, bool> hasAudio)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(hasAudio);
+        var clips = new List<Clip>();
+        foreach (string id in selection)
+        {
+            if (TargetClip(sequence, [id], hasAudio) is { } clip && !clips.Exists(c => c.Id == clip.Id))
+            {
+                clips.Add(clip);
+            }
+        }
+
+        return clips;
+    }
+
     /// <summary>Tramo del medio que se entrega: el que usa el clip.</summary>
     public static (Time Start, Time End) Window(Clip clip) => ClipAudioMap.SourceWindow(clip);
 

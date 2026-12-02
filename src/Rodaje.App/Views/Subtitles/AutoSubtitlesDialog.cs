@@ -43,8 +43,8 @@ internal static class AutoSubtitlesDialog
     public static async Task ShowAsync(EditorServices services, LongActionScope? scope = null)
     {
         EditorSession session = services.Session;
-        if (AutoSubtitles.TargetClip(session.Sequence, session.SelectedClipIds, c => ClipAudioSource.HasAudio(session, c)) is not { } clip
-            || services.Shell.XamlRoot is not { } root)
+        IReadOnlyList<Clip> selected = AutoSubtitles.TargetClips(session.Sequence, session.SelectedClipIds, c => ClipAudioSource.HasAudio(session, c));
+        if (selected.Count == 0 || services.Shell.XamlRoot is not { } root)
         {
             session.Notify(NotificationSeverity.Informational, Title, "Selecciona un clip con voz (un video con sonido o un clip de audio).");
             return;
@@ -56,27 +56,45 @@ internal static class AutoSubtitlesDialog
             return;
         }
 
-        if (clip.Speed is { Freeze: true } || session.Project.FindMedia(clip.MediaId) is not { } media)
+        // Se transcribe el medio entero (D-061): la transcripción se guarda y sirve para todos sus clips, así que varios
+        // clips del mismo medio son una sola pasada. Un medio de más de tres horas no cabe: se transcribe cada clip, sin guardarla.
+        var works = new List<(Clip Clip, MediaRef Media, bool WholeMedia, (Time Start, Time End) Window)>();
+        bool tooLong = false;
+        foreach (Clip candidate in selected)
         {
-            session.Notify(NotificationSeverity.Informational, Title, "Un fotograma congelado no tiene voz que transcribir.");
-            return;
+            if (candidate.Speed is { Freeze: true } || session.Project.FindMedia(candidate.MediaId) is not { } found)
+            {
+                continue;
+            }
+
+            (Time Start, Time End) whole = MediaTranscriber.Window(found);
+            bool all = whole.End > whole.Start && whole.End - whole.Start <= ModuleMedia.MaxAudioSpan;
+            (Time Start, Time End) span = all ? whole : AutoSubtitles.Window(candidate);
+            if (span.End <= span.Start || span.End - span.Start > ModuleMedia.MaxAudioSpan)
+            {
+                tooLong = true;
+                continue;
+            }
+
+            works.Add((candidate, found, all, span));
         }
 
-        // Se transcribe el medio entero (D-061): la transcripción se guarda y sirve para todos sus clips. Un medio de más
-        // de tres horas no cabe: se transcribe solo el clip, como antes, sin guardarla.
-        (Time Start, Time End) whole = MediaTranscriber.Window(media);
-        bool wholeMedia = whole.End > whole.Start && whole.End - whole.Start <= ModuleMedia.MaxAudioSpan;
-        (Time Start, Time End) window = wholeMedia ? whole : AutoSubtitles.Window(clip);
-        if (window.End <= window.Start || window.End - window.Start > ModuleMedia.MaxAudioSpan)
+        if (works.Count == 0)
         {
-            session.Notify(NotificationSeverity.Informational, Title, "El clip dura más de tres horas: córtalo y transcribe cada parte.");
+            session.Notify(NotificationSeverity.Informational, Title, tooLong
+                ? "El clip dura más de tres horas: córtalo y transcribe cada parte."
+                : "Un fotograma congelado no tiene voz que transcribir.");
             return;
         }
 
         session.Pause();
         string sequenceId = session.SequenceId;
         Rational frameRate = session.Sequence.FrameRate;
-        double clipSeconds = Math.Max(1e-6, clip.Duration.ToSeconds());
+        Time firstStart = works.Min(w => w.Clip.Start);
+        double clipSeconds = Math.Max(1e-6, (works.Max(w => w.Clip.End) - firstStart).ToSeconds());
+        // Lo que de verdad pasa por el módulo: cada medio entero una vez, o el tramo de cada clip suelto.
+        Time toTranscribe = works.Where(w => !w.WholeMedia).Aggregate(Time.Zero, (t, w) => t + (w.Window.End - w.Window.Start))
+            + works.Where(w => w.WholeMedia).DistinctBy(w => w.Media.Id).Aggregate(Time.Zero, (t, w) => t + (w.Window.End - w.Window.Start));
 
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
         // Textos sueltos en las listas (como en los demás diálogos de análisis): sin enlaces a propiedades que AOT recorte.
@@ -89,7 +107,7 @@ internal static class AutoSubtitlesDialog
         };
         panel.Children.Add(language);
         var advice = new Views.Shared.AiAdvicePanel();
-        advice.Show(AutoSubtitles.Estimate(modules, module, window));
+        advice.Show(AutoSubtitles.Estimate(modules, module, (Time.Zero, toTranscribe)));
         panel.Children.Add(advice.Panel);
 
         var again = new Button { Content = "Transcribir de nuevo", IsEnabled = false, Margin = new Thickness(0, 4, 0, 4) };
@@ -116,8 +134,8 @@ internal static class AutoSubtitlesDialog
         ModuleJob? job = null;
         // La propuesta se descarta al empezar cada transcripción: si la nueva falla o se cancela, no queda la anterior.
         var draft = new TranscriptionDraft();
-        // La transcripción nueva del medio, si esta vez se pidió al módulo: se guarda en el mismo paso que los subtítulos.
-        MediaTranscript? fresh = null;
+        // Las transcripciones nuevas de cada medio, si esta vez se pidieron al módulo: se guardan en el mismo paso que los subtítulos.
+        var fresh = new Dictionary<string, MediaTranscript>();
         bool fromStored = false;
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -139,7 +157,7 @@ internal static class AutoSubtitlesDialog
             labels = [.. shown.Select(c => $"{AutoSubtitles.Range(c.Start, c.End)}   {c.Text.Replace('\n', ' ')}")];
             list.ItemsSource = labels;
             AnalysisUi.DrawRanges(bar, clipSeconds,
-                shown.Select(c => new TimeRange((c.Start - clip.Start).ToSeconds(), (c.End - clip.Start).ToSeconds())),
+                shown.Select(c => new TimeRange((c.Start - firstStart).ToSeconds(), (c.End - firstStart).ToSeconds())),
                 ThemeResources.Color("BeatMarkColor"));
         }
 
@@ -157,40 +175,45 @@ internal static class AutoSubtitlesDialog
             timer.Start();
             try
             {
-                fresh = null;
-                MediaTranscript? stored = force || !wholeMedia ? null : MediaTranscriber.Reusable(session.Project, media.Id, wanted);
-                fromStored = stored is not null;
-                IReadOnlyList<SpeechSegment> segments;
-                string? found;
-                if (stored is not null)
+                fresh.Clear();
+                fromStored = true;
+                var segments = new List<SpeechSegment>();
+                string? found = null;
+                foreach ((Clip clip, MediaRef media, bool wholeMedia, (Time Start, Time End) window) in works)
                 {
-                    segments = AutoSubtitles.ToSequence(clip, stored);
-                    found = stored.Language;
-                }
-                else
-                {
+                    MediaTranscript? stored = !wholeMedia ? null
+                        : fresh.GetValueOrDefault(media.Id) ?? (force ? null : MediaTranscriber.Reusable(session.Project, media.Id, wanted));
+                    if (stored is not null)
+                    {
+                        segments.AddRange(AutoSubtitles.ToSequence(clip, stored));
+                        found ??= stored.Language;
+                        continue;
+                    }
+
+                    fromStored = false;
                     Transcript transcript = await AutoSubtitles.RunAsync(modules, module, media.Path, window, wanted,
                         $"Subtítulos de «{media.Name}»", cancel.Token, j => job = j);
-                    found = transcript.Language;
+                    found ??= transcript.Language;
                     if (wholeMedia)
                     {
                         string model = AutoSubtitles.Plan(modules, module) is { } plan ? Path.GetFileNameWithoutExtension(AiParameters.WhisperFile(plan.Subtitles.Model)) : "whisper";
-                        fresh = MediaTranscriber.FromTranscript(transcript, media, "transcript-" + Guid.NewGuid().ToString("N"), wanted, model, DateTime.UtcNow);
-                        segments = AutoSubtitles.ToSequence(clip, fresh);
+                        fresh[media.Id] = MediaTranscriber.FromTranscript(transcript, media, "transcript-" + Guid.NewGuid().ToString("N"), wanted, model, DateTime.UtcNow);
+                        segments.AddRange(AutoSubtitles.ToSequence(clip, fresh[media.Id]));
                     }
                     else
                     {
-                        segments = AutoSubtitles.ToSequence(clip, transcript);
+                        segments.AddRange(AutoSubtitles.ToSequence(clip, transcript));
                     }
                 }
 
+                segments.Sort((a, b) => a.Start.CompareTo(b.Start));
                 IReadOnlyList<SubtitleCue> cues = AutoSubtitles.Cues(segments, frameRate);
                 draft.Complete(wanted, segments, cues);
                 _language = wanted;
                 Show(cues);
                 string origin = fromStored ? " de la transcripción guardada" : "";
                 status.Text = cues.Count == 0
-                    ? "No se oyó voz en el clip."
+                    ? (works.Count > 1 ? "No se oyó voz en los clips." : "No se oyó voz en el clip.")
                     : string.Create(SpanishNumbers.Format, $"{cues.Count} subtítulos{origin}{(found is { Length: > 0 } && wanted == "auto" ? $" (idioma: {found})" : "")}. Revísalos y aplica.");
             }
             catch (OperationCanceledException)
@@ -265,9 +288,7 @@ internal static class AutoSubtitlesDialog
         IReadOnlyList<SubtitleCue> applied = draft.Cues;
         var proposal = new ModuleProposal(AutoSubtitles.Description, sequenceId,
             [.. applied.Select(c => new PreviewMark(PreviewMarkKind.Clip, c.Start, c.End, c.Text))],
-            _ => fresh is { } transcript
-                ? [new SetTranscriptCommand(media.Id, transcript), AutoSubtitles.Command(sequenceId, chosen, SubtitleStyles.NewSubtitle())]
-                : [AutoSubtitles.Command(sequenceId, chosen, SubtitleStyles.NewSubtitle())]);
+            _ => [.. fresh.Select(f => (ICommand)new SetTranscriptCommand(f.Key, f.Value)), AutoSubtitles.Command(sequenceId, chosen, SubtitleStyles.NewSubtitle())]);
         if (services.Proposals is { } proposals)
         {
             proposals.Show(proposal);

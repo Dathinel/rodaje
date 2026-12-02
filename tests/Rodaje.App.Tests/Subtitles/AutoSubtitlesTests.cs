@@ -106,6 +106,16 @@ public sealed class AutoSubtitlesTests
     }
 
     [Fact]
+    public void TargetClips_TakesEverySelectedClipWithVoice_Once()
+    {
+        Sequence s = Talk().Sequences[0];
+        // El video y su audio enlazado son el mismo clip con voz: no se transcribe dos veces.
+        Assert.Equal(["a"], AutoSubtitles.TargetClips(s, ["v", "a"], _ => true).Select(c => c.Id));
+        Assert.Empty(AutoSubtitles.TargetClips(s, ["v", "a"], _ => false));
+        Assert.Empty(AutoSubtitles.TargetClips(s, ["no-existe"], _ => true));
+    }
+
+    [Fact]
     public void ToSequence_MapsBufferSecondsToTheTimeline_AndSpreadsMissingWords()
     {
         Clip clip = Talk().Sequences[0].GetClip("a").Clip;
