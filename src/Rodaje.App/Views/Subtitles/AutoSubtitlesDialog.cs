@@ -89,6 +89,7 @@ internal static class AutoSubtitlesDialog
 
         session.Pause();
         string sequenceId = session.SequenceId;
+        ClipGenerator template = SubtitleStyles.NewSubtitle(session.Sequence);
         Rational frameRate = session.Sequence.FrameRate;
         Time firstStart = works.Min(w => w.Clip.Start);
         double clipSeconds = Math.Max(1e-6, (works.Max(w => w.Clip.End) - firstStart).ToSeconds());
@@ -288,7 +289,7 @@ internal static class AutoSubtitlesDialog
         IReadOnlyList<SubtitleCue> applied = draft.Cues;
         var proposal = new ModuleProposal(AutoSubtitles.Description, sequenceId,
             [.. applied.Select(c => new PreviewMark(PreviewMarkKind.Clip, c.Start, c.End, c.Text))],
-            _ => [.. fresh.Select(f => (ICommand)new SetTranscriptCommand(f.Key, f.Value)), AutoSubtitles.Command(sequenceId, chosen, SubtitleStyles.NewSubtitle())]);
+            _ => [.. fresh.Select(f => (ICommand)new SetTranscriptCommand(f.Key, f.Value)), AutoSubtitles.Command(sequenceId, chosen, template)]);
         if (services.Proposals is { } proposals)
         {
             proposals.Show(proposal);
