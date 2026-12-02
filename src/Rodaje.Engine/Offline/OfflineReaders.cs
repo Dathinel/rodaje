@@ -802,7 +802,22 @@ internal sealed class OfflineReaders : IDisposable
     /// El último cuadro del flujo de video. El clip puede durar más que él: la duración del medio es la del contenedor,
     /// que sigue al flujo más largo (un audio que acaba un cuadro después), y ahí se congela el último cuadro.
     /// </summary>
-    private static long LastFrame(IClipVideo video) => video.Stream.FrameCount > 0 ? video.Stream.FrameCount - 1 : long.MaxValue;
+    /// <remarks>
+    /// Con cuadros variables los índices van a la tasa nominal y el contenedor cuenta menos cuadros de los que caben en la
+    /// duración del flujo (un móvil a 60 con media 57): acotar solo al conteo congelaba el final del archivo en un cuadro
+    /// anterior. Vale lo mismo que acepta <c>VideoDecoder</c> al final del flujo: el conteo o la duración, lo que llegue más lejos.
+    /// </remarks>
+    private static long LastFrame(IClipVideo video)
+    {
+        Rodaje.Media.Probe.VideoStreamInfo stream = video.Stream;
+        if (stream.FrameCount <= 0)
+        {
+            return long.MaxValue;
+        }
+
+        long timed = stream.Duration > Time.Zero ? (stream.Duration - Time.FromTicks(1)).ToFrames(stream.FrameRate) : 0;
+        return Math.Max(stream.FrameCount - 1, timed);
+    }
 
     private DecodedFrame? Exact(IClipVideo video, long index)
     {
