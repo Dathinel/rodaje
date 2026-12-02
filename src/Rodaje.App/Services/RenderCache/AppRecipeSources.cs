@@ -77,7 +77,10 @@ internal sealed class AppRecipeSources(IEffectContent? content, Func<GeneratedCo
         string reference = key.Reference;
         if (LutReference.IsFile(reference))
         {
-            return LutReference.ResolveFile(reference, projectDirectory) is { } file ? FileHash(file) : null;
+            // Un video gris de máscara cuenta con sus tramos añadidos (MatteSegments): al llegar uno, lo ya calculado caduca.
+            return LutReference.ResolveFile(reference, projectDirectory) is not { } file || FileHash(file) is not { } hash ? null
+                : !file.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase) ? hash
+                : hash + string.Concat(MatteSegments.Find(file).Select(s => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"+{s.First}:{s.Count}")));
         }
 
         if (global::Rodaje.Packages.PackageReference.TryParse(reference, out _))

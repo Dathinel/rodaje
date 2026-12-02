@@ -123,6 +123,13 @@ public sealed class EffectContent : IAwaitableEffectContent
     /// <summary>Olvida lo leído de un video de máscara que se acaba de escribir de nuevo.</summary>
     public void ForgetMatte(string path) => _mattes.Forget(path);
 
+    /// <summary>El video de máscara ganó un tramo (<see cref="MatteSegments"/>): se vuelve a leer y, en pausa, a componer.</summary>
+    internal void RefreshMatte(string path)
+    {
+        _mattes.Forget(path);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Cierra los videos de máscara abiertos: se abrió otro proyecto (o el mismo de nuevo).</summary>
     public void CloseMattes() => _mattes.Clear();
 
