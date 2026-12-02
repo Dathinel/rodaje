@@ -443,6 +443,13 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
             return;
         }
 
+        if (tag == "removeBackground")
+        {
+            // La misma acción de Herramientas › Imagen › Quitar fondo, sobre lo seleccionado: su diálogo, avance, cancelar y deshacer.
+            _services.Shortcuts.Invoke(Vision.VisionCommands.RemoveBackground);
+            return;
+        }
+
         EditorSession session = _services.Session;
         double side = 0.35;
         SequenceEditCommand? Add(Clip target) => tag switch

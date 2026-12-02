@@ -76,6 +76,7 @@
                             <MenuFlyoutItem Text="Estrella de 5 puntas" Tag="star" Click="OnAddClick" />
                             <MenuFlyoutItem Text="Línea (pluma de dos puntos)" Tag="line" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Sujeto (Quitar fondo)" Tag="removeBackground" Click="OnAddClick" />
                             <MenuFlyoutItem x:Name="FromSubjectItem" Text="Sujeto de «Quitar fondo» como Bézier" Tag="subject" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Desenfocar una zona (caras, matrículas)" Tag="blur" Click="OnAddClick" />
