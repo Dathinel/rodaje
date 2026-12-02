@@ -30,6 +30,31 @@ public sealed class TimelineProTests
     private static string Muted(EditorSession session) => session.Project.Media.First(m => m.Name == "muda").Id;
 
     [Fact]
+    public void La_seccion_y_la_nota_van_a_la_seleccion_en_un_paso_y_se_elige_por_seccion() => UiThread.Run(async () =>
+    {
+        EditorSession session = await ThreeClips();
+        List<Clip> main = session.MainTrack!.Clips;
+        session.Select([main[0].Id, main[2].Id]);
+        int steps = session.History.Count;
+
+        Assert.True(session.SetSelectionSection("Fondo"));
+        Assert.True(session.SetSelectionNote("Cambiar la toma"));
+
+        Assert.Equal(steps + 2, session.History.Count);
+        Assert.Equal(["Fondo", null, "Fondo"], main.Select(c => c.Section));
+        Assert.Equal(["Cambiar la toma", null, "Cambiar la toma"], main.Select(c => c.Note));
+
+        session.Select([main[1].Id]);
+        session.SelectSection("Fondo");
+        Assert.Equal(new[] { main[0].Id, main[2].Id }.Order(), session.SelectedClipIds.Order());
+
+        Assert.True(session.SetSelectionSection(null));
+        Assert.All(main, c => Assert.Null(c.Section));
+        session.Undo();
+        Assert.Equal("Fondo", session.MainTrack.Clips[0].Section);
+    });
+
+    [Fact]
     public void Un_clip_agrupado_arrastra_a_su_grupo_en_un_paso() => UiThread.Run(async () =>
     {
         EditorSession session = await ThreeClips();

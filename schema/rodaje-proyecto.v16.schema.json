@@ -426,6 +426,18 @@
                           "null"
                         ]
                       },
+                      "section": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "speed": {
                         "type": [
                           "object",

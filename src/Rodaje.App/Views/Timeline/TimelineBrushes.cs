@@ -173,6 +173,25 @@ internal sealed class TimelineBrushes
         return brushes;
     }
 
+    private readonly Dictionary<string, Brush> _sections = new(StringComparer.Ordinal);
+
+    /// <summary>El papel de la nota de un clip y la tinta de la nota y de la etiqueta de sección: fijos, para leerse sobre cualquier color de clip y en los dos temas.</summary>
+    public Brush NotePaper { get; } = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xFF, 0xF3, 0xA3));
+
+    public Brush TagInk { get; } = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x1F, 0x1B, 0x00));
+
+    /// <summary>El fondo de la etiqueta de una sección (<see cref="ClipTags.SectionColor"/>); se crea una vez por nombre.</summary>
+    public Brush Section(string name)
+    {
+        if (!_sections.TryGetValue(name, out Brush? brush))
+        {
+            (byte r, byte g, byte b) = ClipTags.SectionColor(name);
+            _sections[name] = brush = new SolidColorBrush(ColorHelper.FromArgb(0xFF, r, g, b));
+        }
+
+        return brush;
+    }
+
     private static Brush Get(string key) => (Brush)Application.Current.Resources[key];
 
     private static Color Color(Brush brush) => brush is SolidColorBrush solid ? solid.Color : Colors.Gray;

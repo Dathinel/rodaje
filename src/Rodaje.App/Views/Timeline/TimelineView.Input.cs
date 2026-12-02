@@ -282,6 +282,7 @@ internal sealed partial class TimelineView
                 TimelineHit hover = TimelineHitTest.Hit(layout, Viewport, p.X, ContentY(p.Y));
                 UpdateCursor(hover, HitTransition(layout, p).Kind, overFadeHandle: State.Tool == TimelineTool.Normal && FadeHandleAt(hover, p) is not null);
                 _renderer.PlaceCursorBadge(Badge(hover, e.KeyModifiers), p.X, p.Y);
+                ShowNoteTip(hover.Clip?.Note);
                 return;
             case PointerMode.Pan:
                 Viewport.ScrollX -= p.X - _pressPoint.X;

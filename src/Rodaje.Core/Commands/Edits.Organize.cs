@@ -13,6 +13,20 @@ public static partial class Edits
         return new(color is null ? "Quitar color" : "Color del clip", sequenceId, ctx => TimelineEdits.SetClipColor(ctx, selection, color), ids);
     }
 
+    /// <summary>Pone la sección (un nombre libre) a esos clips; vacía o nula, la quita.</summary>
+    public static SequenceEditCommand SetClipSection(string sequenceId, IEnumerable<string> clipIds, string? name, IIdGenerator? ids = null)
+    {
+        string[] selection = CopySelection(clipIds);
+        return new(string.IsNullOrWhiteSpace(name) ? "Quitar sección" : "Sección del clip", sequenceId, ctx => TimelineEdits.SetClipSection(ctx, selection, name), ids);
+    }
+
+    /// <summary>Pone la nota a esos clips; vacía o nula, la quita.</summary>
+    public static SequenceEditCommand SetClipNote(string sequenceId, IEnumerable<string> clipIds, string? text, IIdGenerator? ids = null)
+    {
+        string[] selection = CopySelection(clipIds);
+        return new(string.IsNullOrWhiteSpace(text) ? "Quitar nota" : "Nota del clip", sequenceId, ctx => TimelineEdits.SetClipNote(ctx, selection, text), ids);
+    }
+
     /// <summary>Agrupa los clips para seleccionarlos y moverlos juntos.</summary>
     /// <remarks><see cref="SequenceEditCommand.CreatedIds"/>: el identificador del grupo.</remarks>
     public static SequenceEditCommand GroupClips(string sequenceId, IEnumerable<string> clipIds, IIdGenerator? ids = null)

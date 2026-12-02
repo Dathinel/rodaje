@@ -97,6 +97,7 @@ internal sealed partial class TimelineView
         }
 
         menu.Items.Add(color);
+        AddSectionItems(menu);
         ShortcutRegistry registry = _services!.ShortcutRegistry;
         var group = new MenuFlyoutItem { Text = "Agrupar", IsEnabled = session.SelectedClipIds.Count > 1, KeyboardAcceleratorTextOverride = registry.GetKeyText(GroupId) };
         group.Click += (_, _) => session.GroupSelection();

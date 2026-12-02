@@ -58,6 +58,24 @@ public sealed partial class EditorSession
         return SelectedClipIds.Count > 0 && Execute(Edits.SetClipColor(SequenceId, SelectedClipIds, color, _ids));
     }
 
+    /// <summary>Pone la sección a la selección; vacía o nula, la quita.</summary>
+    public bool SetSelectionSection(string? name)
+    {
+        VerifyAccess();
+        return SelectedClipIds.Count > 0 && Execute(Edits.SetClipSection(SequenceId, SelectedClipIds, name, _ids));
+    }
+
+    /// <summary>Pone la nota a la selección; vacía o nula, la quita.</summary>
+    public bool SetSelectionNote(string? text)
+    {
+        VerifyAccess();
+        return SelectedClipIds.Count > 0 && Execute(Edits.SetClipNote(SequenceId, SelectedClipIds, text, _ids));
+    }
+
+    /// <summary>Selecciona todos los clips de la secuencia que están en la sección.</summary>
+    public void SelectSection(string name) =>
+        Select(Sequence.AllTracks.SelectMany(t => t.Clips).Where(c => c.Section == name).Select(c => c.Id));
+
     /// <summary>Mueve la selección (con grupos y enlazados) <paramref name="frames"/> cuadros sin pisar nada.</summary>
     public bool NudgeSelection(int frames)
     {
