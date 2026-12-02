@@ -40,6 +40,42 @@ public sealed class StillImageTests
         Assert.Equal(1, front.Statistics.DecodedFrames);
     }
 
+    /// <summary>
+    /// Un video con alfa (ProRes 4444) deja ver la pista de abajo: subía a la GPU como P010, sin alfa, y salía con fondo
+    /// negro. Mismas bandas que el PNG: alfa 0, 128 y 255.
+    /// </summary>
+    [D3D11HardwareFact("decodificación D3D11VA (D3D11TexturePayload)")]
+    public void A_video_with_alpha_composes_over_the_lower_track()
+    {
+        using var image = new StillImageFile();
+        using var background = new StillImageFile(blue: true);
+        string video = Path.Combine(Path.GetDirectoryName(image.Path)!, "alfa.mov");
+        FfmpegTool.Default!.Run(["-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", image.Path, "-frames:v", "3", "-r", "25",
+            "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-threads", "1", video]);
+        using var gpu = GpuDevice.TryCreate(out _)!;
+        using var front = VideoDecoder.Open(video, new VideoDecoderOptions { Device = gpu });
+        using var back = VideoDecoder.Open(background.Path, new VideoDecoderOptions { Device = gpu });
+        var layer = new LayerFrame(1, "alfa", front.GetFrame(1)!, LayerTransform.Identity);
+        using var composition = new CompositionFrame(Time.Zero, StillImageFile.Width, StillImageFile.Height,
+            [new LayerFrame(0, "fondo", back.GetFrame(0)!, LayerTransform.Identity), layer]);
+        using var compositor = new Compositor(gpu, StillImageFile.Width, StillImageFile.Height);
+        Assert.Equal(0, compositor.RenderStrict(composition).LayersSkipped);
+        byte[] rgba = compositor.ReadbackRgba();
+        // Más holgura que en el PNG: el video pasa por YUV de 10 bits con pérdida.
+        AssertNear(rgba, 8, 0, 255);
+        AssertNear(rgba, 32, 128, 127);
+        AssertNear(rgba, 56, 255, 0);
+
+        static void AssertNear(byte[] rgba, int x, int red, int blue)
+        {
+            int at = ((24 * StillImageFile.Width) + x) * 4;
+            Assert.InRange((int)rgba[at], red - 8, red + 8);
+            Assert.InRange((int)rgba[at + 1], 0, 8);
+            Assert.InRange((int)rgba[at + 2], blue - 8, blue + 8);
+            Assert.Equal(255, rgba[at + 3]);
+        }
+    }
+
     /// <summary>Un PNG de 16 bits con una rampa de 4096 códigos sube como RGBA16 y el intermedio conserva más de 1024 niveles (8 bits daba 256).</summary>
     [D3D11HardwareFact("decodificación D3D11VA (D3D11TexturePayload)")]
     public void A_16_bit_png_keeps_more_than_8_bits_in_the_intermediate()
