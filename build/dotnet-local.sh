@@ -13,6 +13,8 @@ export DOTNET_MULTILEVEL_LOOKUP=0
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_NOLOGO=1
 export DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+# Sin esto, cada entorno (uno por worktree) añade su .dotnet/tools al PATH del usuario hasta que vcvarsall ya no arranca.
+export DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=0
 export PATH="$DOTNET_ROOT:$PATH"
 
 # Listo = existen las marcas .sdk-<versión> (de global.json) y .ffmpeg-<versión> (de preparar-entorno.ps1, solo si

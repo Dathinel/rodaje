@@ -48,6 +48,8 @@ function Usar-DotnetLocal($E) {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_NOLOGO = '1'
     $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
+    # Sin esto, cada entorno (uno por worktree) añade su .dotnet	ools al PATH del usuario hasta que vcvarsall ya no arranca.
+    $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'
     $env:DOTNET_CLI_FORCE_UTF8_ENCODING = '1'
     $env:PATH = "$($E.DotnetDir)$([System.IO.Path]::PathSeparator)$env:PATH"
 }
