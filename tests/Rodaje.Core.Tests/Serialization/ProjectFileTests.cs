@@ -198,7 +198,7 @@ public sealed class ProjectFileTests : IDisposable
         Project project = SerializationSamples.Rich();
         project.Media.Clear();
         string path = PathFor("sin medios");
-        ProjectSerializer.Save(project, path);
+        File.WriteAllText(path, ProjectSerializer.Serialize(project));
 
         var ex = Assert.Throws<ProjectFormatException>(() => ProjectSerializer.Load(path));
 
@@ -238,7 +238,7 @@ public sealed class ProjectFileTests : IDisposable
         project.Sequences[0].VideoTracks[0].Clips[0].Start = Time.FromTicks(long.MaxValue - 10);
         project.Sequences[0].VideoTracks[0].Clips[0].SourceIn = Time.FromTicks(long.MinValue);
         string path = PathFor("tiempos extremos");
-        ProjectSerializer.Save(project, path);
+        File.WriteAllText(path, ProjectSerializer.Serialize(project));
 
         var ex = Assert.Throws<ProjectFormatException>(() => ProjectSerializer.Load(path));
 

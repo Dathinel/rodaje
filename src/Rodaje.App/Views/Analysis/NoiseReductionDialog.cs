@@ -2,11 +2,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Inspector;
 using Rodaje.App.Services.LongActions;
 using Rodaje.App.Services.Format;
 using Rodaje.App.Services.Modules;
 using Rodaje.App.Shell;
 using Rodaje.App.Views.Shared;
+using Rodaje.Core.Commands;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
 using Rodaje.Modules.Protocol;
@@ -14,9 +16,9 @@ using Rodaje.Modules.Protocol;
 namespace Rodaje.App.Views.Analysis;
 
 /// <summary>
-/// «Reducir ruido»: limpia la voz del clip con modulo-audio-ia (DeepFilterNet3), deja escuchar A/B el original y el limpio
-/// con la intensidad elegida y, al aplicar, pasa el clip al audio limpio en un paso del historial. Cancelar o cerrar deja el
-/// proyecto como estaba.
+/// «Reducir ruido»: limpia la voz de cada clip elegido con modulo-audio-ia (DeepFilterNet3), deja escuchar A/B el original y
+/// el limpio (del primero) con la intensidad elegida y, al aplicar, pasa los clips a su audio limpio en un paso del
+/// historial. Cancelar o cerrar deja el proyecto como estaba.
 /// </summary>
 internal static class NoiseReductionDialog
 {
@@ -24,44 +26,56 @@ internal static class NoiseReductionDialog
     {
         EditorSession session = services.Session;
         const string Title = "Reducir ruido";
-        if (NoiseReduction.TargetClip(session.Sequence, session.SelectedClipIds, c => ClipAudioSource.HasAudio(session, c)) is not { } clip
-            || services.Shell.XamlRoot is not { } root)
+        IReadOnlyList<Clip> selected = NoiseReduction.TargetClips(session.Sequence, session.SelectedClipIds, c => ClipAudioSource.HasAudio(session, c));
+        if (selected.Count == 0 || services.Shell.XamlRoot is not { } root)
         {
             session.Notify(NotificationSeverity.Informational, Title, "Selecciona un clip con voz que esté en una pista de audio (o un video con su audio enlazado).");
             return;
         }
 
-        if (services.Modules?.FindByFunction(NoiseReduction.Function) is not { } module)
+        if (services.Modules is not { } modules || modules.FindByFunction(NoiseReduction.Function) is not { } module)
         {
             session.Notify(NotificationSeverity.Informational, Title, "Hace falta el módulo «Audio con IA». Instálalo desde Complementos › Módulos de IA.");
             return;
         }
 
-        if (clip.Speed is { Freeze: true } || session.Project.FindMedia(clip.MediaId) is not { } media)
+        var works = new List<(Clip Clip, MediaRef Media, (Time Start, Time End) Window)>();
+        var skipped = new List<string>();
+        foreach (Clip candidate in selected)
         {
-            session.Notify(NotificationSeverity.Informational, Title, "Un cuadro congelado no tiene sonido que limpiar.");
+            MediaRef? found = session.Project.FindMedia(candidate.MediaId);
+            (Time Start, Time End) span = found is null ? default : NoiseReduction.Window(candidate, found.Duration);
+            string? why = QuickTools.Locked(session.Sequence, candidate.Id)
+                ?? (candidate.Speed is { Freeze: true } || found is null ? "Un fotograma congelado no tiene sonido que limpiar."
+                    : span.End - span.Start > NoiseReduction.MaxSpan ? "El clip dura más de una hora: córtalo y limpia cada parte." : null);
+            if (why is null)
+            {
+                works.Add((candidate, found!, span));
+            }
+            else
+            {
+                skipped.Add(why);
+            }
+        }
+
+        if (works.Count == 0)
+        {
+            session.Notify(NotificationSeverity.Informational, Title, skipped[0]);
             return;
         }
 
-        (Time Start, Time End) window = NoiseReduction.Window(clip, media.Duration);
-        if (window.End - window.Start > NoiseReduction.MaxSpan)
-        {
-            session.Notify(NotificationSeverity.Informational, Title, "El clip dura más de una hora: córtalo y limpia cada parte.");
-            return;
-        }
+        bool several = selected.Count > 1;
 
         session.Pause();
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
         var status = new TextBlock { Text = "Limpiando la voz…", TextWrapping = TextWrapping.Wrap };
-        var progress = new ProgressBar { Maximum = 1, Width = AnalysisUi.PreviewWidth };
+        var progress = new Views.Shared.OperationProgressView { Width = AnalysisUi.PreviewWidth, ShowMessage = false, ShowCancel = false };
+        var activity = new ModuleDialogActivity();
         panel.Children.Add(status);
         panel.Children.Add(progress);
-        if (services.Modules is { } estimating)
-        {
-            var advice = new Shared.AiAdvicePanel();
-            advice.Show(NoiseReduction.Estimate(estimating, window));
-            panel.Children.Add(advice.Panel);
-        }
+        var advice = new Shared.AiAdvicePanel();
+        advice.Show(NoiseReduction.Estimate(modules, (Time.Zero, works.Aggregate(Time.Zero, (t, w) => t + (w.Window.End - w.Window.Start)))));
+        panel.Children.Add(advice.Panel);
 
         var listen = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
         var play = new Button { Content = "Escuchar" };
@@ -126,13 +140,14 @@ internal static class NoiseReductionDialog
         ContentDialog dialog = AnalysisUi.Dialog(root, Title, "Aplicar", panel, AnalysisApplyPhase.NeedsAnalysis);
         using var cancel = new CancellationTokenSource();
         ModuleJob? job = null;
+        int current = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         void ShowActivity()
         {
-            ModuleActivityView view = ModuleActivity.Describe(job, cancel.IsCancellationRequested, "Limpiando la voz");
-            progress.IsIndeterminate = view.IsIndeterminate;
-            progress.Value = view.Progress;
-            scope?.Report(view.IsIndeterminate ? null : view.Progress, view.IsIndeterminate ? view.Text : "Limpiando la voz…");
+            string label = works.Count == 1 ? "Limpiando la voz" : $"Limpiando la voz (clip {current} de {works.Count})";
+            ModuleActivityView view = ModuleActivity.Describe(job, cancel.IsCancellationRequested, label);
+            progress.Operation = activity.Current(job, cancel.IsCancellationRequested);
+            scope?.Report(view.IsIndeterminate ? null : (current - 1 + view.Progress) / works.Count, view.IsIndeterminate ? view.Text : label + "…");
             status.Text = view.Text;
         }
 
@@ -140,15 +155,15 @@ internal static class NoiseReductionDialog
         ShowActivity();
         timer.Start();
 
-        Task<CleanAudio> work = NoiseReduction.RunAsync(services.Modules, module, media.Path, window, saveIn.Folder,
-            $"Reducir ruido de «{media.Name}»", cancel.Token, j => job = j);
-        CleanAudio? clean = null;
+        var results = new List<(Clip Clip, MediaRef Media, CleanAudio Clean)>();
+        string? failure = null;
+        Task work = CleanAll();
         Task ready = Prepare();
         dialog.PrimaryButtonClick += (_, args) => Rodaje.App.Services.Crashes.UiTask.Run(WaitForReady(args));
         async Task WaitForReady(ContentDialogButtonClickEventArgs args)
         {
             ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-            try { await ready; args.Cancel = clean is null; }
+            try { await ready; args.Cancel = results.Count == 0; }
             finally { deferral.Complete(); }
         }
         ContentDialogResult? answer = await DialogGate.ShowAsync(dialog);
@@ -167,48 +182,102 @@ internal static class NoiseReductionDialog
         {
         }
 
-        if (answer != ContentDialogResult.Primary || clean is null)
+        if (answer != ContentDialogResult.Primary || results.Count == 0)
         {
-            Delete(clean?.Path);
+            results.ForEach(c => Delete(c.Clean.Path));
             return;
         }
 
-        string path;
-        try
+        var commands = new List<ICommand>();
+        var files = new List<string>();
+        foreach ((Clip clip, MediaRef media, CleanAudio clean) in results)
         {
-            path = await Task.Run(() => NoiseReduction.Final(clean, reduction));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            session.Notify(NotificationSeverity.Error, Title, "No se pudo guardar el audio limpio: " + ex.Message);
-            return;
+            scope?.Report(null, "Guardando el audio limpio…");
+            string path;
+            try
+            {
+                path = await Task.Run(() => NoiseReduction.Final(clean, reduction));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                skipped.Add("No se pudo guardar el audio limpio: " + ex.Message);
+                Delete(clean.Path);
+                continue;
+            }
+
+            if (!ReferenceEquals(path, clean.Path))
+            {
+                Delete(clean.Path);
+            }
+
+            try
+            {
+                path = MoveTo(path, saveIn.Folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                session.Notify(NotificationSeverity.Warning, Title, $"No se pudo mover el audio limpio a la carpeta elegida; queda en {Path.GetDirectoryName(path)}.");
+            }
+
+            if (session.Sequence.FindClip(clip.Id) is null)
+            {
+                Delete(path);
+                continue;
+            }
+
+            files.Add(path);
+            MediaRef cleanMedia = NoiseReduction.Media(Guid.NewGuid().ToString("N"), clean with { Path = path }, media.Name + " (sin ruido)");
+            commands.Add(NoiseReduction.Command(session.SequenceId, clip.Id, cleanMedia, clean.Offset));
         }
 
-        if (!ReferenceEquals(path, clean.Path))
+        if (InspectorTargets.AsOneStep(commands) is not { } step || !session.Execute(step))
         {
-            Delete(clean.Path);
+            files.ForEach(Delete);
+            if (commands.Count == 0 && skipped.Count > 0)
+            {
+                session.Notify(NotificationSeverity.Error, Title, QuickTools.Summary(0, skipped));
+            }
+        }
+        else if (several)
+        {
+            session.Notify(NotificationSeverity.Success, Title, QuickTools.Summary(commands.Count, skipped),
+                new NotificationAction("Deshacer", () => session.Undo()));
         }
 
-        try
+        async Task CleanAll()
         {
-            path = MoveTo(path, saveIn.Folder);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            session.Notify(NotificationSeverity.Warning, Title, $"No se pudo mover el audio limpio a la carpeta elegida; queda en {Path.GetDirectoryName(path)}.");
-        }
+            foreach ((Clip clip, MediaRef media, (Time Start, Time End) window) in works)
+            {
+                job = null;
+                activity.Restart();
+                try
+                {
+                    results.Add((clip, media, await NoiseReduction.RunAsync(modules, module, media.Path, window, saveIn.Folder,
+                        $"Reducir ruido de «{media.Name}»", cancel.Token, j => job = j)));
+                }
+                catch (Exception ex) when (ex is ModuleException or IOException or InvalidOperationException)
+                {
+                    // Un clip que falla no detiene a los demás: se cuenta al final.
+                    string why = ex is ModuleException error ? ModuleManager.Friendly(module, error) : "No se pudo limpiar: " + ex.Message;
+                    failure ??= why;
+                    skipped.Add(why);
+                }
 
-        MediaRef cleanMedia = NoiseReduction.Media(Guid.NewGuid().ToString("N"), clean with { Path = path }, media.Name + " (sin ruido)");
-        if (session.Sequence.FindClip(clip.Id) is null || !session.Execute(NoiseReduction.Command(session.SequenceId, clip.Id, cleanMedia, clean.Offset)))
-        {
-            Delete(path);
+                current = Math.Min(current + 1, works.Count);
+            }
         }
 
         async Task Prepare()
         {
             try
             {
-                clean = await work;
+                await work;
+                if (results.Count == 0)
+                {
+                    throw new InvalidOperationException(failure);
+                }
+
+                (Clip clip, _, CleanAudio clean) = results[0];
                 Time at = session.Sequence.FindClip(clip.Id) is { } found && session.Position >= found.Clip.Start && session.Position < found.Clip.End
                     ? found.Clip.ToSourceTime(session.Position)
                     : clip.SourceIn;
@@ -225,7 +294,8 @@ internal static class NoiseReductionDialog
 
                 loaded.ReductionDb = reduction;
                 progress.Visibility = Visibility.Collapsed;
-                status.Text = "Listo. Escucha A (original) y B (limpio) y elige cuánto ruido quitar.";
+                status.Text = results.Count == 1 ? "Listo. Escucha A (original) y B (limpio) y elige cuánto ruido quitar."
+                    : $"Listo. Escucha A (original) y B (limpio) del primer clip y elige cuánto ruido quitar: vale para los {results.Count}.";
                 listen.Visibility = Visibility.Visible;
                 intensity.IsEnabled = true;
                 dialog.IsPrimaryButtonEnabled = true;
@@ -233,8 +303,9 @@ internal static class NoiseReductionDialog
             }
             catch (Exception ex) when (ex is ModuleException or IOException or InvalidOperationException)
             {
-                status.Text = ex is ModuleException error ? ModuleManager.Friendly(module, error) : "No se pudo limpiar: " + ex.Message;
+                status.Text = results.Count == 0 && failure is not null ? failure : "No se pudo limpiar: " + ex.Message;
                 progress.Visibility = Visibility.Collapsed;
+                dialog.IsPrimaryButtonEnabled = false;
                 timer.Stop();
             }
         }

@@ -51,6 +51,16 @@ public sealed class AudioAiTests : IDisposable
     }
 
     [Fact]
+    public void The_targets_are_every_selected_audio_clip_once()
+    {
+        Sequence sequence = Talk().Sequences[0];
+        sequence.AudioTracks[0].Clips.Add(new Clip { Id = "b", MediaId = "m", SourceIn = S(30), SourceOut = S(40), Start = S(25) });
+        // El video y su audio enlazado son el mismo clip: no se limpia dos veces.
+        Assert.Equal(["a", "b"], NoiseReduction.TargetClips(sequence, ["v", "a", "b", "no-existe"], _ => true).Select(c => c.Id));
+        Assert.Empty(NoiseReduction.TargetClips(sequence, ["v", "a"], _ => false));
+    }
+
+    [Fact]
     public void The_window_adds_handles_inside_the_media()
     {
         Clip clip = Talk().Sequences[0].AudioTracks[0].Clips[0];

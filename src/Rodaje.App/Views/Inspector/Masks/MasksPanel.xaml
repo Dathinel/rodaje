@@ -76,6 +76,7 @@
                             <MenuFlyoutItem Text="Estrella de 5 puntas" Tag="star" Click="OnAddClick" />
                             <MenuFlyoutItem Text="Línea (pluma de dos puntos)" Tag="line" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Sujeto (Quitar fondo)" Tag="removeBackground" Click="OnAddClick" />
                             <MenuFlyoutItem x:Name="FromSubjectItem" Text="Sujeto de «Quitar fondo» como Bézier" Tag="subject" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Desenfocar una zona (caras, matrículas)" Tag="blur" Click="OnAddClick" />
@@ -184,8 +185,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="WeightLabel" Text="Puntos" Style="{StaticResource LabelTextStyle}" />
                             <Slider x:Name="WeightSlider" Grid.Column="1" Minimum="0" Maximum="4" StepFrequency="0.05" VerticalAlignment="Center"
-                                    AutomationProperties.Name="Borde de los puntos elegidos" ValueChanged="OnWeightChanged"
-                                    PointerCaptureLost="OnWeightReleased" />
+                                    AutomationProperties.Name="Borde de los puntos elegidos" ValueChanged="OnWeightChanged" />
                             <TextBlock x:Name="WeightText" Grid.Column="2" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>

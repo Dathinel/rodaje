@@ -1,5 +1,14 @@
 Rodaje {{VERSION}} ({{FECHA}}): editor de video nativo para Windows, compilado de antemano (Native AOT). No necesita .NET ni nada instalado aparte.
 
+## Novedades de la {{VERSION}}
+
+- **Proxies según el equipo:** en modo Automático, usa una copia ligera también cuando este equipo pierde cuadros con el original, aunque no supere 1080p. Siempre y Nunca siguen disponibles.
+- **Secciones y notas:** organiza los clips en secciones con nombre y color y añade notas de hasta 280 caracteres desde su menú. Se aplican a la selección, se deshacen, se guardan en el proyecto y se comparten en la sala.
+- **Edición de reels:** las herramientas rápidas y los subtítulos automáticos trabajan con todos los clips seleccionados; los subtítulos nuevos se leen también en vertical y cuadrado. Mayús+clic selecciona un rango de clips y la cabecera ofrece seleccionar toda la pista. Los diálogos de Quitar fondo y Subtítulos automáticos muestran el mismo avance que los avisos.
+- **Exportación sin cuadros congelados:** el final de los videos con cuadros variables llega completo a la exportación.
+- **Quitar fondo sigue al clip:** al alargar un borde o deslizar el contenido, calcula solo el tramo nuevo de fondo y conserva lo ya hecho, también al deshacer y rehacer. Disponible además en Máscaras › «＋ Añadir» › «Sujeto (Quitar fondo)».
+- **Correcciones:** los videos con alfa conservan la transparencia y se descarta su render en caché anterior; se valida que el proyecto pueda abrirse antes de guardarlo; cerrar dos veces el motor de colaboración ya no provoca una excepción.
+
 ## Qué trae
 
 - **Edición por capas** al cuadro exacto: cuchilla, ripple, roll, slip, slide y rango; edición de tres y cuatro puntos con insertar, sobrescribir, reemplazar, ajustar y superponer; grupos, colores de clip, búsqueda y cierre de huecos, aviso y arreglo de desincronía; multicámara y sincronía de audio externo por forma de onda. Todo se deshace con Ctrl+Z, con autoguardado y recuperación.

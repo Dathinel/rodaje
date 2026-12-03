@@ -66,6 +66,9 @@ internal sealed partial class MatteReader
     {
         private readonly Lock _gate = new();
         private IMatteDecoder? _decoder;
+        // Los tramos añadidos después (MatteSegments) y sus decodificadores, que se abren al pedir su primer cuadro.
+        private List<MatteSegment> _segments = [];
+        private readonly Dictionary<string, IMatteDecoder> _segmentDecoders = new(StringComparer.OrdinalIgnoreCase);
         private bool _closed;
         // Nulo mientras no falló. Con long.MinValue, «ahora - _failedAt» se desbordaba a negativo y parecía un fallo
         // reciente: el decodificador no se abría nunca y las máscaras de imagen no se veían.
@@ -95,6 +98,7 @@ internal sealed partial class MatteReader
                     try
                     {
                         _decoder = open(path);
+                        _segments = MatteSegments.Find(path);
                     }
                     catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException
                         or Rodaje.Media.MediaException)
@@ -106,7 +110,20 @@ internal sealed partial class MatteReader
 
                 Rational rate = _decoder.FrameRate;
                 double fps = rate.Num > 0 && rate.Den > 0 ? (double)rate.Num / rate.Den : 30;
-                long index = (long)Math.Floor(Math.Max(0, seconds) * fps + 1e-6);
+                long index = (long)Math.Floor(seconds * fps + 1e-6);
+                long count = _decoder.FrameCount;
+                MatteSegment segment = default;
+                if (index < 0 || (count > 0 && index >= count))
+                {
+                    segment = _segments.Find(s => index >= s.First && index < s.First + s.Count);
+                }
+
+                if (segment.Path is null)
+                {
+                    // Fuera de todo lo calculado vale el borde del principal, como antes de que hubiera tramos.
+                    index = Math.Max(0, index);
+                }
+
                 if (index == _lastIndex && _last is not null)
                 {
                     frame = _last;
@@ -117,9 +134,22 @@ internal sealed partial class MatteReader
                 BgraImage? image;
                 try
                 {
-                    image = _decoder.Decode(Time.FromSeconds((index + 0.5) / fps), height);
+                    if (segment.Path is null)
+                    {
+                        image = _decoder.Decode(Time.FromSeconds((index + 0.5) / fps), height);
+                    }
+                    else
+                    {
+                        if (!_segmentDecoders.TryGetValue(segment.Path, out IMatteDecoder? decoder))
+                        {
+                            _segmentDecoders[segment.Path] = decoder = open(segment.Path);
+                        }
+
+                        image = decoder.Decode(Time.FromSeconds((index - segment.First + 0.5) / fps), height);
+                    }
                 }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException or Rodaje.Media.MediaException)
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException
+                    or Rodaje.Media.MediaException)
                 {
                     image = null;
                 }
@@ -150,6 +180,12 @@ internal sealed partial class MatteReader
                 _closed = true;
                 _decoder?.Dispose();
                 _decoder = null;
+                foreach (IMatteDecoder decoder in _segmentDecoders.Values)
+                {
+                    decoder.Dispose();
+                }
+
+                _segmentDecoders.Clear();
                 _last = null;
             }
         }
@@ -163,6 +199,9 @@ internal interface IMatteDecoder : IDisposable
 
     int DisplayHeight { get; }
 
+    /// <summary>Cuadros del archivo; 0 si no se sabe (entonces lo que pase del final vale su último cuadro).</summary>
+    long FrameCount { get; }
+
     BgraImage? Decode(Time sourceTime, int height);
 }
 
@@ -171,6 +210,8 @@ internal sealed partial class ThumbnailMatteDecoder(ThumbnailDecoder decoder) : 
     public Rational FrameRate => decoder.Stream.FrameRate;
 
     public int DisplayHeight => decoder.Stream.DisplayHeight;
+
+    public long FrameCount => decoder.Stream.FrameCount;
 
     public BgraImage? Decode(Time sourceTime, int height) => decoder.Decode(sourceTime, height);
 

@@ -7,7 +7,7 @@ namespace Rodaje.Engine.Timeline;
 /// <summary>Cuándo decodifica la vista previa el proxy de un medio en lugar del original.</summary>
 public enum ProxyUsage
 {
-    /// <summary>Si hay un proxy listo y la política de proxies lo recomienda para ese medio (más de 1080p, por ejemplo).</summary>
+    /// <summary>Si hay un proxy listo y la política de proxies lo recomienda para ese medio (más de 1080p, o porque este equipo perdió cuadros reproduciéndolo).</summary>
     Auto,
 
     /// <summary>Siempre que haya un proxy listo.</summary>

@@ -38,6 +38,7 @@ public static partial class SubtitleEdits
                 SourceOut = cue.End - cue.Start,
                 Start = cue.Start,
             };
+            PlaceLow(ctx, clip);
             TrackOps.AddClipSorted(track, clip);
             ids.Add(clip.Id);
         }

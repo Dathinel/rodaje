@@ -94,6 +94,7 @@ public static partial class SubtitleEdits
                 SourceOut = cue.End - cue.Start,
                 Start = cue.Start,
             };
+            PlaceLow(ctx, clip);
             TrackOps.AddClipSorted(track, clip);
             ids.Add(clip.Id);
         }
@@ -106,6 +107,20 @@ public static partial class SubtitleEdits
         ctx.EnsureValid();
         return ids;
     }
+
+    /// <summary>Cuánto baja del centro un subtítulo nuevo, como fracción del alto: su centro queda al 80 %.</summary>
+    public const double LowOffset = 0.3;
+
+    /// <summary>Un texto nace centrado en el cuadro; el subtítulo nuevo baja al tercio inferior con una transformación editable.</summary>
+    internal static void PlaceLow(EditContext ctx, Clip clip) => clip.Effects.Insert(0, new EffectInstance
+    {
+        Id = ctx.Ids.NewId("effect"),
+        Type = BuiltInEffects.Transform,
+        Parameters = new Dictionary<string, Parameter>(StringComparer.Ordinal)
+        {
+            [BuiltInEffects.TransformParameters.Y] = new Parameter { Value = LowOffset * ctx.Sequence.Height },
+        },
+    });
 
     /// <summary>
     /// Parte la transcripción en subtítulos: corta en cada segmento, en pausas largas, al llenar las líneas o la duración

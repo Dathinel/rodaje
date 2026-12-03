@@ -6,6 +6,20 @@ namespace Rodaje.App.Tests.Analysis;
 
 public class QuickToolsTests
 {
+    [Fact]
+    public void RemoveFillersRequiresTranscribedAudioAndUnlockedTrackWithoutAModule()
+    {
+        Project project = Project();
+        Sequence sequence = project.Sequences[0];
+        QuickToolState State() => QuickTools.State(QuickTools.RemoveFillers, project, sequence, ["voz"], false);
+        Assert.False(State().Available);
+        project.Transcripts.Add(new MediaTranscript { Id = "tr", MediaId = "m", Language = "es" });
+        Assert.True(State().Available);
+        sequence.AudioTracks[0].Locked = true;
+        Assert.Contains("bloqueada", State().Reason, StringComparison.Ordinal);
+        Assert.False(QuickTools.State(QuickTools.RemoveFillers, project, sequence, [], false).Available);
+    }
+
     /// <summary>Video con su audio enlazado (voz) y una música que se cruza con él en otra pista; y un título.</summary>
     private static Project Project()
     {
@@ -67,6 +81,56 @@ public class QuickToolsTests
     }
 
     [Fact]
+    public void ConLaPistaBloqueada_QuitarFondoReencuadreYRuidoLoDicenAntesDeCalcular()
+    {
+        Project p = Project();
+        Sequence s = p.Sequences[0];
+        s.VideoTracks[0].Locked = true;
+        s.AudioTracks[0].Locked = true;
+        QuickToolState State(string id) => QuickTools.State(id, p, s, ["cam"], true, visionModule: true, subtitleModule: true);
+
+        string reason = "La pista «Video 1» está bloqueada: desbloquéala para usar esta herramienta.";
+        Assert.Equal(new QuickToolState(false, reason), State(QuickTools.RemoveBackground));
+        Assert.Equal(new QuickToolState(false, reason), State(QuickTools.Reframe));
+        Assert.Contains("«Audio 1» está bloqueada", State("analysis.noise").Reason, StringComparison.Ordinal);
+        Assert.Equal(reason, QuickTools.Locked(s, "cam"));
+        Assert.Null(QuickTools.Locked(s, "musica"));
+        Assert.True(State("analysis.stabilize").Available, "Estabilizar no cambia el clip hasta aplicar y guarda su análisis.");
+    }
+
+    [Fact]
+    public void VideoTargets_TomaCadaVideoElegidoUnaVez_YDiceLosQueSeSalta()
+    {
+        Project p = Project();
+        Sequence s = p.Sequences[0];
+        s.VideoTracks[0].Clips.Add(new Clip { Id = "cam2", MediaId = "m", Start = Time.FromSeconds(5), SourceIn = Time.Zero, SourceOut = Time.FromSeconds(5) });
+        var other = new Track { Id = "v2", Kind = TrackKind.Video, Name = "Video 2", Locked = true };
+        other.Clips.Add(new Clip { Id = "cam3", MediaId = "m", Start = Time.Zero, SourceIn = Time.Zero, SourceOut = Time.FromSeconds(5) });
+        s.VideoTracks.Add(other);
+
+        // El audio enlazado es su mismo video; el título y la música no cuentan; el de la pista bloqueada se salta.
+        (IReadOnlyList<Clip> clips, IReadOnlyList<string> skipped) = QuickTools.VideoTargets(p, s, ["voz", "cam", "txt", "musica", "cam2", "cam3", "no-existe"]);
+        Assert.Equal(["cam", "cam2"], clips.Select(c => c.Id));
+        Assert.Equal(["La pista «Video 2» está bloqueada: desbloquéala para usar esta herramienta."], skipped);
+
+        s.VideoTracks[0].Clips[1].Speed = new ClipSpeed { Freeze = true };
+        Assert.Equal(["cam", "cam2"], QuickTools.VideoTargets(p, s, ["cam", "cam2"]).Clips.Select(c => c.Id));
+        (clips, skipped) = QuickTools.VideoTargets(p, s, ["cam", "cam2"], vision: true);
+        Assert.Equal(["cam"], clips.Select(c => c.Id));
+        Assert.Contains("congelado", Assert.Single(skipped), StringComparison.Ordinal);
+        Assert.True(QuickTools.State(QuickTools.RemoveBackground, p, s, ["cam3", "cam"], true, visionModule: true).Available);
+        Assert.Contains("congelado", QuickTools.State(QuickTools.RemoveBackground, p, s, ["cam2"], true, visionModule: true).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_CuentaLosHechosYJuntaLosMotivosIguales()
+    {
+        Assert.Equal("3 clips listos.", QuickTools.Summary(3, []));
+        Assert.Equal("1 clip listo; 3 sin hacer. Bloqueada. (2 clips) No se lee.", QuickTools.Summary(1, ["Bloqueada.", "No se lee.", "Bloqueada."]));
+        Assert.Equal("No se lee.", QuickTools.Summary(0, ["No se lee."]));
+    }
+
+    [Fact]
     public void SubtitulosAutomaticos_PidenUnClipConVozYElModulo()
     {
         Assert.True(State(QuickTools.AutoSubtitles, ["cam"]).Available);
@@ -74,6 +138,18 @@ public class QuickToolsTests
         Assert.Contains("módulo", State(QuickTools.AutoSubtitles, ["cam"], module: false).Reason, StringComparison.Ordinal);
         Assert.True(State(QuickTools.TextToSpeech, []).Available);
         Assert.True(State(QuickTools.VoiceOver, []).Available);
-        Assert.Equal(13, QuickTools.All.Count);
+        Assert.Equal(15, QuickTools.All.Count);
+    }
+
+    [Fact]
+    public void SincronizarPorElSonido_PideDosClipsConSonidoDeGruposDistintos()
+    {
+        Assert.Equal("Selecciona dos clips con sonido o más (la cámara y la grabadora).", State(QuickTools.SyncAudio, ["cam"]).Reason);
+        // El video y su audio enlazado son un solo grupo; el título no suena.
+        Assert.False(State(QuickTools.SyncAudio, ["cam", "voz", "txt"]).Available);
+        Assert.True(State(QuickTools.SyncAudio, ["cam", "musica"]).Available);
+        Assert.True(State(QuickTools.SyncAudio, ["musica", "voz"]).Available);
+        // Un clip por grupo enlazado («voz» representa al grupo de la cámara), en orden de inicio.
+        Assert.Equal(["musica", "voz"], QuickTools.SyncCandidates(Project().Sequences[0], ["musica", "voz", "cam"], c => c.Generator is null));
     }
 }

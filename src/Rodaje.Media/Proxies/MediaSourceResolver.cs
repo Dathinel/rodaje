@@ -84,6 +84,7 @@ public sealed class MediaSourceResolver : IDisposable
     private readonly Dictionary<string, SourceState> _sources = new(StringComparer.OrdinalIgnoreCase);
     private readonly ProxyGenerator? _generator;
     private readonly string? _unavailableReason;
+    private readonly HashSet<string> _slow = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     /// <param name="store">Almacén donde se buscan los proxies.</param>
@@ -103,9 +104,22 @@ public sealed class MediaSourceResolver : IDisposable
         _unavailableReason = generator is null
             ? unavailableReason ?? "No hay un ffmpeg.exe LGPL junto a las DLL de FFmpeg; no se pueden generar proxies."
             : null;
+        try
+        {
+            if (File.Exists(SlowListPath))
+            {
+                _slow.UnionWith(File.ReadLines(SlowListPath).Where(l => l.Length > 0));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     public event EventHandler<ProxyStatusChangedEventArgs>? StatusChanged;
+
+    /// <summary>Originales que este equipo no reprodujo a tiempo (<see cref="ReportSlow"/>), uno por línea; se recuerda entre sesiones.</summary>
+    private string SlowListPath => Path.Combine(Store.Directory, "lentos.txt");
 
     public ProxyStore Store { get; }
 
@@ -178,6 +192,13 @@ public sealed class MediaSourceResolver : IDisposable
         lock (_gate)
         {
             SourceState state = StateOf(source);
+            state.Candidate = candidate;
+            if (_slow.Contains(source) && !candidate.IsStillImage && !recommendation.Reasons.HasFlag(ProxyReasons.SlowDecode))
+            {
+                recommendation = new ProxyRecommendation(recommendation.Reasons | ProxyReasons.SlowDecode,
+                    [.. recommendation.Explanations, "Este equipo perdió cuadros al reproducirlo."]);
+            }
+
             ProxyState next = state.Status.State switch
             {
                 ProxyState.Unknown or ProxyState.NotNeeded or ProxyState.Recommended =>
@@ -199,6 +220,39 @@ public sealed class MediaSourceResolver : IDisposable
         }
 
         return recommendation;
+    }
+
+    /// <summary>
+    /// La vista previa perdió cuadros reproduciendo el original: desde ahora la política lo recomienda en este equipo
+    /// (y se encola como cualquier recomendado), también en las próximas sesiones.
+    /// </summary>
+    public void ReportSlow(string sourcePath)
+    {
+        string source = Path.GetFullPath(sourcePath);
+        ProxyCandidate? candidate;
+        lock (_gate)
+        {
+            if (_disposed || !_slow.Add(source))
+            {
+                return;
+            }
+
+            candidate = _sources.TryGetValue(source, out SourceState? state) ? state.Candidate : null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Store.Directory);
+            File.AppendAllLines(SlowListPath, [source]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        if (candidate is not null)
+        {
+            Assess(source, candidate);
+        }
     }
 
     /// <summary>Evalúa con lo que dice el archivo y, si se tienen, las medidas de estructura y velocidad.</summary>
@@ -467,6 +521,9 @@ public sealed class MediaSourceResolver : IDisposable
         public ProxyStatus Status { get; set; } = status;
 
         public SourceFingerprint? Fingerprint { get; set; }
+
+        /// <summary>Lo último que se evaluó, para repetirlo cuando <see cref="ReportSlow"/> cambia la respuesta.</summary>
+        public ProxyCandidate? Candidate { get; set; }
 
         public Job? Job { get; set; }
     }

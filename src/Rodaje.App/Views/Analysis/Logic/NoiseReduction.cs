@@ -65,6 +65,22 @@ internal static class NoiseReduction
         return null;
     }
 
+    /// <summary>Todos los clips de audio de la selección que se limpian, en su orden y sin repetir (el video y su audio enlazado son uno).</summary>
+    public static IReadOnlyList<Clip> TargetClips(Sequence sequence, IReadOnlyList<string> selection, Func<Clip, bool> hasAudio)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        var clips = new List<Clip>();
+        foreach (string id in selection)
+        {
+            if (TargetClip(sequence, [id], hasAudio) is { } clip && !clips.Exists(c => c.Id == clip.Id))
+            {
+                clips.Add(clip);
+            }
+        }
+
+        return clips;
+    }
+
     /// <summary>Tramo del medio a limpiar: el del clip más <see cref="Handle"/> a cada lado, dentro del medio.</summary>
     public static (Time Start, Time End) Window(Clip clip, Time mediaDuration)
     {

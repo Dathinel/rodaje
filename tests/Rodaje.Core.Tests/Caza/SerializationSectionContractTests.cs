@@ -254,18 +254,24 @@ public sealed class SerializationSectionContractTests : IDisposable
         Assert.Equal("project-1", ProjectSerializer.Load(path).Id);
     }
 
-    // «Guardar nunca valida: nunca rechaza el trabajo de quien edita.»
+    // Guardar pasa por el validador de abrir: un proyecto inconsistente no pisa la versión buena.
     [Fact]
-    public void Save_InvalidProject_IsStillWritten()
+    public void Save_InvalidProject_ThrowsAndKeepsPreviousFile()
     {
+        string path = PathFor("inválido");
+        ProjectSerializer.Save(SerializationSamples.Rich(), path);
+        string before = File.ReadAllText(path);
         Project project = SerializationSamples.Rich();
         project.Media.Clear();
-        Assert.NotEmpty(ModelValidator.Validate(project));
-        string path = PathFor("inválido");
+        IReadOnlyList<string> problems = ModelValidator.Validate(project);
+        Assert.NotEmpty(problems);
 
-        ProjectSerializer.Save(project, path);
+        ProjectFormatException ex = Assert.Throws<ProjectFormatException>(() => ProjectSerializer.Save(project, path));
 
-        Assert.Equal(ProjectSerializer.Serialize(project) + "\n", File.ReadAllText(path));
+        Assert.Equal(problems, ex.Problems);
+        Assert.Contains(problems[0], ex.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.False(File.Exists(path + ".tmp"));
     }
 
     // «`ProjectSchema.Export` genera el esquema desde los mismos metadatos que usa el lector, y una prueba exige que
