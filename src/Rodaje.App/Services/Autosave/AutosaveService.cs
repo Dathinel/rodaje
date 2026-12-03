@@ -31,6 +31,7 @@ public sealed partial class AutosaveService : IDisposable
     private readonly TimeProvider _clock;
     private readonly List<RecoverableSession> _offered = [];
     private readonly HashSet<RecoverableSession> _recovering = [];
+    private NotificationAction? _recoveryAction;
     private AutosaveSession? _store;
     private Task _queue = Task.CompletedTask;
     private bool _writing;
@@ -104,6 +105,7 @@ public sealed partial class AutosaveService : IDisposable
         _session.ProjectEdited += OnProjectEdited;
         _session.HistoryChanged += OnHistoryChanged;
         _session.ProjectOpened += OnProjectOpened;
+        _session.ProjectSaved += OnProjectSaved;
         return true;
     }
 
@@ -158,10 +160,45 @@ public sealed partial class AutosaveService : IDisposable
         string when = saved.ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
         string more = found.Count > 1 ? $" Hay {found.Count - 1} copia(s) más antiguas; se ofrecerán la próxima vez." : "";
         var recover = new NotificationAction("Recuperar", () => UiTask.Run(RecoverAsync(newest)));
+        _recoveryAction = recover;
         _session.Notify(NotificationSeverity.Warning, "Rodaje se cerró de forma inesperada",
             $"Hay una copia de «{newest.ProjectName}» del {when} con cambios sin guardar.{more}", recover, also);
         return recover;
     }
+
+    /// <summary>Cierra solo la oferta indicada; conserva sus copias en el historial de autoguardado.</summary>
+    public void DismissRecovery(NotificationAction? action)
+    {
+        _session.VerifyAccess();
+        if (action is null || !ReferenceEquals(action, _recoveryAction))
+        {
+            return;
+        }
+
+        foreach (RecoverableSession offered in _offered.ToArray())
+        {
+            if (_recovering.Contains(offered))
+            {
+                continue;
+            }
+
+            try
+            {
+                AutosaveSession.MarkRecovered(offered.Directory, offered.ProjectName, offered.ProjectPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Discard también impide la oferta quitando el bloqueo, sin borrar ninguna copia.
+            }
+
+            offered.Discard();
+            _offered.Remove(offered);
+        }
+
+        _recoveryAction = null;
+    }
+
+    private void OnProjectSaved(object? sender, EventArgs e) => DismissRecovery(_recoveryAction);
 
     /// <summary>
     /// Escribe la copia más nueva de <paramref name="recoverable"/> como un proyecto aparte y lo abre. Si sale bien, la
@@ -467,6 +504,7 @@ public sealed partial class AutosaveService : IDisposable
 
     private void OnProjectOpened(object? sender, EventArgs e)
     {
+        DismissRecovery(_recoveryAction);
         // El proyecto anterior se guardó o se descartó a propósito antes de abrir otro.
         _schedule.NoteCaughtUp(Now);
         LastCopyAt = null;
@@ -481,6 +519,7 @@ public sealed partial class AutosaveService : IDisposable
         _session.ProjectEdited -= OnProjectEdited;
         _session.HistoryChanged -= OnHistoryChanged;
         _session.ProjectOpened -= OnProjectOpened;
+        _session.ProjectSaved -= OnProjectSaved;
     }
 
     private void ReleaseOffered()

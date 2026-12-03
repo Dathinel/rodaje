@@ -11,6 +11,52 @@ namespace Rodaje.App.Tests.Autosave;
 /// </summary>
 public class AutosaveRecoveryServiceTests
 {
+    [Theory]
+    [InlineData("cerrar")]
+    [InlineData("abrir")]
+    [InlineData("guardar")]
+    public void Oferta_Descartada_NoReapareceYConservaLaCopia(string decision) => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        string directory = h.CrashedSession(h.Temp.File("Anterior.rodaje"), "Anterior");
+        string snapshot = CopyPath(directory, 1);
+        byte[] before = File.ReadAllBytes(snapshot);
+        NotificationAction? offer = await h.Service.OfferRecoveryAsync();
+
+        switch (decision)
+        {
+            case "cerrar":
+                h.Service.DismissRecovery(offer);
+                break;
+            case "abrir":
+                Assert.True(await h.Session.NewProjectAsync());
+                break;
+            case "guardar":
+                // Guardar un proyecto limpio también decide sobre la oferta anterior.
+                Assert.True(await h.Session.SaveAsAsync(h.Temp.File("Otro.rodaje")));
+                break;
+        }
+
+        await h.Drain();
+        h.Service.Complete();
+        Assert.Empty(h.FindRecoverable());
+        Assert.Equal(before, File.ReadAllBytes(snapshot));
+        Assert.False(AutosaveHarness.ReadUnsaved(directory));
+    });
+
+    [Fact]
+    public void Oferta_CerrarOtroAviso_NoDescartaLaRecuperacion() => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        h.CrashedSession(h.Temp.File("Anterior.rodaje"), "Anterior");
+        await h.Service.OfferRecoveryAsync();
+        h.Service.DismissRecovery(new NotificationAction("Otro aviso", () => { }));
+        h.Service.Complete();
+        Assert.Single(h.FindRecoverable());
+    });
+
     [Fact]
     public void Oferta_ConElBotonRecuperar_EscribeUnaCopiaJuntoAlOriginalYLaAbre() => UiThread.Run(async () =>
     {

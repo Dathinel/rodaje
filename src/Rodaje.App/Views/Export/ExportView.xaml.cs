@@ -151,6 +151,7 @@ internal sealed partial class ExportView : UserControl
         _model.Changed += (_, _) => QueueRefresh();
         ShowAdvanced(_services.Settings.Current.Export.AdvancedOpen);
         Refresh();
+        ExportButton.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Despliega o pliega «Avanzado» sin recordarlo (la autoprueba lo abre para dibujarlo con AOT).</summary>
@@ -555,7 +556,7 @@ internal sealed partial class ExportView : UserControl
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
-            _model?.SetOutputPath(PathBox.Text);
+            OnExportClick(sender, e);
             e.Handled = true;
         }
     }

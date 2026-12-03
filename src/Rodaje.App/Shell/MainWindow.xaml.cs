@@ -308,8 +308,13 @@ internal sealed partial class MainWindow : Window, IShellHost
                 Notification.IsOpen = false;
             }
         };
-        Notification.Closed += (_, _) =>
+        Notification.Closed += (_, e) =>
         {
+            if (e.Reason == InfoBarCloseReason.CloseButton)
+            {
+                _autosave?.DismissRecovery(_notificationAction);
+            }
+
             if (_showingProgress)
             {
                 // Cerrada a mano mientras corre: no se vuelve a abrir por el avance de esa misma acción.
