@@ -261,6 +261,16 @@ public static partial class ModelValidator
                     errors.Add($"{where} tiene un grupo vacío o con caracteres de control.");
                 }
 
+                if (clip.Section is { } section && !Clip.IsLabel(section, Clip.MaxSectionLength))
+                {
+                    errors.Add($"{where} tiene una sección vacía, de más de {Clip.MaxSectionLength} caracteres o con caracteres de control.");
+                }
+
+                if (clip.Note is { } note && !Clip.IsLabel(note, Clip.MaxNoteLength))
+                {
+                    errors.Add($"{where} tiene una nota vacía, de más de {Clip.MaxNoteLength} caracteres o con caracteres de control.");
+                }
+
                 if (clip.LinkId is not null)
                 {
                     if (!linkTracks.TryGetValue(clip.LinkId, out HashSet<string>? tracks))

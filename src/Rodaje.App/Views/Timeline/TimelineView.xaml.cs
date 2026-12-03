@@ -135,6 +135,13 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         _headers.HeightChanging += OnTrackHeightChanging;
         _headers.HeightCommitted += _ => OnTrackGainCommitted("");
         _headers.CloseGapsRequested += trackId => Session?.CloseAllGaps([trackId]);
+        _headers.SelectClipsRequested += trackId =>
+        {
+            if (Session?.Sequence.FindTrack(trackId) is { } track)
+            {
+                Session.Select(track.Clips.Select(c => c.Id));
+            }
+        };
         _headers.TrackSelected += OnTrackHeaderSelected;
         _headers.DeleteRequested += DeleteTrack;
         _headers.StepRequested += (trackId, up) => Session?.StepTrack(trackId, up);

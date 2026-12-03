@@ -63,10 +63,14 @@ internal static class VisionTools
     public static double Fps(Rational rate) => rate.Num > 0 && rate.Den > 0 ? (double)rate.Num / rate.Den : 30;
 
     /// <summary>Cuánto tardará «Quitar fondo» en este equipo (con su aviso si la calidad alta no cabe), o <c>null</c> sin perfil de IA.</summary>
-    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, Clip clip, Rational frameRate, bool highQuality)
+    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, Clip clip, Rational frameRate, bool highQuality) =>
+        EstimateRemoveBackground(modules, FrameSpan(clip, frameRate).Count, highQuality);
+
+    /// <summary>Lo mismo para <paramref name="frames"/> fotogramas (los de varios clips juntos).</summary>
+    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, int frames, bool highQuality)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        return modules.Ai is { } ai ? AiEstimator.ForRemoveBackground(ai.Plan(), FrameSpan(clip, frameRate).Count, highQuality, ai.Rates) : null;
+        return modules.Ai is { } ai ? AiEstimator.ForRemoveBackground(ai.Plan(), frames, highQuality, ai.Rates) : null;
     }
 
     /// <summary>Cuánto tardará el análisis del reencuadre, o <c>null</c> sin perfil de IA.</summary>
@@ -85,10 +89,23 @@ internal static class VisionTools
     public static Task<MatteVideo> RemoveBackgroundAsync(ModuleManager modules, ModuleDescriptor module, FfmpegExecutable ffmpeg, string mediaPath,
         Clip clip, Rational frameRate, bool highQuality, string folder, string title, CancellationToken cancellationToken, Action<ModuleJob>? started = null)
     {
+        (long first, int count) = FrameSpan(clip, frameRate);
+        return RemoveBackgroundAsync(modules, module, ffmpeg, mediaPath, first, count, frameRate, highQuality,
+            Path.Combine(folder, $"fondo-{Guid.NewGuid():N}.mkv"), title, cancellationToken, started);
+    }
+
+    /// <summary>
+    /// Lo mismo para <paramref name="count"/> cuadros del medio desde el <paramref name="first"/>, en el archivo
+    /// <paramref name="final"/>: así se calcula también el tramo que le falta a una máscara cuando su clip se alarga.
+    /// </summary>
+    public static Task<MatteVideo> RemoveBackgroundAsync(ModuleManager modules, ModuleDescriptor module, FfmpegExecutable ffmpeg, string mediaPath,
+        long first, int count, Rational frameRate, bool highQuality, string final, string title, CancellationToken cancellationToken,
+        Action<ModuleJob>? started = null)
+    {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(ffmpeg);
-        (long first, int count) = FrameSpan(clip, frameRate);
+        ArgumentNullException.ThrowIfNull(final);
         double fps = Fps(frameRate);
         AiPlan? plan = modules.Ai?.Plan();
         int batchSize = plan?.Vision.FramesPerCall ?? MaskBatch;
@@ -103,8 +120,7 @@ internal static class VisionTools
             using ThumbnailDecoder decoder = await Task.Run(() => ThumbnailDecoder.Open(mediaPath), token).ConfigureAwait(false);
             long frameBytes = ModuleMedia.FrameBytes(side);
             SharedMemoryRegion region = call.CreateRegion(batchSize * (frameBytes + (frameBytes / 4)));
-            Directory.CreateDirectory(folder);
-            string final = Path.Combine(folder, $"fondo-{Guid.NewGuid():N}.mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(final)!);
             string temporary = final + ".rodaje-tmp";
             Process? encoder = null;
             Task<string>? errors = null;
@@ -203,6 +219,25 @@ internal static class VisionTools
                 encoder?.Dispose();
             }
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calcula el tramo que le falta a una máscara (<see cref="MatteFollower"/>) como un trabajo más de Trabajos.
+    /// <c>false</c> si falta el módulo o el <c>ffmpeg.exe</c>: entonces no se hace nada.
+    /// </summary>
+    public static async Task<bool> ExtendMatteAsync(ModuleManager modules, MatteGap gap)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(gap);
+        if (modules.FindByFunction(RemoveBackgroundFunction) is not { } module
+            || await Task.Run(() => FfmpegExecutable.TryLocate(out _)) is not { } ffmpeg)
+        {
+            return false;
+        }
+
+        await RemoveBackgroundAsync(modules, module, ffmpeg, gap.MediaPath, gap.First, gap.Count, gap.FrameRate, gap.HighQuality, gap.Output,
+            $"Quitar fondo del tramo nuevo de «{gap.MediaName}»", CancellationToken.None);
+        return true;
     }
 
     /// <summary>Argumentos de <c>ffmpeg.exe</c>: gris de 8 bits por la entrada estándar → FFV1 intra en Matroska.</summary>

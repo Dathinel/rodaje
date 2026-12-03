@@ -198,7 +198,7 @@ internal sealed unsafe partial class LayerRenderer
             else if (shape == MaskShape.Image)
             {
                 if (mask.Resource is not { } key || Resources is not { } resources
-                    || !resources.TryGetMatte(key, Math.Max(0, values[MaskGeometry.MatteTimeSlot]), out MatteFrame? frame)
+                    || !resources.TryGetMatte(key, values[MaskGeometry.MatteTimeSlot], out MatteFrame? frame)
                     || frame is null || frame.Width is < 1 or > 8192 || frame.Height is < 1 or > 8192
                     || frame.Gray.Length < (long)frame.Width * frame.Height)
                 {

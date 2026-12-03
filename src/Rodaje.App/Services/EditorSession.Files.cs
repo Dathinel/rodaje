@@ -581,6 +581,7 @@ public sealed partial class EditorSession
             History.MarkClean();
         }
 
+        ProjectSaved?.Invoke(this, EventArgs.Empty);
         return true;
     }
 

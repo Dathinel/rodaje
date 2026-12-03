@@ -186,6 +186,8 @@ public sealed class SequenceSnapshot
             && a.Enabled == b.Enabled
             && a.Color == b.Color
             && a.GroupId == b.GroupId
+            && a.Section == b.Section
+            && a.Note == b.Note
             && (a.Generator is null ? b.Generator is null : b.Generator is not null && a.Generator.ContentEquals(b.Generator))
             && SequenceEqual(a.Effects, b.Effects, EffectStateEquals);
     }

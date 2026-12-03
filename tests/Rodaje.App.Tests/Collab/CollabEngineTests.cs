@@ -160,6 +160,17 @@ internal sealed class Replica : IAsyncDisposable
 
 public sealed class CollabEngineTests
 {
+    [Fact]
+    public async Task Dispose_se_puede_repetir_incluso_desde_varios_hilos()
+    {
+        await using Replica replica = new();
+        replica.Attach(ModelSamples.ValidProject());
+
+        replica.Engine.Dispose();
+        Parallel.For(0, 8, _ => replica.Engine.Dispose());
+        // Replica vuelve a liberar el motor al salir, como tras desconectarse de una sala.
+    }
+
     private static Marker MarkerAt(string id, string name, double seconds = 1) => new() { Id = id, Name = name, Time = Time.FromSeconds(seconds) };
 
     /// <summary>Anfitrión con el proyecto de ejemplo y un invitado que lo recibió por el mismo camino que en la app.</summary>

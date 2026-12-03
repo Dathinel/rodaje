@@ -57,7 +57,7 @@ public sealed partial class CollabEngine
     {
         try
         {
-            CancellationToken stop = _stop.Token;
+            CancellationToken stop = _stopToken;
             for (int wait = 250; wait <= 8000; wait *= 2)
             {
                 await Task.Delay(wait, stop).ConfigureAwait(false);
@@ -265,7 +265,7 @@ public sealed partial class CollabEngine
                 }
                 using JsonDocument message = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = WireLimits.Default.MaxDepth + 4 });
                 string target = _room.State.IsHost ? entry.Patch.Author : _room.HostKey;
-                await _room.SendDirectAsync(message.RootElement, target, _stop.Token).ConfigureAwait(false);
+                await _room.SendDirectAsync(message.RootElement, target, _stopToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is CollabException or OperationCanceledException)
             {
@@ -346,7 +346,7 @@ public sealed partial class CollabEngine
         try
         {
             JsonElement message = ShareMessages.Make(type, id is null ? null : w => w.WriteString("id", id));
-            await _room.SendDirectAsync(message, target, _stop.Token).ConfigureAwait(false);
+            await _room.SendDirectAsync(message, target, _stopToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException)
         {
@@ -436,7 +436,7 @@ public sealed partial class CollabEngine
     {
         try
         {
-            ReceivedProject received = await ProjectShareGuest.ReceiveAsync(_room, _room.RoomFolder, cancellationToken: _stop.Token).ConfigureAwait(false);
+            ReceivedProject received = await ProjectShareGuest.ReceiveAsync(_room, _room.RoomFolder, cancellationToken: _stopToken).ConfigureAwait(false);
             if (epoch != _room.Epoch) throw new CollabException("La sala volvió a cambiar de anfitrión. Vuelve a entrar para recibir la copia actual.");
             bool ready = false;
             await _ui(() =>
@@ -465,7 +465,7 @@ public sealed partial class CollabEngine
                 UnsettledChanged?.Invoke();
             }).ConfigureAwait(false);
             if (!ready) throw new CollabException("No se pudo guardar la copia actual de la sala. Comprueba la carpeta del proyecto y vuelve a entrar.");
-            await _room.ConfirmSnapshotAsync(epoch, received.Seq, _stop.Token).ConfigureAwait(false);
+            await _room.ConfirmSnapshotAsync(epoch, received.Seq, _stopToken).ConfigureAwait(false);
             OnRoomChanged(_room.State);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException or IOException)

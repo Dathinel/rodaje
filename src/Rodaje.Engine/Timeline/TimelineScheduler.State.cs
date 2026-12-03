@@ -105,6 +105,13 @@ internal sealed partial class TimelineScheduler
 
         public List<DecoderState> Decoders { get; } = [];
 
+        /// <summary>Cuadros perdidos seguidos reproduciendo el original, y cuándo fue el último (<see cref="NoteDrops"/>).</summary>
+        public long OriginalDrops { get; set; }
+
+        public long LastOriginalDrop { get; set; }
+
+        public bool SlowReported { get; set; }
+
         public string? Failure { get; set; }
 
         public List<Window> Windows { get; } = [];

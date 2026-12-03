@@ -164,6 +164,9 @@ internal sealed partial class MainWindow : Window, IShellHost
         session.ProgressHost = _longActions;
         _longActions.Changed += (_, _) => _dispatcher.RunLater(ShowLongActions);
         _longActions.Changed += (_, _) => _dispatcher.RunLater(() => UpdateJobsButton(JobsPanel.ActiveCount));
+        // «Quitar fondo» sigue al clip: si una edición deja a la vista origen sin recortar, calcula ese tramo de fondo.
+        _ = new Views.Vision.MatteFollower(session, gap => Views.Vision.VisionTools.ExtendMatteAsync(_modules, gap),
+            matte => (content as Services.Effects.EffectContent)?.RefreshMatte(matte));
         _services = new EditorServices(session, _router, settings, engine, this)
         {
             Visuals = _visuals, Packages = packages, Content = content, Exports = _exports,
@@ -305,8 +308,13 @@ internal sealed partial class MainWindow : Window, IShellHost
                 Notification.IsOpen = false;
             }
         };
-        Notification.Closed += (_, _) =>
+        Notification.Closed += (_, e) =>
         {
+            if (e.Reason == InfoBarCloseReason.CloseButton)
+            {
+                _autosave?.DismissRecovery(_notificationAction);
+            }
+
             if (_showingProgress)
             {
                 // Cerrada a mano mientras corre: no se vuelve a abrir por el avance de esa misma acción.

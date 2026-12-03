@@ -245,6 +245,8 @@ Cualquier efecto puede llevar además la opción `source` con la referencia del 
 
 En los tipos registrados, una opción definida debe tener un valor aceptado: uno de la lista en las de elección (`blendMode`, `direction`) y, en las referencias (`lut`, `preset`, `source`), la forma `paquete@versión/elemento`, con paquete y elemento en minúsculas ASCII, dígitos, guiones y puntos, y una versión que empieza con un dígito. `lut` y `preset` admiten además el texto vacío, y `lut` también `file:` seguido de una ruta sin caracteres de control ni `" < > |`, como la de un medio (`OptionDefinition.AllowsFile`). Si el paquete existe se comprueba al resolver la referencia, no al abrir. Las de texto (`path`, `matte`, `matteStart`, `target`, `name`, `color`, las curvas) admiten hasta 16 384 caracteres sin caracteres de control; `points`, 32 768, `shapeKeys`, 262 144, y `samples`, 4 194 304. Las opciones que el tipo no define se conservan sin mirarlas.
 
+El video gris de `matte` cubre el tramo del origen que mostraba el clip al usar «Quitar fondo». Si después el clip muestra origen de antes o de después (se alargó un borde, se deslizó el contenido), la app calcula sola lo que falta y lo deja junto a ese archivo como `nombre.<primero>+<cuadros>.mkv`: `<cuadros>` cuadros desde el `<primero>`, contado desde el primer cuadro del video principal (negativo: antes de él). El proyecto no cambia; sin esos archivos, fuera del principal vale su cuadro del borde.
+
 Una transición vive en la pista y une dos clips seguidos, sin hueco: `from` es el clip que termina en el corte y `to` el que empieza ahí. Dura `duration` ticks repartidos según `alignment` (formato 12): `center` (por defecto, se omite) pone la mitad antes del corte y la mitad después (un tick impar va después), `before` la pone toda antes (termina donde termina el clip que sale) y `after` toda después (empieza donde empieza el que entra). La parte de antes cabe en el clip que sale y la de después en el que entra, y las dos transiciones de un mismo clip no se pisan: la parte de después de la que entra en él más la de antes de la que sale de él no pasan de su duración; centrada, además, no pasa del más corto de sus dos clips. Los clips nunca se solapan: cada lado usa el material que sobra más allá de su borde y, si no hay, se congela el cuadro del borde. Sus `parameters` son números sin keyframes (`{"angle": 90}`) y sus `options`, textos.
 
 `curve` (formato 12, opcional) es la curva del avance con los nombres de las interpolaciones de los keyframes (`easeIn`, `easeOut`, `easeInOut`, `bezier`, `bounce`, `elastic`, `hold`); sin ella o con `linear` el avance es lineal. Con `bezier`, `ease` lleva los puntos `x1`, `y1`, `x2`, `y2` como en un keyframe. El avance vale exactamente 0 y 1 en los extremos y se recorta a 0–1 en medio. Mueve la mezcla, las curvas de una transición de paquete y, en audio, el cruce de volumen.
@@ -402,6 +404,15 @@ Todo es opcional; un proyecto sin nada de esto se escribe igual que en el format
 | `clip.color` | Color de la etiqueta del clip, `#RRGGBB` (se guarda en mayúsculas). Sin él, el color de su tipo. |
 | `clip.groupId` | Grupo del clip: los del mismo grupo se eligen y se mueven juntos, también en la misma pista. No se recortan ni se cortan juntos: eso es el enlace (`linkId`). Texto sin caracteres de control. |
 | `track.height` | Alto de la pista en la línea de tiempo, en píxeles, de 24 a 320. Sin él, el de siempre. |
+
+### Secciones y notas de los clips
+
+Opcionales y solo se escriben si tienen valor. Son anotaciones para quien edita: no cambian la imagen ni el sonido, así que, como el `color` y la `note` de los marcadores, no cambian el número de versión; un Rodaje anterior abre el archivo igual, los ignora y los pierde al guardar.
+
+| Campo | Qué es |
+|---|---|
+| `clip.section` | Sección a la que pertenece el clip: un nombre libre («Fondo», «Personas») de 1 a 40 caracteres, sin caracteres de control. Los clips con el mismo texto exacto son de la misma sección. |
+| `clip.note` | Nota del clip, de 1 a 280 caracteres, sin caracteres de control (una sola línea). |
 
 ## Reglas que todo programa debe respetar
 

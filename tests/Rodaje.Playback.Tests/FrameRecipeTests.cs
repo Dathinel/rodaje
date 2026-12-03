@@ -295,7 +295,7 @@ public class FrameRecipeTests
     public void La_huella_es_estable_entre_procesos()
     {
         // Valor fijo: si cambia, la receta cambió de forma o de significado y FrameRecipe.Version debe subir.
-        Assert.Equal("80fd9b0d7d9f452e7214d587b1031753", Key(new Spec())?.ToString());
+        Assert.Equal("91e63dc8d293992f6454fc431a40e74d", Key(new Spec())?.ToString());
         Assert.Equal(Key(new Spec()), Key(new Spec()));
     }
 

@@ -225,6 +225,11 @@ public static class TitleEdits
             SourceOut = duration,
             Start = at,
         };
+        if (track.Role == TrackRoles.Subtitles)
+        {
+            SubtitleEdits.PlaceLow(ctx, clip);
+        }
+
         TrackOps.AddClipSorted(track, clip);
         ctx.EnsureValid();
         return clip.Id;

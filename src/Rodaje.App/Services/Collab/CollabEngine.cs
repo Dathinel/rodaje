@@ -64,6 +64,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     private readonly Lock _m = new();
     private readonly Channel<Pending> _outbox = Channel.CreateUnbounded<Pending>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
+    private readonly CancellationToken _stopToken;
+    private int _disposed;
     private readonly List<Ordenado> _early = [];
     private readonly List<Pending> _pending = [];
 
@@ -89,6 +91,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     /// <param name="isBusy">Hay un gesto abierto (arrastrando un clip): lo ajeno espera a que termine para no pisarlo.</param>
     public CollabEngine(Project live, RoomService room, CollabPresence presence, Func<Action, Task> ui, Action liveChanged, Action<string, bool> notice, Func<bool>? isBusy = null)
     {
+        _stopToken = _stop.Token;
         _isBusy = isBusy ?? (() => false);
         _live = live;
         _room = room;
@@ -127,6 +130,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
         _room.ConnectionLost -= OnConnectionLost;
         _room.Superseded -= HandleSupersededAsync;
         _room.SnapshotNeeded -= OnSnapshotNeeded;
@@ -315,7 +320,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     {
         try
         {
-            await foreach (Pending pending in _outbox.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            await foreach (Pending pending in _outbox.Reader.ReadAllAsync(_stopToken).ConfigureAwait(false))
             {
                 await SendOneAsync(pending).ConfigureAwait(false);
             }
@@ -350,7 +355,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         try
         {
-            ReservationBlock? blocked = await EnsureReservations(pending.Keys, _stop.Token).ConfigureAwait(false);
+            ReservationBlock? blocked = await EnsureReservations(pending.Keys, _stopToken).ConfigureAwait(false);
             if (blocked is not null)
             {
                 pending.Sent.TrySetResult(Guid.Empty);
@@ -374,7 +379,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
             using JsonDocument doc = JsonDocument.Parse(pending.Canonical);
             Interlocked.Increment(ref _sendAttempts);
-            Guid id = await _room.SendAsync(doc.RootElement, pending.Keys, _stop.Token).ConfigureAwait(false);
+            Guid id = await _room.SendAsync(doc.RootElement, pending.Keys, _stopToken).ConfigureAwait(false);
             pending.Sent.TrySetResult(id);
         }
         catch (Exception ex) when (ex is CollabException or JsonException or OperationCanceledException or ArgumentException)

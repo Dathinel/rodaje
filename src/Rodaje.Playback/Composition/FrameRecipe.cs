@@ -45,8 +45,13 @@ public interface IRecipeSources
 /// </remarks>
 public static class FrameRecipe
 {
-    /// <summary>Sube cuando cambia cómo se escribe la receta o lo que significa: invalida todo el caché.</summary>
-    public const int Version = 1;
+    /// <summary>
+    /// Versión del motor de imagen: sube cuando cambia cómo se escribe la receta o lo que significa, y también cuando la
+    /// misma receta pasa a dar otros píxeles porque cambió cómo se decodifica o se compone (lo que no delatan ni los
+    /// shaders ni la versión de FFmpeg de <see cref="RecipeFormat.Chain"/>). Invalida todo el caché.
+    /// </summary>
+    /// <remarks>2: el video con alfa (ProRes 4444, VP9 con alfa) ya no se decodifica con fondo negro.</remarks>
+    public const int Version = 2;
 
     /// <summary>Las propiedades que entran en la huella, por tipo.</summary>
     public static IReadOnlyDictionary<Type, string[]> Included { get; } = new Dictionary<Type, string[]>

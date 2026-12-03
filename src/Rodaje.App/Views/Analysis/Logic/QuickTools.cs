@@ -50,10 +50,10 @@ public static class QuickTools
         new("analysis.ducking", "Bajar música bajo la voz", "", "Baja la música elegida mientras suena la voz de otra pista.", "Audio"),
         new(SyncAudio, "Sincronizar por el sonido", "", "Alinea por su sonido los clips elegidos (la cámara y la grabadora); el que empieza antes no se mueve.", "Audio"),
         new("analysis.noise", "Reducir ruido", "", "Limpia el ruido de fondo de la voz (módulo «Audio con IA»).", "Audio"),
-        new("analysis.stabilize", "Estabilizar", "", "Quita el temblor del video elegido.", "Imagen"),
-        new("analysis.autocolor", "Color automático", "", "Corrige exposición y contraste del video elegido.", "Imagen"),
-        new("analysis.whitebalance", "Balance de blancos automático", "", "Neutraliza el tono del video elegido.", "Imagen"),
-        new(RemoveBackground, "Quitar fondo", "\uE7A8", "Recorta a la persona del video elegido y vuelve transparente el fondo (módulo «Visión con IA»).", "Imagen"),
+        new("analysis.stabilize", "Estabilizar", "", "Quita el temblor de cada video elegido.", "Imagen"),
+        new("analysis.autocolor", "Color automático", "", "Corrige exposición y contraste de cada video elegido.", "Imagen"),
+        new("analysis.whitebalance", "Balance de blancos automático", "", "Neutraliza el tono de cada video elegido.", "Imagen"),
+        new(RemoveBackground, "Quitar fondo", "\uE7A8", "Recorta a la persona de cada video elegido y vuelve transparente el fondo (módulo «Visión con IA»).", "Imagen"),
         new(Reframe, "Reencuadre automático", "\uE7AD", "Sigue al sujeto con un recorte 9:16, 1:1 o 4:5 que se mueve suave (módulo «Visión con IA»).", "Imagen"),
         new(AutoSubtitles, "Subtítulos automáticos", "", "Escribe los subtítulos a partir de la voz.", "Texto y voz"),
         new(RemoveFillers, "Quitar muletillas…", "", "Revisa las muletillas de la transcripción y quita las marcadas.", "Texto y voz"),
@@ -97,12 +97,14 @@ public static class QuickTools
             "analysis.noise" when NoiseReduction.TargetClip(sequence, selection, HasAudio) is null =>
                 No("Selecciona un clip con voz en una pista de audio (o un video con su audio enlazado)."),
             "analysis.noise" when !noiseModule => No("Hace falta el módulo «Audio con IA». Instálalo desde Complementos › Módulos de IA."),
-            "analysis.noise" when Locked(sequence, NoiseReduction.TargetClip(sequence, selection, HasAudio)!.Id) is { } locked => No(locked),
+            "analysis.noise" when NoiseReduction.TargetClips(sequence, selection, HasAudio).Select(c => Locked(sequence, c.Id)).ToList() is var locks
+                && locks.TrueForAll(l => l is not null) => No(locks[0]!),
             "analysis.noise" => Yes,
             "analysis.stabilize" or "analysis.autocolor" or "analysis.whitebalance" => video is not null ? Yes : No(videoMissing),
             RemoveBackground or Reframe when video is null => No(videoMissing),
             RemoveBackground or Reframe when !visionModule => No("Hace falta el módulo «Visión con IA». Instálalo desde Complementos › Módulos de IA."),
-            RemoveBackground or Reframe when Locked(sequence, video!) is { } locked => No(locked),
+            RemoveBackground when VideoTargets(project, sequence, selection, vision: true) is { Clips.Count: 0, Skipped: [var why, ..] } => No(why),
+            Reframe when Locked(sequence, video!) is { } locked => No(locked),
             AutoSubtitles when Subtitles.AutoSubtitles.TargetClip(sequence, selection, HasAudio) is null =>
                 No("Selecciona un clip con voz (un video con sonido o un clip de audio)."),
             AutoSubtitles when !subtitleModule => No("Hace falta el módulo «Subtítulos automáticos». Instálalo desde Complementos › Módulos de IA."),
@@ -127,6 +129,72 @@ public static class QuickTools
         }
 
         return [.. clips.OrderBy(c => c.Start).Select(c => c.Id)];
+    }
+
+    /// <summary>
+    /// Los clips de video de la selección que una herramienta de imagen procesa, en su orden y sin repetir, y el motivo de
+    /// cada uno que se salta (pista bloqueada; para las de visión, fotograma congelado). Un audio enlazado cuenta como su
+    /// video; lo que no es video (títulos, fotos, música) no cuenta.
+    /// </summary>
+    public static (IReadOnlyList<Clip> Clips, IReadOnlyList<string> Skipped) VideoTargets(Project project, Sequence sequence, IReadOnlyList<string> selection,
+        bool vision = false)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(selection);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var clips = new List<Clip>();
+        var skipped = new List<string>();
+        foreach (string id in selection)
+        {
+            if (sequence.FindClip(id) is not { } found || found.Clip.Generator is not null
+                || project.FindMedia(found.Clip.MediaId) is not { HasVideo: true, FrameRate: not null } media
+                || (vision && (media.Width <= 0 || media.Height <= 0)))
+            {
+                continue;
+            }
+
+            Clip clip = found.Clip;
+            if (found.Track.Kind == TrackKind.Audio && clip.LinkId is { } link && sequence.VideoTracks.SelectMany(t => t.Clips)
+                .FirstOrDefault(c => c.LinkId == link && c.MediaId == clip.MediaId) is { } linked)
+            {
+                clip = linked;
+            }
+
+            if (!seen.Add(clip.Id))
+            {
+                continue;
+            }
+
+            if (vision && clip.Speed is { Freeze: true })
+            {
+                skipped.Add("Un fotograma congelado no se puede analizar: hazlo sobre el clip original.");
+            }
+            else if (Locked(sequence, clip.Id) is { } locked)
+            {
+                skipped.Add(locked);
+            }
+            else
+            {
+                clips.Add(clip);
+            }
+        }
+
+        return (clips, skipped);
+    }
+
+    /// <summary>El aviso final de una herramienta sobre varios clips: cuántos se hicieron y por qué no los demás (cada motivo, una vez).</summary>
+    public static string Summary(int done, IReadOnlyList<string> skipped)
+    {
+        ArgumentNullException.ThrowIfNull(skipped);
+        string reasons = string.Join(" ", skipped.GroupBy(r => r).Select(g => g.Count() == 1 ? g.Key : $"{g.Key} ({g.Count()} clips)"));
+        if (done == 0)
+        {
+            return reasons;
+        }
+
+        string head = done == 1 ? "1 clip listo" : $"{done} clips listos";
+        return skipped.Count == 0 ? head + "." : $"{head}; {skipped.Count} sin hacer. {reasons}";
     }
 
     /// <summary>

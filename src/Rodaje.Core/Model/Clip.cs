@@ -61,6 +61,27 @@ public sealed class Clip
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GroupId { get; set; }
 
+    public const int MaxSectionLength = 40;
+    public const int MaxNoteLength = 280;
+
+    /// <summary>
+    /// Sección a la que pertenece el clip («Fondo», «Personas»): un nombre libre de una línea que escribe quien edita,
+    /// para distinguir y elegir los clips por lo que son; nula si no tiene.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Section { get; set; }
+
+    /// <summary>Nota corta de una línea que se ve sobre el clip en la línea de tiempo; nula si no tiene.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; set; }
+
+    /// <summary>Si <paramref name="text"/> vale como sección o como nota: con algo, sin pasar de <paramref name="max"/> y en una línea.</summary>
+    public static bool IsLabel(string text, int max)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Length > 0 && text.Length <= max && !text.Any(char.IsControl);
+    }
+
     /// <summary>Velocidad, reversa o congelado; nula a 1×, como en el formato 3.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClipSpeed? Speed { get; set; }

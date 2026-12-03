@@ -98,6 +98,30 @@ internal sealed class ClipVisual
     private readonly Border _sync = new() { Padding = new Thickness(4, 0, 4, 1), Height = NameHeight - 1, Visibility = Visibility.Collapsed };
     private readonly TextBlock _syncText = new() { FontSize = ThemeResources.TimelineSize("MicroFontSize"), TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
 
+    // La sección del clip, una píldora delante del nombre, y su nota, un papelito girado arriba a la derecha.
+    private readonly Border _section = new() { Padding = new Thickness(5, 0, 5, 1), Height = NameHeight - 1, CornerRadius = new CornerRadius((NameHeight - 1) / 2), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _sectionText = new()
+    {
+        FontSize = ThemeResources.TimelineSize("MicroFontSize"),
+        TextWrapping = TextWrapping.NoWrap,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private readonly Border _note = new()
+    {
+        Padding = new Thickness(4, 1, 4, 2),
+        RenderTransform = new RotateTransform { Angle = ClipTags.NoteAngle },
+        RenderTransformOrigin = new Point(1, 0),
+        Visibility = Visibility.Collapsed,
+    };
+
+    private readonly TextBlock _noteText = new() { FontSize = ThemeResources.TimelineSize("MicroFontSize"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+
+    // Lo que la nota le quita a la fila del nombre por la derecha.
+    private double _noteRoom;
+
     public ClipVisual(TimelineBrushes brushes)
     {
         _brushes = brushes;
@@ -152,6 +176,13 @@ internal sealed class ClipVisual
         _sync.Background = brushes.Danger;
         _syncText.Foreground = brushes.Text;
         Root.Children.Add(_sync);
+        _section.Child = _sectionText;
+        _sectionText.Foreground = brushes.TagInk;
+        Root.Children.Add(_section);
+        _note.Child = _noteText;
+        _note.Background = brushes.NotePaper;
+        _noteText.Foreground = brushes.TagInk;
+        Root.Children.Add(_note);
         Root.Children.Add(_veil);
         Root.Children.Add(_outline);
         // Encima del velo y del contorno: los rombos se ven igual en cualquier estado del clip o de la pista.
@@ -194,7 +225,7 @@ internal sealed class ClipVisual
         if (_name.FontSize != nameSize)
         {
             _name.FontSize = nameSize;
-            _badgeText.FontSize = _syncText.FontSize = ThemeResources.TimelineSize("MicroFontSize");
+            _badgeText.FontSize = _syncText.FontSize = _sectionText.FontSize = _noteText.FontSize = ThemeResources.TimelineSize("MicroFontSize");
         }
 
         ClipTimeMap map = d.Clip.TimeMap;
@@ -354,8 +385,8 @@ internal sealed class ClipVisual
 
     private void UpdateName(in ClipDraw d)
     {
-        double left = UpdateBadge(d, Math.Max(5, d.VisibleLeft - d.Left + 5));
-        double room = d.Width - left - 4;
+        double left = UpdateBadge(d, UpdateTags(d, Math.Max(5, d.VisibleLeft - d.Left + 5)));
+        double room = d.Width - left - 4 - _noteRoom;
         if (room < 18)
         {
             _name.Visibility = Visibility.Collapsed;
@@ -390,9 +421,60 @@ internal sealed class ClipVisual
         Canvas.SetTop(_sync, 1);
     }
 
+    /// <summary>La etiqueta de sección y la nota, lo que quepa de las dos; devuelve dónde sigue la fila del nombre.</summary>
+    private double UpdateTags(in ClipDraw d, double left)
+    {
+        string? section = d.Clip.Section;
+        string? note = d.Clip.Note;
+        _noteRoom = 0;
+        if (section is null && note is null)
+        {
+            _section.Visibility = Visibility.Collapsed;
+            _note.Visibility = Visibility.Collapsed;
+            return left;
+        }
+
+        // Con el aviso de desfase en la esquina, la nota va debajo de él.
+        double noteTop = _sync.Visibility == Visibility.Visible ? NameHeight + 1 : 2;
+        double wanted = section is null ? 0 : ClipTags.SectionWidth(section, _sectionText.FontSize);
+        (double sectionWidth, double noteWidth, int noteLines) = ClipTags.Fit(d.Width - left + ClipTags.Margin, d.Height - noteTop, wanted, note is not null);
+
+        _section.Visibility = sectionWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (sectionWidth > 0)
+        {
+            if (!string.Equals(_sectionText.Text, section, StringComparison.Ordinal))
+            {
+                _sectionText.Text = section;
+                _section.Background = _brushes.Section(section!);
+            }
+
+            _section.Width = sectionWidth;
+            Canvas.SetLeft(_section, left - 2);
+            Canvas.SetTop(_section, 1);
+            left += sectionWidth + 2;
+        }
+
+        _note.Visibility = noteWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (noteWidth > 0)
+        {
+            if (!string.Equals(_noteText.Text, note, StringComparison.Ordinal))
+            {
+                _noteText.Text = note;
+            }
+
+            _note.Width = noteWidth;
+            _noteText.MaxLines = noteLines;
+            Canvas.SetLeft(_note, d.Width - noteWidth - ClipTags.Margin);
+            Canvas.SetTop(_note, noteTop);
+            _noteRoom = noteTop < NameHeight ? noteWidth + ClipTags.Gap : 0;
+        }
+
+        return left;
+    }
+
     private void PlaceName(double left, double width)
     {
-        double room = Math.Max(0, width - left - 4);
+        double room = Math.Max(0, width - left - 4 - _noteRoom);
 
         // Puntos suspensivos en vez de un corte seco; se vuelve a medir solo si el hueco cambia de verdad (no en cada paso del zoom estirado).
         if (Math.Abs(_name.MaxWidth - room) >= 1)

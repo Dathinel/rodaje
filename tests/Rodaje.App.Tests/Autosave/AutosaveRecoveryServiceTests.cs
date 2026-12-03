@@ -11,6 +11,57 @@ namespace Rodaje.App.Tests.Autosave;
 /// </summary>
 public class AutosaveRecoveryServiceTests
 {
+    [Theory]
+    [InlineData("cerrar", true)]
+    [InlineData("guardar el mismo", true)]
+    [InlineData("abrir otro", false)]
+    [InlineData("guardar otro", false)]
+    public void Oferta_SoloLaDescartaCerrarlaOGuardarEseProyecto(string decision, bool discarded) => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        string previous = h.Temp.File("Anterior.rodaje");
+        string directory = h.CrashedSession(previous, "Anterior");
+        string snapshot = CopyPath(directory, 1);
+        byte[] before = File.ReadAllBytes(snapshot);
+        NotificationAction? offer = await h.Service.OfferRecoveryAsync();
+
+        switch (decision)
+        {
+            case "cerrar":
+                h.Service.DismissRecovery(offer);
+                break;
+            case "guardar el mismo":
+                Assert.True(await h.Session.SaveAsAsync(previous));
+                break;
+            case "abrir otro":
+                Assert.True(await h.Session.NewProjectAsync());
+                break;
+            case "guardar otro":
+                // Guardar otro proyecto no decide sobre la copia de este: se sigue ofreciendo.
+                Assert.True(await h.Session.SaveAsAsync(h.Temp.File("Otro.rodaje")));
+                break;
+        }
+
+        await h.Drain();
+        h.Service.Complete();
+        Assert.Equal(discarded, h.FindRecoverable().Count == 0);
+        Assert.Equal(before, File.ReadAllBytes(snapshot));
+        Assert.Equal(!discarded, AutosaveHarness.ReadUnsaved(directory));
+    });
+
+    [Fact]
+    public void Oferta_CerrarOtroAviso_NoDescartaLaRecuperacion() => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        h.CrashedSession(h.Temp.File("Anterior.rodaje"), "Anterior");
+        await h.Service.OfferRecoveryAsync();
+        h.Service.DismissRecovery(new NotificationAction("Otro aviso", () => { }));
+        h.Service.Complete();
+        Assert.Single(h.FindRecoverable());
+    });
+
     [Fact]
     public void Oferta_ConElBotonRecuperar_EscribeUnaCopiaJuntoAlOriginalYLaAbre() => UiThread.Run(async () =>
     {

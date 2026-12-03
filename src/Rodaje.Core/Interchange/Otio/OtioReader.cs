@@ -702,6 +702,8 @@ public static class OtioReader
                             c.Color = restoredClip.Color;
                             c.LinkId = restoredClip.LinkId;
                             c.GroupId = restoredClip.GroupId;
+                            c.Section = restoredClip.Section;
+                            c.Note = restoredClip.Note;
                             c.Enabled = restoredClip.Enabled;
                         }
                         else

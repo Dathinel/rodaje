@@ -46,7 +46,7 @@ public sealed partial class EditorSession
         // En una pista de subtítulos, el texto de fábrica nace con el estilo de subtítulos.
         bool subtitles = trackId is not null && Sequence.FindTrack(trackId)?.Role == TrackRoles.Subtitles;
         ClipGenerator title = subtitles && (style is null || style.ContentEquals(TitleStyles.Default()))
-            ? SubtitleStyles.NewSubtitle()
+            ? SubtitleStyles.NewSubtitle(Sequence)
             : TitleStyles.NewTitle(style);
         SequenceEditCommand command = trackId is null
             ? Edits.InsertTitle(SequenceId, at, TitleEdits.DefaultDuration, title, UniqueTrackName("Texto"), _ids)
@@ -122,7 +122,7 @@ public sealed partial class EditorSession
     {
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(cues);
-        SequenceEditCommand command = Edits.ImportSubtitles(SequenceId, cues, SubtitleStyles.NewSubtitle(), UniqueTrackName(trackName), _ids);
+        SequenceEditCommand command = Edits.ImportSubtitles(SequenceId, cues, SubtitleStyles.NewSubtitle(Sequence), UniqueTrackName(trackName), _ids);
         if (!Execute(command))
         {
             return 0;

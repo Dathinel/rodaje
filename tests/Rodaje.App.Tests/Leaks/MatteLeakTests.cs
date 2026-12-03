@@ -270,6 +270,8 @@ public sealed class MatteLeakTests : IDisposable
 
             public int DisplayHeight => 4;
 
+            public long FrameCount => 0;
+
             public BgraImage? Decode(Time sourceTime, int height) => new(4, height, new byte[4 * height * 4]);
 
             public void Dispose()

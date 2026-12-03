@@ -115,6 +115,9 @@ public sealed partial class EditorSession : ObservableObject
     /// <summary>Se abrió otro proyecto (nuevo o desde archivo): las vistas deben reconstruirse enteras.</summary>
     public event EventHandler? ProjectOpened;
 
+    /// <summary>Se escribió correctamente el proyecto, incluso si se editó durante el guardado.</summary>
+    public event EventHandler? ProjectSaved;
+
     /// <summary>El proyecto cambió por un comando, deshacer, rehacer o un salto del historial.</summary>
     public event EventHandler<ProjectEditedEventArgs>? ProjectEdited;
 
