@@ -6,6 +6,7 @@ using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.LongActions;
 using Rodaje.App.Services.Format;
 using Rodaje.App.Services.Modules;
+using Rodaje.App.Services.Operations;
 using Rodaje.App.Services.Titles;
 using Rodaje.App.Services.Transcripts;
 using Rodaje.App.Shell;
@@ -89,6 +90,7 @@ internal static class AutoSubtitlesDialog
 
         session.Pause();
         string sequenceId = session.SequenceId;
+        ClipGenerator template = SubtitleStyles.NewSubtitle(session.Sequence);
         Rational frameRate = session.Sequence.FrameRate;
         Time firstStart = works.Min(w => w.Clip.Start);
         double clipSeconds = Math.Max(1e-6, (works.Max(w => w.Clip.End) - firstStart).ToSeconds());
@@ -139,11 +141,14 @@ internal static class AutoSubtitlesDialog
         bool fromStored = false;
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        int index = 0;
         void ShowActivity()
         {
             ModuleActivityView view = ModuleActivity.Describe(job, cancel.IsCancellationRequested, "Transcribiendo");
-            progress.Operation = activity.Current(job, cancel.IsCancellationRequested);
-            scope?.Report(view.IsIndeterminate ? null : view.Progress, view.IsIndeterminate ? view.Text : "Transcribiendo la voz…");
+            // Avance de todos los clips, y la misma barra en el diálogo y en la de avisos.
+            scope?.Report(view.IsIndeterminate ? null : OperationProgress.PhaseFraction(index + 1, works.Count, view.Progress),
+                view.IsIndeterminate ? view.Text : "Transcribiendo la voz…");
+            progress.Operation = scope?.Operation ?? activity.Current(job, cancel.IsCancellationRequested);
             status.Text = view.Text;
         }
 
@@ -179,8 +184,12 @@ internal static class AutoSubtitlesDialog
                 fromStored = true;
                 var segments = new List<SpeechSegment>();
                 string? found = null;
+                index = -1;
                 foreach ((Clip clip, MediaRef media, bool wholeMedia, (Time Start, Time End) window) in works)
                 {
+                    // El trabajo del clip anterior ya terminó: su 100 % no cuenta para este.
+                    index++;
+                    job = null;
                     MediaTranscript? stored = !wholeMedia ? null
                         : fresh.GetValueOrDefault(media.Id) ?? (force ? null : MediaTranscriber.Reusable(session.Project, media.Id, wanted));
                     if (stored is not null)
@@ -238,6 +247,8 @@ internal static class AutoSubtitlesDialog
             {
                 timer.Stop();
                 progress.Visibility = Visibility.Collapsed;
+                // Lo que queda es revisar y aplicar: la barra de avisos no se queda en «Transcribiendo la voz… 32 %».
+                scope?.Report(null, "");
                 if (draft.Running)
                 {
                     draft.Fail();
@@ -288,7 +299,7 @@ internal static class AutoSubtitlesDialog
         IReadOnlyList<SubtitleCue> applied = draft.Cues;
         var proposal = new ModuleProposal(AutoSubtitles.Description, sequenceId,
             [.. applied.Select(c => new PreviewMark(PreviewMarkKind.Clip, c.Start, c.End, c.Text))],
-            _ => [.. fresh.Select(f => (ICommand)new SetTranscriptCommand(f.Key, f.Value)), AutoSubtitles.Command(sequenceId, chosen, SubtitleStyles.NewSubtitle())]);
+            _ => [.. fresh.Select(f => (ICommand)new SetTranscriptCommand(f.Key, f.Value)), AutoSubtitles.Command(sequenceId, chosen, template)]);
         if (services.Proposals is { } proposals)
         {
             proposals.Show(proposal);

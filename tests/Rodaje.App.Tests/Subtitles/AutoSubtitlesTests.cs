@@ -167,6 +167,37 @@ public sealed class AutoSubtitlesTests
         Assert.Equal(segment.Words[0].End, segment.Words[1].Start);
     }
 
+    // En 1080×1920 la letra salía a 38 px (referencia 1920×1080) y el subtítulo, en el centro del cuadro.
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1080, 1920)]
+    [InlineData(1080, 1080)]
+    public void NewSubtitles_AreTheSameSizeOnTheShortSideAndSitLow_InEveryFormat(int width, int height)
+    {
+        Project p = Talk();
+        Sequence sequence = p.Sequences[0];
+        (sequence.Width, sequence.Height) = (width, height);
+        IReadOnlyList<SpeechSegment> segments = AutoSubtitles.ToSequence(sequence.GetClip("a").Clip, Hello());
+
+        AutoSubtitles.Command("s", segments, SubtitleStyles.NewSubtitle(sequence)).Apply(p);
+
+        Assert.Empty(ModelValidator.Validate(p));
+        Assert.All(sequence.VideoTracks[^1].Clips, clip =>
+        {
+            TextStyle style = clip.Generator!.Style!;
+            double unit = Math.Min((double)width / style.Reference.Width, (double)height / style.Reference.Height);
+            Assert.Equal(68, style.Size * unit, 3);
+            Assert.Null(SubtitleStyles.Legibility(style, width, height));
+            EffectInstance transform = Assert.Single(clip.Effects);
+            Assert.Equal(BuiltInEffects.Transform, transform.Type);
+            Assert.Equal(SubtitleEdits.LowOffset * height, transform.Parameters[BuiltInEffects.TransformParameters.Y].Value);
+        });
+    }
+
+    [Fact]
+    public void NewSubtitle_InSixteenNine_KeepsTheUsualReference() =>
+        Assert.True(SubtitleStyles.NewSubtitle(new Sequence { Width = 3840, Height = 2160 }).Style!.ContentEquals(SubtitleStyles.Default()));
+
     [Fact]
     public void Command_PutsTheSubtitlesInOneStep_WithTheirWords()
     {

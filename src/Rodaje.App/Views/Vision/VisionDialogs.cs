@@ -5,6 +5,7 @@ using Rodaje.App.Services.Effects;
 using Rodaje.App.Services.Format;
 using Rodaje.App.Services.LongActions;
 using Rodaje.App.Services.Modules;
+using Rodaje.App.Services.Operations;
 using Rodaje.App.Shell;
 using Rodaje.App.Views.Analysis;
 using Rodaje.Core.Commands;
@@ -92,8 +93,8 @@ internal static class VisionDialogs
         Estimate();
         quality.SelectionChanged += (_, _) => Estimate();
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var progress = new Views.Shared.OperationProgressView { Width = AnalysisUi.PreviewWidth, ShowMessage = false, ShowCancel = false, Visibility = Visibility.Collapsed };
-        var activity = new ModuleDialogActivity();
+        // La barra del diálogo es la de la acción (la de avisos): con varios clips, una mostraba el clip y la otra el total.
+        var progress = new Views.Shared.OperationProgressView { Width = AnalysisUi.PreviewWidth, ShowMessage = false, ShowCancel = false, Visibility = Visibility.Collapsed, Operation = scope.Operation };
         panel.Children.Add(progress);
         panel.Children.Add(status);
         ContentDialog dialog = AnalysisUi.Dialog(root, RemoveBackgroundTitle, "Aplicar", panel, AnalysisApplyPhase.NeedsAnalysis);
@@ -109,9 +110,8 @@ internal static class VisionDialogs
         {
             ModuleActivityView view = ModuleActivity.Describe(job, cancel.IsCancellationRequested,
                 works.Length == 1 ? "Recortando el sujeto" : $"Recortando el sujeto (clip {current} de {works.Length})");
-            progress.Operation = activity.Current(job, cancel.IsCancellationRequested);
             status.Text = view.Text;
-            scope.Report(view.IsIndeterminate ? null : (current - 1 + view.Progress) / works.Length, view.Text);
+            scope.Report(view.IsIndeterminate ? null : OperationProgress.PhaseFraction(current, works.Length, view.Progress), view.Text);
         }
 
         timer.Tick += (_, _) => ShowActivity();
@@ -167,7 +167,6 @@ internal static class VisionDialogs
                 foreach ((Clip clip, MediaRef media) in works)
                 {
                     job = null;
-                    activity.Restart();
                     ShowActivity();
                     try
                     {
@@ -199,6 +198,8 @@ internal static class VisionDialogs
             {
                 timer.Stop();
                 progress.Visibility = Visibility.Collapsed;
+                // Lo que queda es revisar y aplicar: la barra de avisos no se queda en el último porcentaje.
+                scope.Report(null, "");
                 quality.IsEnabled = mattes.Count == 0;
             }
         }

@@ -109,6 +109,9 @@ internal sealed class TrackHeaders
     /// <summary>Del menú de una cabecera: cerrar todos los huecos de la pista.</summary>
     public event Action<string>? CloseGapsRequested;
 
+    /// <summary>Del menú de una cabecera: seleccionar todos los clips de la pista.</summary>
+    public event Action<string>? SelectClipsRequested;
+
     /// <summary>Se tocó una cabecera: queda seleccionada (Supr la elimina).</summary>
     public event Action<string>? TrackSelected;
 
@@ -475,6 +478,9 @@ internal sealed class TrackHeaders
         gaps.Click += (_, _) => Later(() => CloseGapsRequested?.Invoke(row.TrackId));
         gaps.KeyboardAcceleratorTextOverride = Key(TimelineShortcuts.CloseGaps);
         menu.Items.Add(gaps);
+        var select = new MenuFlyoutItem { Text = "Seleccionar los clips de la pista", Icon = new FontIcon { Glyph = "" } };
+        select.Click += (_, _) => Later(() => SelectClipsRequested?.Invoke(row.TrackId));
+        menu.Items.Add(select);
         menu.Items.Add(new MenuFlyoutSeparator());
         var add = new MenuFlyoutItem { Text = "Añadir pista de subtítulos", Icon = new FontIcon { Glyph = "" } };
         add.Click += (_, _) => Later(() => SubtitleTrackRequested?.Invoke());

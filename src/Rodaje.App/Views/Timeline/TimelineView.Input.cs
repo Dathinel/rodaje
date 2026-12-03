@@ -41,6 +41,7 @@ internal sealed partial class TimelineView
     private Time _pressTime;
     private TimelineHit _pressHit;
     private bool _pressCtrl;
+    private string? _rangeAnchorId;
     private ClipDragSession? _drag;
     private string? _markerId;
     private string? _dropMediaId;
@@ -248,9 +249,21 @@ internal sealed partial class TimelineView
             {
                 Session.ToggleSelection(clip.Id);
             }
+            else if (e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) && ClipRange.Between(Session.Sequence, _rangeAnchorId, clip.Id) is { } range)
+            {
+                Session.Select(Session.SelectedClipIds.Concat(range));
+                // Como Ctrl: al soltar, la selección no se reduce al clip pulsado.
+                _pressCtrl = true;
+            }
             else if (!Session.SelectedClipIds.Contains(clip.Id))
             {
                 SelectClicked(clip);
+            }
+
+            // Mayús+clic extiende desde el ancla sin moverla, como en cualquier lista.
+            if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) || _rangeAnchorId is null)
+            {
+                _rangeAnchorId = clip.Id;
             }
 
             _mode = State.Tool == TimelineTool.Selection ? PointerMode.Marquee : PointerMode.PendingClip;

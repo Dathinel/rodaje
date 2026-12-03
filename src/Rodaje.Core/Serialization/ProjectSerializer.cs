@@ -264,8 +264,9 @@ public static class ProjectSerializer
     /// Primero escribe <c>ruta.tmp</c> en la misma carpeta pidiendo al sistema que lo lleve hasta el disco
     /// (<see cref="FileOptions.WriteThrough"/> y <see cref="FileStream.Flush(bool)"/>). Después, si el
     /// proyecto ya existía, lo cambia por el nuevo con <see cref="File.Replace(string, string, string)"/>
-    /// dejando la versión anterior en <c>ruta.bak</c>; si no existía, solo renombra el temporal. No valida
-    /// el proyecto: guardar nunca rechaza el trabajo de quien edita.
+    /// dejando la versión anterior en <c>ruta.bak</c>; si no existía, solo renombra el temporal. Antes de
+    /// escribir comprueba que lo guardado se puede volver a abrir; si no, lanza
+    /// <see cref="ProjectFormatException"/> y el archivo anterior queda como estaba.
     /// <para>
     /// Los bloqueos pasajeros (antivirus, indexador) se reintentan unas veces. Si el reemplazo deja el
     /// original en <c>ruta.bak</c> sin poner el nuevo, se renombra el temporal; si no se puede, se conserva
@@ -281,6 +282,25 @@ public static class ProjectSerializer
             || stem is "CON" or "PRN" or "AUX" or "NUL"
             || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal))
                 && stem[3] is (>= '0' and <= '9') or '¹' or '²' or '³');
+    }
+
+    // Se lee lo mismo que se va a escribir, con las reglas de abrir: un proyecto que quedó inconsistente (clips fuera
+    // de orden, por ejemplo) se rechaza aquí y no al día siguiente, cuando ya pisó la versión buena.
+    private static void ThrowIfNotLoadable(string json)
+    {
+        try
+        {
+            Deserialize(json);
+        }
+        catch (ProjectFormatException ex)
+        {
+            string detail = ex.Problems.Count > 0 ? "\n- " + string.Join("\n- ", ex.Problems) : " " + ex.Message;
+            throw new ProjectFormatException(
+                "No se puede guardar el proyecto porque después no se podría abrir; el archivo anterior, si lo había, " +
+                "queda como estaba. Deshaz el último cambio y vuelve a guardar." + detail,
+                ex.Problems,
+                ex);
+        }
     }
 
     /// <summary>Igual que <see cref="Save(Project, string)"/>, con las operaciones de archivo inyectables.</summary>
@@ -300,7 +320,9 @@ public static class ProjectSerializer
 
         string tempPath = fullPath + TempSuffix;
         string backupPath = fullPath + BackupSuffix;
-        byte[] bytes = Utf8NoBom.GetBytes(Serialize(project) + "\n");
+        string json = Serialize(project);
+        ThrowIfNotLoadable(json);
+        byte[] bytes = Utf8NoBom.GetBytes(json + "\n");
         bool tempComplete = false;
         bool hadOriginal = false;
 
