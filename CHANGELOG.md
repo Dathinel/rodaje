@@ -8,7 +8,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
-## [1.0.5]
+## [1.0.5] - 2026-12-03
 
 ### Añadido
 - **Proxies según el equipo:** el modo Automático también usa una copia ligera cuando este equipo pierde cuadros con el original, aunque el medio no supere 1080p; conserva las opciones Siempre y Nunca.
@@ -22,7 +22,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Exportación:** el final de un video con cuadros variables ya no queda congelado.
 - **Video con transparencia:** los formatos con alfa, como ProRes 4444, conservan el fondo transparente; se invalida el render en caché calculado antes del arreglo.
 - **Guardar proyectos:** se comprueba que el proyecto pueda volver a abrirse antes de escribirlo, conservando el archivo anterior si no es válido.
-- **Aviso de recuperación:** «Rodaje se cerró de forma inesperada» ya no vuelve a ofrecer la misma copia en cada arranque: al cerrarlo, abrir otro proyecto o guardar, esa copia deja de ofrecerse (sigue en disco).
+- **Aviso de recuperación:** «Rodaje se cerró de forma inesperada» ya no ofrece la misma copia en cada arranque para siempre: cerrarlo con la X, o guardar ese mismo proyecto, la da por atendida (la copia sigue en disco). Guardar o abrir otro proyecto no decide por ella.
 - **Exportar:** Intro en el diálogo inicia la exportación, también desde el campo Archivo.
 - **Colaboración:** cerrar el motor más de una vez ya no provoca una excepción al salir de la sala o recuperar la conexión.
 

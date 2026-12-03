@@ -54,4 +54,17 @@ Las rutas de código de la tabla que no empiezan por `src/` son relativas a `src
 
 Se cerró normalmente el Rodaje del worktree y sus diálogos. Se comprobó que no quedan procesos de Rodaje, FFmpeg o compilación con órdenes de este worktree. Se retiró exclusivamente la línea `codex-i105-raton-reintento-20261202 pantalla Rodaje` de `C:\Programas de uso libre\medicion-en-curso.txt`, conservando las líneas ajenas. La copia temporal del script de publicación ya no existe. No se tocaron otras ventanas. Los binarios, logs, proyectos y medios sintéticos quedan en las salidas ignoradas del worktree para que Claude pueda repetir el caso.
 
+## Segunda pasada (Claude, misma noche, con el perfil real y los módulos de IA)
 
+Hecha sobre el exe AOT de la integración con una copia de un proyecto real de 245 clips (borrada al acabar).
+
+| Punto | Resultado |
+|---|---|
+| 1. Exportar sin clics | **No era de Rodaje.** Con aviso de recuperación, secuencia cargada y ventana normal o maximizada, Cancelar responde al ratón. Los clics que «no llegaban» caían en un panel de la app de escritorio de Claude, siempre encima a la derecha de la pantalla (`WindowFromPoint` lo confirma) y oculto en las capturas del control de pantalla. |
+| 2. Aviso repetido | Tras guardar el proyecto, cerrar y reabrir, el aviso no vuelve. Después de la revisión independiente el descarte quedó acotado: lo decide la X o guardar ese mismo proyecto, no abrir o guardar otro. |
+| 3. Ctrl+clic y Mayús+clic | Funcionan: Ctrl+clic sumó tres clips («3 clips seleccionados» en el inspector) y Mayús+clic tomó un rango de ocho en la pista. |
+| 4. Reducir ruido | No es un fallo: con un clip de video sin audio enlazado responde con el aviso «Selecciona un clip con voz…» en la franja superior, no con el diálogo. |
+| 5a. Mate sigue al clip | Se alargó 2 s el borde derecho de un clip con Quitar fondo: en segundos apareció el tramo `fondo-….1053+120.mkv` junto al mate y el tramo nuevo se ve recortado, sin reaplicar. |
+| Exportación entera | La copia (5:52) exportó completa con el exe nuevo a un archivo aparte. |
+
+Revisión independiente (Sonnet, sin contexto): sin BLOQUEA. Corregido de su lista: el descarte de la oferta de recuperación por abrir o guardar otro proyecto, y `MediaException` sin atrapar en `MatteFollower`. Quedan anotados y sin tocar: el cálculo de IA que arranca solo al abrir un proyecto cuyo clip sobrepasa su mate, la marca permanente de medio lento (`lentos.txt`), Mayús+clic en otra pista sin mover el ancla y que la 1.0.4 pierde secciones y notas al volver a guardar un proyecto de la 1.0.5.

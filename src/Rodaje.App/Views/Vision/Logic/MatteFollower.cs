@@ -5,6 +5,7 @@ using Rodaje.App.Services.Effects;
 using Rodaje.Core.Effects;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
+using Rodaje.Media;
 using Rodaje.Media.Video;
 using Rodaje.Modules.Protocol;
 using O = Rodaje.Core.Model.BuiltInEffects.MaskOptions;
@@ -103,7 +104,7 @@ internal sealed class MatteFollower
                     {
                         // Cancelado desde Trabajos: no se insiste.
                     }
-                    catch (Exception ex) when (ex is ModuleException or IOException or InvalidOperationException or UnauthorizedAccessException)
+                    catch (Exception ex) when (ex is ModuleException or MediaException or IOException or InvalidOperationException or UnauthorizedAccessException)
                     {
                         _session.Notify(NotificationSeverity.Warning, "Quitar fondo",
                             $"No se pudo recortar el tramo nuevo de «{gap.MediaName}»: {ex.Message} Vuelve a usar «Quitar fondo» en el clip.");

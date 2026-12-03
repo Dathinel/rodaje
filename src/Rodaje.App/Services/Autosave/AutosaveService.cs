@@ -167,7 +167,10 @@ public sealed partial class AutosaveService : IDisposable
     }
 
     /// <summary>Cierra solo la oferta indicada; conserva sus copias en el historial de autoguardado.</summary>
-    public void DismissRecovery(NotificationAction? action)
+    public void DismissRecovery(NotificationAction? action) => DismissRecovery(action, null);
+
+    // Con projectPath solo se descarta la oferta de ese mismo proyecto: guardar o abrir otro no decide por ella.
+    private void DismissRecovery(NotificationAction? action, string? projectPath)
     {
         _session.VerifyAccess();
         if (action is null || !ReferenceEquals(action, _recoveryAction))
@@ -177,7 +180,7 @@ public sealed partial class AutosaveService : IDisposable
 
         foreach (RecoverableSession offered in _offered.ToArray())
         {
-            if (_recovering.Contains(offered))
+            if (_recovering.Contains(offered) || (projectPath is not null && !string.Equals(offered.ProjectPath, projectPath, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -195,10 +198,19 @@ public sealed partial class AutosaveService : IDisposable
             _offered.Remove(offered);
         }
 
-        _recoveryAction = null;
+        if (projectPath is null)
+        {
+            _recoveryAction = null;
+        }
     }
 
-    private void OnProjectSaved(object? sender, EventArgs e) => DismissRecovery(_recoveryAction);
+    private void OnProjectSaved(object? sender, EventArgs e)
+    {
+        if (_session.FilePath is { } path)
+        {
+            DismissRecovery(_recoveryAction, path);
+        }
+    }
 
     /// <summary>
     /// Escribe la copia más nueva de <paramref name="recoverable"/> como un proyecto aparte y lo abre. Si sale bien, la
@@ -504,7 +516,6 @@ public sealed partial class AutosaveService : IDisposable
 
     private void OnProjectOpened(object? sender, EventArgs e)
     {
-        DismissRecovery(_recoveryAction);
         // El proyecto anterior se guardó o se descartó a propósito antes de abrir otro.
         _schedule.NoteCaughtUp(Now);
         LastCopyAt = null;
