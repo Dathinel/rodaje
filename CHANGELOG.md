@@ -8,8 +8,21 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+## [1.0.5]
+
 ### Añadido
+- **Proxies según el equipo:** el modo Automático también usa una copia ligera cuando este equipo pierde cuadros con el original, aunque el medio no supere 1080p; conserva las opciones Siempre y Nunca.
 - **Secciones y notas en los clips:** el menú del clip tiene **Sección** (un nombre propio como «Fondo» o «Personas», con las ya usadas en la lista, «Nueva sección…», «Quitar sección» y «Seleccionar los de esta sección») y **Nota…** (hasta 280 caracteres). La sección se ve como una etiqueta de color delante del nombre del clip y la nota como un papelito arriba a la derecha, con el texto entero al dejar el puntero encima. Valen para toda la selección, se deshacen con un Ctrl+Z, se guardan en el proyecto (`section` y `note`, sin cambiar la versión del formato) y viajan a los demás en una sala. Guía en `docs/guia/edicion.md`.
+- **Quitar fondo sigue al clip:** al alargar un borde o deslizar el contenido, calcula de fondo solo el tramo que falta; lo ya recortado sigue disponible y deshacer y rehacer reutilizan el cálculo. También se ofrece desde Máscaras › «＋ Añadir» › «Sujeto (Quitar fondo)».
+
+### Cambiado
+- **Edición de reels:** las herramientas rápidas y los subtítulos automáticos actúan sobre todos los clips seleccionados; los subtítulos nuevos son legibles y quedan en el tercio inferior también en formatos verticales y cuadrados. Mayús+clic selecciona un rango de clips de la pista y la cabecera permite seleccionar todos sus clips. El diálogo y los avisos de Quitar fondo y Subtítulos automáticos muestran el mismo avance.
+
+### Corregido
+- **Exportación:** el final de un video con cuadros variables ya no queda congelado.
+- **Video con transparencia:** los formatos con alfa, como ProRes 4444, conservan el fondo transparente; se invalida el render en caché calculado antes del arreglo.
+- **Guardar proyectos:** se comprueba que el proyecto pueda volver a abrirse antes de escribirlo, conservando el archivo anterior si no es válido.
+- **Colaboración:** cerrar el motor más de una vez ya no provoca una excepción al salir de la sala o recuperar la conexión.
 
 ## [1.0.4] - 2026-11-23
 
