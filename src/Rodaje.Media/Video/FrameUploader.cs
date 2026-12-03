@@ -20,13 +20,20 @@ internal sealed unsafe class FrameUploader : IDisposable
     public static bool CanUpload(GpuDevice device, AVFrame* frame) =>
         TargetDepth(frame) > 8 ? device.SupportsP010Textures : device.SupportsNv12Textures;
 
-    public D3D11TexturePayload UploadImage(GpuDevice device, AVFrame* frame)
+    public static bool HasAlpha(AVFrame* frame)
+    {
+        AVPixFmtDescriptor* desc = ffmpeg.av_pix_fmt_desc_get((AVPixelFormat)frame->format);
+        return desc != null && (desc->flags & ffmpeg.AV_PIX_FMT_FLAG_ALPHA) != 0 && (desc->flags & ffmpeg.AV_PIX_FMT_FLAG_HWACCEL) == 0;
+    }
+
+    // video: un cuadro de video YUV con alfa, que se pasa a RGB con la matriz del video y no con la de las fotos.
+    public D3D11TexturePayload UploadImage(GpuDevice device, AVFrame* frame, bool video = false)
     {
         double scale = Math.Min(1.0, 8192.0 / Math.Max(frame->width, frame->height));
         int width = Math.Max(1, (int)Math.Round(frame->width * scale));
         int height = Math.Max(1, (int)Math.Round(frame->height * scale));
         bool deep = SampleDepth(frame) > 8;
-        AVFrame* source = Convert(frame, deep ? AVPixelFormat.AV_PIX_FMT_RGBA64LE : AVPixelFormat.AV_PIX_FMT_BGRA, width, height);
+        AVFrame* source = Convert(frame, deep ? AVPixelFormat.AV_PIX_FMT_RGBA64LE : AVPixelFormat.AV_PIX_FMT_BGRA, width, height, video);
         try
         {
             // El filtro bilineal debe interpolar color premultiplicado: el RGB oculto por alfa cero no crea halos.
@@ -295,7 +302,7 @@ internal sealed unsafe class FrameUploader : IDisposable
     /// <inheritdoc cref="CpuFramePayload.ConvertedColor"/>
     internal static VideoColor ConvertedColor(AVPixelFormat source, VideoColor color) => CpuFramePayload.ConvertedColor(source, color);
 
-    private AVFrame* Convert(AVFrame* frame, AVPixelFormat target, int width = 0, int height = 0)
+    private AVFrame* Convert(AVFrame* frame, AVPixelFormat target, int width = 0, int height = 0, bool videoMatrix = false)
     {
         width = width == 0 ? frame->width : width;
         height = height == 0 ? frame->height : height;
@@ -304,6 +311,21 @@ internal sealed unsafe class FrameUploader : IDisposable
         if (_scaler == null)
         {
             throw new MediaException($"swscale no puede convertir {Interop.Av.PixelFormatName((AVPixelFormat)frame->format)} a {Interop.Av.PixelFormatName(target)}.");
+        }
+
+        if (videoMatrix)
+        {
+            // swscale supone BT.601 si no se le dice otra cosa; un video HD sin etiqueta es BT.709.
+            int space = frame->colorspace switch
+            {
+                AVColorSpace.AVCOL_SPC_BT709 => ffmpeg.SWS_CS_ITU709,
+                AVColorSpace.AVCOL_SPC_BT2020_NCL or AVColorSpace.AVCOL_SPC_BT2020_CL => ffmpeg.SWS_CS_BT2020,
+                AVColorSpace.AVCOL_SPC_UNSPECIFIED when frame->height >= 720 => ffmpeg.SWS_CS_ITU709,
+                _ => ffmpeg.SWS_CS_ITU601,
+            };
+            int4 matrix = *(int4*)ffmpeg.sws_getCoefficients(space);
+            int full = frame->color_range == AVColorRange.AVCOL_RANGE_JPEG ? 1 : 0;
+            _ = ffmpeg.sws_setColorspaceDetails(_scaler, matrix, full, matrix, 1, 0, 1 << 16, 1 << 16);
         }
 
         ffmpeg.av_frame_unref(_converted);

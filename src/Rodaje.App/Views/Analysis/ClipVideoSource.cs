@@ -18,21 +18,6 @@ internal static class ClipVideoSource
 
     private const int ColorHeight = 270;
 
-    /// <summary>El clip elegido: el primero seleccionado que tiene imagen (no un título).</summary>
-    public static Clip? SelectedVideoClip(EditorSession session)
-    {
-        foreach (string id in session.SelectedClipIds)
-        {
-            if (session.Sequence.FindClip(id) is { } found && found.Clip.Generator is null
-                && session.Project.FindMedia(found.Clip.MediaId) is { HasVideo: true, FrameRate: not null })
-            {
-                return found.Clip;
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// El análisis de movimiento del tramo del medio que usa el clip: de la caché si ya está, o decodificando cada cuadro
     /// en la CPU (D3D11VA no hace falta y no gasta la memoria de video de la vista previa). Devuelve la clave y el análisis.

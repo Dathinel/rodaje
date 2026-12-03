@@ -1055,9 +1055,12 @@ public sealed unsafe class VideoDecoder : IVideoFrameSource, IDisposable
                 payload = texture;
                 sizeBytes = TextureBytes(texture);
             }
-            else if (HasDevice && _uploader is not null && (Info.IsStillImage || FrameUploader.CanUpload(_device!, clone)))
+            else if (HasDevice && _uploader is not null && (Info.IsStillImage || FrameUploader.HasAlpha(clone) || FrameUploader.CanUpload(_device!, clone)))
             {
-                D3D11TexturePayload texture = Info.IsStillImage ? _uploader.UploadImage(_device!, clone) : _uploader.Upload(_device!, clone, color);
+                // Un video con alfa (ProRes 4444, VP9 con alfa, animación QuickTime) sube como las imágenes: NV12 y P010 lo perderían.
+                D3D11TexturePayload texture = Info.IsStillImage ? _uploader.UploadImage(_device!, clone)
+                    : FrameUploader.HasAlpha(clone) ? _uploader.UploadImage(_device!, clone, video: true)
+                    : _uploader.Upload(_device!, clone, color);
                 payload = texture;
                 sizeBytes = TextureBytes(texture);
             }

@@ -63,10 +63,14 @@ internal static class VisionTools
     public static double Fps(Rational rate) => rate.Num > 0 && rate.Den > 0 ? (double)rate.Num / rate.Den : 30;
 
     /// <summary>Cuánto tardará «Quitar fondo» en este equipo (con su aviso si la calidad alta no cabe), o <c>null</c> sin perfil de IA.</summary>
-    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, Clip clip, Rational frameRate, bool highQuality)
+    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, Clip clip, Rational frameRate, bool highQuality) =>
+        EstimateRemoveBackground(modules, FrameSpan(clip, frameRate).Count, highQuality);
+
+    /// <summary>Lo mismo para <paramref name="frames"/> fotogramas (los de varios clips juntos).</summary>
+    public static AiEstimate? EstimateRemoveBackground(ModuleManager modules, int frames, bool highQuality)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        return modules.Ai is { } ai ? AiEstimator.ForRemoveBackground(ai.Plan(), FrameSpan(clip, frameRate).Count, highQuality, ai.Rates) : null;
+        return modules.Ai is { } ai ? AiEstimator.ForRemoveBackground(ai.Plan(), frames, highQuality, ai.Rates) : null;
     }
 
     /// <summary>Cuánto tardará el análisis del reencuadre, o <c>null</c> sin perfil de IA.</summary>

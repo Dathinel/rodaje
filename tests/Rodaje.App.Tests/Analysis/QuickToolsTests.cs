@@ -99,6 +99,38 @@ public class QuickToolsTests
     }
 
     [Fact]
+    public void VideoTargets_TomaCadaVideoElegidoUnaVez_YDiceLosQueSeSalta()
+    {
+        Project p = Project();
+        Sequence s = p.Sequences[0];
+        s.VideoTracks[0].Clips.Add(new Clip { Id = "cam2", MediaId = "m", Start = Time.FromSeconds(5), SourceIn = Time.Zero, SourceOut = Time.FromSeconds(5) });
+        var other = new Track { Id = "v2", Kind = TrackKind.Video, Name = "Video 2", Locked = true };
+        other.Clips.Add(new Clip { Id = "cam3", MediaId = "m", Start = Time.Zero, SourceIn = Time.Zero, SourceOut = Time.FromSeconds(5) });
+        s.VideoTracks.Add(other);
+
+        // El audio enlazado es su mismo video; el título y la música no cuentan; el de la pista bloqueada se salta.
+        (IReadOnlyList<Clip> clips, IReadOnlyList<string> skipped) = QuickTools.VideoTargets(p, s, ["voz", "cam", "txt", "musica", "cam2", "cam3", "no-existe"]);
+        Assert.Equal(["cam", "cam2"], clips.Select(c => c.Id));
+        Assert.Equal(["La pista «Video 2» está bloqueada: desbloquéala para usar esta herramienta."], skipped);
+
+        s.VideoTracks[0].Clips[1].Speed = new ClipSpeed { Freeze = true };
+        Assert.Equal(["cam", "cam2"], QuickTools.VideoTargets(p, s, ["cam", "cam2"]).Clips.Select(c => c.Id));
+        (clips, skipped) = QuickTools.VideoTargets(p, s, ["cam", "cam2"], vision: true);
+        Assert.Equal(["cam"], clips.Select(c => c.Id));
+        Assert.Contains("congelado", Assert.Single(skipped), StringComparison.Ordinal);
+        Assert.True(QuickTools.State(QuickTools.RemoveBackground, p, s, ["cam3", "cam"], true, visionModule: true).Available);
+        Assert.Contains("congelado", QuickTools.State(QuickTools.RemoveBackground, p, s, ["cam2"], true, visionModule: true).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_CuentaLosHechosYJuntaLosMotivosIguales()
+    {
+        Assert.Equal("3 clips listos.", QuickTools.Summary(3, []));
+        Assert.Equal("1 clip listo; 3 sin hacer. Bloqueada. (2 clips) No se lee.", QuickTools.Summary(1, ["Bloqueada.", "No se lee.", "Bloqueada."]));
+        Assert.Equal("No se lee.", QuickTools.Summary(0, ["No se lee."]));
+    }
+
+    [Fact]
     public void SubtitulosAutomaticos_PidenUnClipConVozYElModulo()
     {
         Assert.True(State(QuickTools.AutoSubtitles, ["cam"]).Available);
