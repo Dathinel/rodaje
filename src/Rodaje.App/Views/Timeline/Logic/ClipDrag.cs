@@ -108,6 +108,12 @@ public sealed class ClipDrag
     /// </summary>
     private readonly bool _together;
 
+    /// <summary>
+    /// Al recortar un borde con varios clips seleccionados: los otros seleccionados (uno por grupo enlazado, sin los de
+    /// pistas bloqueadas), que recortan el mismo borde la misma cantidad.
+    /// </summary>
+    private readonly List<string> _trimWith = [];
+
     // Estirar una curva se calcula desde el estado del inicio del gesto: encadenar pasos de un cuadro redondearía los
     // puntos a centésimas una y otra vez.
     private readonly SequenceSnapshot? _stretchStart;
@@ -143,6 +149,24 @@ public sealed class ClipDrag
         HashSet<string> linked = [.. sequence.GetLinkGroup(clipId).Select(m => m.Clip.Id)];
         _together = operation == DragOperation.Move && members.Exists(m => !linked.Contains(m.Clip.Id));
         _group = [.. members.Select(m => m.Clip.Id)];
+        if (operation is DragOperation.TrimStart or DragOperation.TrimEnd && selection is { Count: > 1 } && selection.Contains(clipId))
+        {
+            foreach (string id in selection)
+            {
+                if (_group.Contains(id) || sequence.FindClip(id) is not { } other)
+                {
+                    continue;
+                }
+
+                List<(Track Track, Clip Clip)> with = Members(sequence, other.Track, other.Clip);
+                if (!with.Exists(m => m.Track.Locked))
+                {
+                    _trimWith.Add(id);
+                    _group.UnionWith(with.Select(m => m.Clip.Id));
+                }
+            }
+        }
+
         _members = members;
         _minStart = clip.Start - members.Min(m => m.Clip.Start);
         _snaps = options.Snapping ? SnapPoints.Collect(sequence, _group, playhead) : SnapPoints.Empty;
@@ -441,21 +465,34 @@ public sealed class ClipDrag
 
     private DragPlan PlanTrim(Project project, Sequence sequence, Track track, Clip clip, Time offset)
     {
-        bool ripple = _options.AutoRipple || (_options.MagneticTrackId is { } m && track.Id == m);
+        bool Ripples(Track on) => _options.AutoRipple || (_options.MagneticTrackId is { } m && on.Id == m);
+        bool ripple = Ripples(track);
         TrimEdge edge = _operation is DragOperation.TrimStart or DragOperation.StretchStart ? TrimEdge.In : TrimEdge.Out;
-        List<(Track Track, Clip Clip)> members = Members(sequence, track, clip);
+        List<(Track Track, Clip Clip, bool Ripple)> members = [.. Members(sequence, track, clip).Select(m => (m.Track, m.Clip, ripple))];
+
+        // Los demás seleccionados entran en el mismo tope: o caben todos o no se pasa de ahí. Cada uno, con el ripple de su pista.
+        List<(string Id, bool Ripple)> others = [];
+        foreach (string id in _trimWith)
+        {
+            if (sequence.FindClip(id) is { } other)
+            {
+                others.Add((id, Ripples(other.Track)));
+                members.AddRange(Members(sequence, other.Track, other.Clip).Select(m => (m.Track, m.Clip, others[^1].Ripple)));
+            }
+        }
+
         Time frame = Frame;
         Time? guide = null;
         Time delta;
         Time low = Time.FromTicks(long.MinValue / 4);
         Time high = Time.FromTicks(long.MaxValue / 4);
-        foreach ((Track t, Clip c) in members)
+        foreach ((Track t, Clip c, bool rippled) in members)
         {
             if (edge == TrimEdge.In)
             {
                 low = Time.Max(low, -Room(project, c, TrimEdge.In));
                 high = Time.Min(high, c.Duration - TemplateEdits.MinDuration(c, frame));
-                if (!ripple)
+                if (!rippled)
                 {
                     low = Time.Max(low, -c.Start);
                     if (Previous(t, c) is { } previous)
@@ -468,7 +505,7 @@ public sealed class ClipDrag
             {
                 low = Time.Max(low, TemplateEdits.MinDuration(c, frame) - c.Duration);
                 high = Time.Min(high, Room(project, c, TrimEdge.Out));
-                if (!ripple && Next(t, c) is { } next)
+                if (!rippled && Next(t, c) is { } next)
                 {
                     high = Time.Min(high, next.Start - c.End);
                 }
@@ -484,8 +521,9 @@ public sealed class ClipDrag
                 guide = snapped;
             }
 
-            // Con ripple el inicio queda quieto y el clip se acorta: lo que falta es lo pedido menos lo ya recortado.
-            delta = ripple ? desiredStart - _originStart - (_originDuration - clip.Duration) : desiredStart - clip.Start;
+            // Lo que falta es lo pedido menos lo ya recortado: con ripple el inicio queda quieto, y el ripple de otro
+            // seleccionado puede haber corrido este clip, así que no se mide contra su inicio de ahora.
+            delta = desiredStart - _originStart - (_originDuration - clip.Duration);
         }
         else
         {
@@ -496,7 +534,8 @@ public sealed class ClipDrag
                 guide = snapped;
             }
 
-            delta = desiredEnd - clip.End;
+            // Por la duración y no por el final: el ripple de otro seleccionado puede haber corrido este clip.
+            delta = desiredEnd - _originStart - clip.Duration;
         }
 
         delta = low > high ? Time.Zero : Time.Min(Time.Max(delta, low), high);
@@ -510,6 +549,40 @@ public sealed class ClipDrag
         Time d = delta;
         RippleScope scope = _options.RippleScope;
         string key = $"{(ripple ? "rippletrim" : "trim")}-solo:{_clipId}:{(edge == TrimEdge.In ? "in" : "out")}";
+        if (others.Count > 0)
+        {
+            bool solo = _options.IgnoreGroups;
+            (string Id, bool Ripple)[] targets = [(_clipId, ripple), .. others];
+            string description = targets.Any(t => t.Ripple) ? "Recorte ripple" : edge == TrimEdge.In ? "Recortar inicio" : "Recortar final";
+            return new DragPlan(() => new SequenceEditCommand(description, _sequenceId, ctx =>
+            {
+                foreach ((string id, bool rippled) in targets)
+                {
+                    // Como Solo: con los grupos ignorados, cada uno se recorta sin su enlazado.
+                    Clip target = ctx.Sequence.GetClip(id).Clip;
+                    string? link = target.LinkId;
+                    target.LinkId = solo ? null : link;
+                    try
+                    {
+                        if (rippled)
+                        {
+                            TimelineEdits.RippleTrim(ctx, id, edge, d, scope);
+                        }
+                        else
+                        {
+                            TimelineEdits.Trim(ctx, id, edge, d);
+                        }
+                    }
+                    finally
+                    {
+                        target.LinkId = link;
+                    }
+                }
+
+                ctx.EnsureValid();
+            }, _ids, $"trim-seleccion:{_clipId}:{(edge == TrimEdge.In ? "in" : "out")}"), true, ghostStart, ghostEnd, track.Id, guide, null);
+        }
+
         Func<ICommand> build = (_options.IgnoreGroups && clip.LinkId is not null, ripple) switch
         {
             (true, true) => () => Solo("Recorte ripple", _sequenceId, _clipId, ctx => TimelineEdits.RippleTrim(ctx, _clipId, edge, d, scope), key, _ids),

@@ -164,6 +164,9 @@ internal sealed partial class MainWindow : Window, IShellHost
         session.ProgressHost = _longActions;
         _longActions.Changed += (_, _) => _dispatcher.RunLater(ShowLongActions);
         _longActions.Changed += (_, _) => _dispatcher.RunLater(() => UpdateJobsButton(JobsPanel.ActiveCount));
+        // «Quitar fondo» sigue al clip: si una edición deja a la vista origen sin recortar, calcula ese tramo de fondo.
+        _ = new Views.Vision.MatteFollower(session, gap => Views.Vision.VisionTools.ExtendMatteAsync(_modules, gap),
+            matte => (content as Services.Effects.EffectContent)?.RefreshMatte(matte));
         _services = new EditorServices(session, _router, settings, engine, this)
         {
             Visuals = _visuals, Packages = packages, Content = content, Exports = _exports,

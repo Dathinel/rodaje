@@ -443,6 +443,13 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
             return;
         }
 
+        if (tag == "removeBackground")
+        {
+            // La misma acción de Herramientas › Imagen › Quitar fondo, sobre lo seleccionado: su diálogo, avance, cancelar y deshacer.
+            _services.Shortcuts.Invoke(Vision.VisionCommands.RemoveBackground);
+            return;
+        }
+
         EditorSession session = _services.Session;
         double side = 0.35;
         SequenceEditCommand? Add(Clip target) => tag switch
@@ -495,7 +502,7 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
         double start = double.TryParse(subject.Options.GetValueOrDefault(O.MatteStart), NumberStyles.Float, CultureInfo.InvariantCulture, out double s) ? s : 0;
         double seconds = clip.ToEffectTime(session.Position).ToSeconds() - start;
         MatteFrame? frame = null;
-        if (_services.Content is not { } content || !content.TryGetMatte(new ResourceKey(matte), Math.Max(0, seconds), out frame) || frame is null)
+        if (_services.Content is not { } content || !content.TryGetMatte(new ResourceKey(matte), seconds, out frame) || frame is null)
         {
             session.Notify(NotificationSeverity.Informational, "Sujeto como Bézier", "El video del sujeto todavía no se pudo leer; prueba de nuevo en un momento.");
             return null;
