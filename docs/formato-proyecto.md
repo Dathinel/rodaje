@@ -405,6 +405,15 @@ Todo es opcional; un proyecto sin nada de esto se escribe igual que en el format
 | `clip.groupId` | Grupo del clip: los del mismo grupo se eligen y se mueven juntos, también en la misma pista. No se recortan ni se cortan juntos: eso es el enlace (`linkId`). Texto sin caracteres de control. |
 | `track.height` | Alto de la pista en la línea de tiempo, en píxeles, de 24 a 320. Sin él, el de siempre. |
 
+### Secciones y notas de los clips
+
+Opcionales y solo se escriben si tienen valor. Son anotaciones para quien edita: no cambian la imagen ni el sonido, así que, como el `color` y la `note` de los marcadores, no cambian el número de versión; un Rodaje anterior abre el archivo igual, los ignora y los pierde al guardar.
+
+| Campo | Qué es |
+|---|---|
+| `clip.section` | Sección a la que pertenece el clip: un nombre libre («Fondo», «Personas») de 1 a 40 caracteres, sin caracteres de control. Los clips con el mismo texto exacto son de la misma sección. |
+| `clip.note` | Nota del clip, de 1 a 280 caracteres, sin caracteres de control (una sola línea). |
+
 ## Reglas que todo programa debe respetar
 
 El esquema JSON describe la forma del archivo, pero hay reglas que relacionan unos datos con otros y que el esquema no puede expresar. Rodaje las comprueba todas al abrir un proyecto y lo rechaza con un mensaje que las enumera si alguna falla, así que un programa que escriba un `.rodaje` debe cumplirlas.

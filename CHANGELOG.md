@@ -6,6 +6,11 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ---
 
+## [Sin publicar]
+
+### Añadido
+- **Secciones y notas en los clips:** el menú del clip tiene **Sección** (un nombre propio como «Fondo» o «Personas», con las ya usadas en la lista, «Nueva sección…», «Quitar sección» y «Seleccionar los de esta sección») y **Nota…** (hasta 280 caracteres). La sección se ve como una etiqueta de color delante del nombre del clip y la nota como un papelito arriba a la derecha, con el texto entero al dejar el puntero encima. Valen para toda la selección, se deshacen con un Ctrl+Z, se guardan en el proyecto (`section` y `note`, sin cambiar la versión del formato) y viajan a los demás en una sala. Guía en `docs/guia/edicion.md`.
+
 ## [1.0.4] - 2026-11-23
 
 La versión de lo grande: editar en grupo con otros equipos, editar por el texto, render en caché, cuadros intermedios, plantillas de movimiento e intercambio con otros editores.

@@ -28,6 +28,49 @@ public static partial class TimelineEdits
         ctx.EnsureValid();
     }
 
+    /// <summary>Pone la sección a esos clips (solo a ellos, sin sus enlazados); vacía o nula, la quita.</summary>
+    public static void SetClipSection(EditContext ctx, IEnumerable<string> clipIds, string? name) =>
+        SetClipLabel(ctx, clipIds, name, Clip.MaxSectionLength, "El nombre de la sección", (clip, value) => clip.Section = value);
+
+    /// <summary>Pone la nota a esos clips (solo a ellos, sin sus enlazados); vacía o nula, la quita.</summary>
+    public static void SetClipNote(EditContext ctx, IEnumerable<string> clipIds, string? text) =>
+        SetClipLabel(ctx, clipIds, text, Clip.MaxNoteLength, "La nota", (clip, value) => clip.Note = value);
+
+    private static void SetClipLabel(EditContext ctx, IEnumerable<string> clipIds, string? text, int max, string what, Action<Clip, string?> set)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(clipIds);
+        string? value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (value is not null && !Clip.IsLabel(value, max))
+        {
+            throw new EditException($"{what} admite hasta {max} caracteres en una sola línea.");
+        }
+
+        var targets = new List<Clip>();
+        foreach (string clipId in clipIds)
+        {
+            if (ctx.Sequence.FindClip(clipId) is not { } found)
+            {
+                throw new EditException($"No existe el clip «{clipId}» en la secuencia.");
+            }
+
+            EditContext.EnsureUnlocked(found.Track);
+            targets.Add(found.Clip);
+        }
+
+        if (targets.Count == 0)
+        {
+            throw new EditException("No hay ningún clip seleccionado.");
+        }
+
+        foreach (Clip clip in targets)
+        {
+            set(clip, value);
+        }
+
+        ctx.EnsureValid();
+    }
+
     /// <summary>
     /// Agrupa los clips (con sus enlazados): desde ahora se seleccionan y se mueven juntos. Los grupos anteriores de esos
     /// clips se funden en el nuevo; un grupo de un solo clip no tiene sentido y se rechaza.

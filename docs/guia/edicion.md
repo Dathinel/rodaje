@@ -66,6 +66,14 @@ Clic selecciona (dentro de una selección, deja solo ese clip; arrastrar mueve l
 - **Color** (menú del clip): rojo, naranja, amarillo, verde, turquesa, azul, violeta, rosa o el de siempre. Tiñe el clip y su borde superior.
 - **Huecos:** «Cerrar todos los huecos» (en el menú **Secuencia** o con clic derecho en el clip o en la cabecera) junta los clips de la pista; los huecos que desincronizarían clips enlazados de otras pistas se dejan y un aviso dice cuántos. «Ir al hueco siguiente / anterior» lleva el cursor al próximo tramo vacío (sin tecla de fábrica).
 
+## Secciones y notas
+
+Para que cualquiera que abra el proyecto entienda qué es cada clip, también en una sala de colaboración.
+
+- **Sección** (menú del clip › **Sección**): un nombre que escribes tú («Fondo», «Personas», «Primer plano») con **Nueva sección…**; las que ya usa la secuencia aparecen en la lista para ponerlas con un clic, con la actual marcada. El clip lleva el nombre en una etiqueta delante de su nombre, con un color propio de cada sección (el mismo nombre da siempre el mismo color). **Seleccionar los de esta sección** elige todos los clips de la secuencia que la comparten y **Quitar sección** la borra.
+- **Nota** (menú del clip › **Nota…**): un texto corto, de hasta 280 caracteres, que se ve como un papelito arriba a la derecha del clip; al dejar el puntero sobre el clip se lee entera. **Quitar**, en el mismo diálogo, la borra.
+- Las dos se aplican a todos los clips seleccionados en un solo paso de deshacer y se guardan con el proyecto. Si el clip es estrecho se oculta primero la nota y después la etiqueta.
+
 ## Control de huecos
 
 El selector de la barra indica cómo responderán las ediciones que pueden dejar huecos: **Dejar huecos** no corre los clips posteriores; **Pista principal magnética** mantiene sus clips pegados; **Ripple global** corre lo posterior en todas las pistas. El ámbito de ripple elige si se desplazan las pistas afectadas, todas las pistas o también los marcadores y regiones. **Ctrl+L** avanza entre esos tres modos. Al soltar un medio en la pista principal se **inserta** en el corte más cercano; en las demás pistas **sobrescribe** lo que haya (con Ctrl, inserta).
