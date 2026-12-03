@@ -1,6 +1,6 @@
 # Rodaje
 
-Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0.4 (publicada el 23-nov). Repositorio público `Dathinel/rodaje`, GPLv3 con términos adicionales de atribución y permiso para complementos (D-032); marca en `TRADEMARK.md`. Las notas de trabajo y los pendientes no van en este repositorio: viven en `.proceso\` (privado e ignorado), si está clonado.
+Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0.5 (publicada el 3-dic). Repositorio público `Dathinel/rodaje`, GPLv3 con términos adicionales de atribución y permiso para complementos (D-032); marca en `TRADEMARK.md`. Las notas de trabajo y los pendientes no van en este repositorio: viven en `.proceso\` (privado e ignorado), si está clonado.
 
 ## Cómo se trabaja aquí
 
@@ -18,6 +18,7 @@ Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0
 
 ## Para retomar (23-nov)
 
+- **v1.0.5 publicada (3-dic):** release `v1.0.5` (latest) sobre `dd7a9352` con instalador (72,2 MB), portable (111,6 MB), completo (1,38 GB) y `SHA256SUMS.txt`; los digests de GitHub coinciden; autoprueba del exe final 44,8 s. Sin catálogo nuevo (sigue el **v10**). `externo/sala` en `d3e6b50` (curve25519-dalek 5.1.0 por RUSTSEC-2026-0620; `cargo deny` limpio). Lo que Daniel encuentre va a la 1.0.6.
 - **1.0.5 (3-dic):** integración de #741-#745 en #746 (proxies según el equipo, secciones y notas, arreglos del reel, exportación de cuadros variables sin congelar, Quitar fondo que sigue al clip) más el repaso con ratón del 2-dic (`docs/repaso-raton-2-dic.md`): aviso de recuperación que no se repite e Intro en Exportar. Revisión independiente sin BLOQUEA; lo anotado sin tocar está al final de ese repaso. Ojo al probar con control de pantalla: un panel de la app de Claude queda encima a la derecha y se traga los clics.
 
 - **v1.0.4 publicada (23-nov):** release `v1.0.4` (latest) sobre `63c9d886` con instalador (72,1 MB), portable (111,5 MB), completo (1,38 GB) y `SHA256SUMS.txt`; los digests de GitHub coinciden; autoprueba del exe final 52 s. Sin catálogo nuevo (la 1.0.4 no cambia complementos); el vigente es el **v10** (v9 + BeamLine 0.0.1, firmado por la sesión de BeamLine con permiso de Daniel): un índice nuevo parte del v10. Lo que Daniel encuentre va a la 1.0.5.
