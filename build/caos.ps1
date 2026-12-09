@@ -15,6 +15,8 @@ param(
     [int]$Desde = 1,
     [int]$Hasta = 30,
     [double]$Minutos = 5,
+    [ValidateRange(0, 100)]
+    [int]$Api = 0,
     [string]$Base = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos'),
     [string]$Resultados = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos-resultados'),
     [switch]$SinPublicar,
@@ -33,6 +35,9 @@ $E = Inicializar-Rodaje $Raiz
 $Exe = Join-Path $Raiz 'dist\Rodaje\app\Rodaje.exe'
 $ErrorTxt = Join-Path $Raiz 'dist\Rodaje\app\rodaje-error.txt'
 $Base = [IO.Path]::GetFullPath($Base)
+# Aquí se borra con -Recurse: una -Base con algo que no sea de una corrida de caos (semillas y corpus) no se toca.
+$ajeno = @(Get-ChildItem -LiteralPath $Base -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '^(\d+|corpus)$' })
+if ($ajeno.Count -gt 0) { throw "-Base «$Base» contiene otras cosas ($($ajeno[0].Name)…): elige una carpeta vacía o de caos." }
 $Corpus = Join-Path $Base 'corpus'
 # El archivo con el que se reparten el PC los programas de la carpeta de arriba (en la CI no existe).
 $Coordinacion = @((Join-Path (Split-Path -Parent $Raiz) 'medicion-en-curso.txt'), 'D:\Programas de uso libre\medicion-en-curso.txt') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -188,9 +193,9 @@ try {
         $env:TEMP = $tmp; $env:TMP = $tmp
         # Sin red: todo lo que use el proxy del sistema va a un puerto cerrado.
         $env:HTTP_PROXY = 'http://127.0.0.1:9'; $env:HTTPS_PROXY = 'http://127.0.0.1:9'; $env:ALL_PROXY = 'http://127.0.0.1:9'; $env:NO_PROXY = ''
-        $argumentos = @('--caos', $semilla, $Minutos.ToString([Globalization.CultureInfo]::InvariantCulture), '--sin-audio') + @($archivos | ForEach-Object { '"' + $_ + '"' })
+        $argumentos = @('--caos', $semilla, $Minutos.ToString([Globalization.CultureInfo]::InvariantCulture), '--caos-api', $Api, '--sin-audio') + @($archivos | ForEach-Object { '"' + $_ + '"' })
         $inicio = Get-Date
-        $p = Start-Process -FilePath $Exe -ArgumentList $argumentos -WorkingDirectory $actual -PassThru
+        $p = Start-Process -FilePath $Exe -ArgumentList $argumentos -WorkingDirectory $actual -WindowStyle Hidden -PassThru
         foreach ($v in $variables) { [Environment]::SetEnvironmentVariable($v, $guardadas[$v]) }
         $null = $p.Handle
         $limite = [int](($Minutos * 60 + 90) * 1000)

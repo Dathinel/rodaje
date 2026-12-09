@@ -732,7 +732,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         if (_options.ChaosSeed is { } seed)
         {
             // Los archivos son el corpus: los importa el propio caos, como un usuario.
-            await ChaosRun.RunAsync(this, _engine, seed, _options.ChaosMinutes, files);
+            await ChaosRun.RunAsync(this, _engine, seed, _options.ChaosMinutes, files, _options.ChaosApiPercent);
             return;
         }
 

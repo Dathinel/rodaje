@@ -9,7 +9,7 @@ internal static class ChaosRun
     {
     }
 
-    public static Task RunAsync(MainWindow window, PlayerEngine engine, int seed, double minutes, IReadOnlyList<string> corpus)
+    public static Task RunAsync(MainWindow window, PlayerEngine engine, int seed, double minutes, IReadOnlyList<string> corpus, int apiPercent = 0)
     {
         Program.WriteCrash("caos: el modo caos solo está en Windows.");
         Program.ExitCode = 1;

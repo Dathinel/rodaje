@@ -31,6 +31,8 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
 
     public double ChaosMinutes { get; init; }
 
+    public int ChaosApiPercent { get; init; }
+
     public string? ScriptPath { get; init; }
 
     /// <summary>La maneja una herramienta (medida, autoprueba, arranque): sin autoguardado ni preguntas al cerrar.</summary>
@@ -61,6 +63,7 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
         bool visible = false;
         int? chaosSeed = null;
         double chaosMinutes = 0;
+        int? chaosApi = null;
         string? script = null;
         for (int i = 0; i < args.Length; i++)
         {
@@ -93,6 +96,14 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
             {
                 chaosSeed = int.Parse(args[++i], CultureInfo.InvariantCulture);
                 chaosMinutes = double.Parse(args[++i], CultureInfo.InvariantCulture);
+            }
+            else if (a.Equals("--caos-api", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent) || percent is < 0 or > 100)
+                {
+                    throw new ArgumentException("--caos-api exige un porcentaje entero de 0 a 100.");
+                }
+                chaosApi = percent;
             }
             else if (a.Equals("--guion", StringComparison.OrdinalIgnoreCase))
             {
@@ -127,12 +138,17 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
             }
         }
 
+        if (chaosApi is not null && chaosSeed is null)
+        {
+            throw new ArgumentException("--caos-api solo se puede usar junto a --caos.");
+        }
+
         if ((measure is not null || selfTest) && files.Count == 0 && FindTestClip() is { } clip)
         {
             files.Add(clip);
         }
 
-        return new AppOptions(files, measure, log, audio, uiHz) { Scenario = scenario, NoProxies = noProxies, SelfTest = selfTest, StartupProbe = startup, ChaosSeed = chaosSeed, ChaosMinutes = chaosMinutes, ScriptPath = script, Visible = visible, InviteLink = invite };
+        return new AppOptions(files, measure, log, audio, uiHz) { Scenario = scenario, NoProxies = noProxies, SelfTest = selfTest, StartupProbe = startup, ChaosSeed = chaosSeed, ChaosMinutes = chaosMinutes, ChaosApiPercent = chaosApi ?? 0, ScriptPath = script, Visible = visible, InviteLink = invite };
     }
 
     internal static string? FindTestClip()

@@ -4,6 +4,29 @@ namespace Rodaje.App.Tests.Shell;
 public sealed class AppOptionsTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void CaosApi_LeePorcentajeEnCualquierOrden(int percent)
+    {
+        string value = percent.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(percent, AppOptions.Parse(["--caos", "1", "1", "--caos-api", value]).ChaosApiPercent);
+        AppOptions options = AppOptions.Parse(["--caos-api", value, "--caos", "1", "1"]);
+        Assert.Equal(percent, options.ChaosApiPercent);
+        Assert.Empty(options.Files);
+        Assert.True(options.RunsInBackground);
+    }
+
+    [Theory]
+    [InlineData("--caos-api", "0")]
+    [InlineData("--caos", "1", "1", "--caos-api")]
+    [InlineData("--caos", "1", "1", "--caos-api", "-1")]
+    [InlineData("--caos", "1", "1", "--caos-api", "101")]
+    [InlineData("--caos", "1", "1", "--caos-api", "NaN")]
+    [InlineData("--caos", "1", "1", "--caos-api", "0.5")]
+    public void CaosApi_RechazaOpcionesInvalidas(params string[] args) => Assert.Throws<ArgumentException>(() => AppOptions.Parse(args));
+
+    [Theory]
     [InlineData(new[] { "--autoprueba" }, true)]
     [InlineData(new[] { "--medir", "5" }, true)]
     [InlineData(new[] { "--arranque" }, true)]
