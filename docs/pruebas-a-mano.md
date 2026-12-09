@@ -2,7 +2,40 @@
 
 Lo que no cubren las pruebas automáticas ni la autoprueba del exe y conviene repasar con la app abierta antes de publicar. Cada apartado dice qué hacer y qué tiene que pasar. Las pruebas automáticas se corren con `Probar.bat`; la autoprueba, con `Rodaje.bat -Autoprueba`.
 
+| Sección | Clase |
+| --- | --- |
+| Lista corta de la 1.0.4 (lo nuevo desde la 1.0.3, por orden) | mixta |
+| Cierres sin rastro: clics que rehacen su propia lista | persona |
+| Colaboración (sala con anfitrión) | hardware |
+| Editar por el texto | mixta |
+| Exportar entre la entrada y la salida | mixta |
+| Solo desde la cabecera de pista | mixta |
+| Asas de fundido de audio | mixta |
+| Aviso de versión nueva | mixta |
+| Exportar: muestreo de color y línea de ffmpeg | persona |
+| Sincronizar por el sonido | mixta |
+| Montaje al ritmo | mixta |
+| Exportar otros proyectos (lote) | mixta |
+| Rueda de desplazamiento | mixta |
+| Portapapeles: pegar insertando, transiciones y otro proyecto | mixta |
+| Resultado del repaso del 1-nov (Claude con el ratón, build 1.1 de `dist\Rodaje`) | persona |
+| CinemaDNG revelado en la GPU | hardware |
+| CinemaDNG en HDR sin recortar (D-065) | mixta |
+| Intercambio con otros editores (EDL, FCPXML, OpenTimelineIO) | mixta |
+| Render en caché (D-060) | mixta |
+| Plantillas de movimiento (D-064) | mixta |
+| Cuadros intermedios: mezcla y flujo óptico (D-063) | mixta |
+| Rodaje en Linux (D-066, fase 8) | hardware |
+| Progreso visible en toda operación larga (B9b) | mixta |
+| Tamaños raros y estándar (1080×2400 de un celular) | mixta |
+| Colaboración: seguridad (D-067, B12) | hardware |
+| Otros equipos, otros países y discos raros (entorno, 22-nov) | mixta |
+| Medios raros de la vida real (22-nov) | mixta |
+| Robustez en otros equipos (22-nov, PR #709-#715) | mixta |
+
 ## Lista corta de la 1.0.4 (lo nuevo desde la 1.0.3, por orden)
+
+**Clase:** mixta — Automatizable: pasos 6 (archivos y montaje), 8 (estado de caché y mapeo) y 9 (archivo exportado); persona: pasos 1–9 y 11 en sus gestos, avisos, sonido e imagen; hardware: paso 10, por los dos equipos y la red real.
 
 Con el exe publicado desde `main` (`Rodaje.bat`). Cada punto remite al apartado de abajo; unos 10 a 20 minutos en total si solo se hace el primer paso de cada uno. Lo que falle va a la 1.0.5 salvo que rompa datos o el arranque.
 
@@ -20,6 +53,8 @@ Con el exe publicado desde `main` (`Rodaje.bat`). Cada punto remite al apartado 
 
 ## Cierres sin rastro: clics que rehacen su propia lista
 
+**Clase:** persona — Los pasos 1–10 prueban clics, menús, arrastres y cambios visibles que antes cerraban la ventana.
+
 Cada paso hacía que WinUI cerrara la app sin aviso ni informe (la lista o el botón se rehacía dentro de su propio clic). Basta con que la app siga abierta y el cambio se vea.
 
 1. **Historial:** haz tres ediciones y, en Inspector › Historial, haz clic en el primer paso y luego en el último.
@@ -34,6 +69,8 @@ Cada paso hacía que WinUI cerrara la app sin aviso ni informe (la lista o el bo
 10. **Texto y Voz:** en un título con dos capas de borde quita una; en Generar voz, abre «Idioma» en cuanto aparezca el diálogo (está desactivado hasta tener las voces).
 
 ## Colaboración (sala con anfitrión)
+
+**Clase:** hardware — Los pasos 1–19 necesitan dos o tres equipos y conexiones reales, incluidos cortes de red y relés; también se revisan sus pantallas.
 
 Hacen falta **dos equipos** (o un equipo y alguien en otro lugar): quien hospeda y quien entra, con **la misma versión de Rodaje** y `dathinel-red.exe` junto a `Rodaje.exe` (en `modulos\red\`). Por internet entra por los relés públicos de n0; en la misma red, directo. Lo que sigue lo hace quien hospeda (A) y quien entra (B), siguiendo solo lo que dice la pantalla: **no hay que leer nada más**.
 
@@ -73,6 +110,8 @@ Hacen falta **dos equipos** (o un equipo y alguien en otro lugar): quien hospeda
 
 ## Editar por el texto
 
+**Clase:** mixta — Automatizable: pasos 1–2 y 4–10 en transcripción, cortes, búsqueda, hablantes, recuperación y guardado del proyecto; persona: pasos 1–9 en paneles, selección, avisos y atajos, sobre todo el resaltado del 3 y las sílabas y chasquidos del 4.
+
 Hace falta el módulo «Subtítulos automáticos» y un video con voz de unos minutos.
 
 1. Pon el video en la línea de tiempo, elige su clip y abre **Subtítulos automáticos…**. Se transcribe el medio entero; al aplicar, los subtítulos y la transcripción entran en un solo paso (un Ctrl+Z quita los dos).
@@ -88,6 +127,8 @@ Hace falta el módulo «Subtítulos automáticos» y un video con voz de unos mi
 
 ## Exportar entre la entrada y la salida
 
+**Clase:** mixta — Automatizable: pasos 1 y 4–6 en marcas, rango y duración exportada con ffprobe; persona: pasos 1–3 y 5–6 en la barra, el diálogo y sus opciones visibles.
+
 1. En la secuencia, lleva el cursor a los 2 s y pulsa **I**; a los 6 s, **O**. La barra de contexto muestra las marcas.
 2. **Ctrl+E**. El cuadro «Rango» debe estar en «Entre la entrada y la salida (0:02 – 0:06)» y la estimación de duración, en 4 s.
 3. Cambia a «Toda la secuencia» y vuelve: el resumen y la estimación siguen al rango.
@@ -96,6 +137,8 @@ Hace falta el módulo «Subtítulos automáticos» y un video con voz de unos mi
 6. Con solo **I** (a los 4 s), la opción va «(0:04 – final)»: desde la marca hasta el final de la secuencia.
 
 ## Solo desde la cabecera de pista
+
+**Clase:** mixta — Automatizable: pasos 3–5 en solo exclusivo, deshacer y persistencia del estado; persona: pasos 1–6 en botones, velo, menús, atajos y escucha de las pistas.
 
 Hace falta un proyecto con dos pistas de audio con sonido (por ejemplo, el audio de un video y una música).
 
@@ -108,6 +151,8 @@ Hace falta un proyecto con dos pistas de audio con sonido (por ejemplo, el audio
 
 ## Asas de fundido de audio
 
+**Clase:** mixta — Automatizable: pasos 3–5 y 7 en deshacer, valores, fadeShape, límites y prioridad de la transición; persona: pasos 1–7 en asas, arrastres, sombreado, menús y sonido de las curvas.
+
 Con un video con sonido en la línea de tiempo y la herramienta normal (V).
 
 1. Pasa el puntero por la esquina superior izquierda del clip de audio: el cursor cambia a flechas y se ve un cuadrito. Arrástralo hacia la derecha: aparece el globo «Entrada 0,5 s» y la esquina del clip se sombrea con la curva. Suelta y reproduce desde el principio: el audio entra fundiendo.
@@ -119,6 +164,8 @@ Con un video con sonido en la línea de tiempo y la herramienta normal (V).
 7. En un clip con transición de audio en un extremo, el fundido de ese lado no se aplica (la transición manda), como ya pasaba desde Propiedades.
 
 ## Aviso de versión nueva
+
+**Clase:** mixta — Persona: pasos 2–3 y 7 en navegador, botones y preferencias; hardware: pasos 1, 3–6 y 8 en consultas o ausencia de tráfico a GitHub y cortes de red reales.
 
 La lógica (comparar versiones, 24 h, versión descartada) está probada en `tests/Rodaje.App.Tests/Updates/`. A mano se comprueba lo que depende de la red, de la ventana y del navegador.
 
@@ -133,6 +180,8 @@ La lógica (comparar versiones, 24 h, versión descartada) está probada en `tes
 
 ## Exportar: muestreo de color y línea de ffmpeg
 
+**Clase:** persona — Los pasos 1–5 revisan desplegables, tarjetas, estimaciones, avisos y el botón que copia la línea al portapapeles.
+
 1. Abre un proyecto con un clip, pulsa **Ctrl+E** y despliega **Avanzado**.
 2. Con el preajuste **Maestro ProRes 422 HQ**, «Muestreo de color» dice 4:2:2 y la línea «Formato» lleva «4:2:2». Con **Web 1080p** (H.264 por GPU) el combo queda en 4:2:0 y apagado si el codificador no da otra cosa.
 3. Cambia a HEVC por CPU (o a un codificador que admita 4:4:4) y elige 4:4:4: la tarjeta de preajuste pasa a «Personalizado» y la estimación no cambia de orden de magnitud.
@@ -140,6 +189,8 @@ La lógica (comparar versiones, 24 h, versión descartada) está probada en `tes
 5. Con un problema en rojo (carpeta inexistente), el enlace avisa que hay que arreglarlo primero y no copia nada.
 
 ## Sincronizar por el sonido
+
+**Clase:** mixta — Automatizable: pasos 1–2 y 4–5 en desfase, posición, deshacer y rechazo sin cambios; persona: pasos 1–5 en selección, progreso, menús y avisos, y la ausencia de eco del 2.
 
 1. Importa un video con sonido y, como «grabadora», un recorte de su propio audio (Exportar › Solo audio de un tramo que empiece unos segundos después) o una grabación aparte del mismo momento. Pon el video en V1 y el audio en una pista de audio libre, descolocado a propósito.
 2. Selecciona los dos (Ctrl+clic) y pulsa **Herramientas › Audio › Sincronizar por el sonido**. La barra de avisos muestra el avance y, al terminar, «Sincronizados por el sonido» con el desfase en fotogramas; el clip de audio queda alineado con el video (reproduce: una sola voz, sin eco) y **Ctrl+Z** lo devuelve a su sitio en un paso.
@@ -149,12 +200,16 @@ La lógica (comparar versiones, 24 h, versión descartada) está probada en `tes
 
 ## Montaje al ritmo
 
+**Clase:** mixta — Automatizable: pasos 1–3 en posiciones, pulsos, duración máxima y deshacer; persona: pasos 1–4 en selección, diálogo, casilla y avisos.
+
 1. Pon tres o cuatro fotos o tomas pegadas en V1 y una música en una pista de audio. Selecciona la música y, con Ctrl+clic, los clips del montaje.
 2. **Herramientas › Audio › Detectar ritmo…**: al terminar el análisis aparece «Ajustar al ritmo los otros N clips seleccionados». Márcalo, elige «cada 2 pulsos» y Aplica: cada clip termina en un pulso (los marcadores «Pulso», si los dejaste, caen en cada corte) y los clips siguen pegados. **Ctrl+Z** deshace el montaje y los marcadores de una vez.
 3. Repite con un clip corto que no tenga material de sobra: crece solo hasta su final de archivo y el aviso no falla.
 4. Con solo la música seleccionada, la casilla no aparece.
 
 ## Exportar otros proyectos (lote)
+
+**Clase:** mixta — Automatizable: pasos 1–4 en selección de proyectos válidos, salidas, cola y dimensiones con ffprobe; persona: pasos 1–3 en diálogo, motivos, página Trabajos y Abrir carpeta.
 
 1. Guarda dos o tres proyectos pequeños en una carpeta y abre otro distinto. Pulsa **Ctrl+E**, elige un preajuste y pulsa **Otros proyectos…**.
 2. Elige los archivos `.rodaje` guardados (y, a propósito, el del proyecto abierto y un `.rodaje` roto o vacío). El diálogo lista una salida por proyecto («Boda.mp4») y, en «Se saltan», el abierto y el roto con su motivo.
@@ -163,12 +218,16 @@ La lógica (comparar versiones, 24 h, versión descartada) está probada en `tes
 
 ## Rueda de desplazamiento
 
+**Clase:** mixta — Automatizable: pasos 3–4 en deshacer, valor inicial y formato guardado; persona: pasos 1–4 en ruedas, arrastres, forma de onda y comparación de color.
+
 1. Añade **Ruedas de color** a un clip (Biblioteca › Filtros). En Filtros se ven cuatro ruedas: Sombras, Medios, Luces y Desplazamiento, y debajo las filas de nivel de cada una.
 2. Arrastra el punto de Desplazamiento hacia el azul: toda la imagen se tiñe, también el negro puro (compáralo con Sombras, que no toca el blanco, y con Luces, que no toca el negro). El monitor de forma de onda sube entero con el deslizador «Desplazamiento».
 3. Doble clic en la rueda la devuelve al centro; cada arrastre es un paso de **Ctrl+Z**.
 4. Abre un proyecto de la 1.0.2 con ruedas: se ve igual que antes (el desplazamiento vale 0) y se guarda sin cambiar el formato.
 
 ## Portapapeles: pegar insertando, transiciones y otro proyecto
+
+**Clase:** mixta — Automatizable: pasos 1–5 en transiciones, duración, desplazamiento de clips, bloqueo, medios y deshacer; persona: pasos 1–5 en atajos, portapapeles, menús, historial y avisos.
 
 1. Con dos clips seguidos en V1 y una transición entre ellos (**Ctrl+T** en el corte), selecciona los dos y **Ctrl+C**. Lleva el cursor más allá y **Ctrl+Mayús+V**: las copias traen la transición, con su tipo y su duración. **Ctrl+D** sobre los dos originales también la duplica.
 2. Copia un solo clip, pon el cursor en medio de otro clip y pulsa **Ctrl+Alt+V** (Editar › Pegar insertando): el clip de debajo se parte en el cursor y su mitad derecha, con todo lo que sigue en esa pista y en la de su audio, se corre lo que dura lo pegado; nada se tapa. **Ctrl+Z** lo deshace en un paso («Pegar insertando»).
@@ -178,11 +237,15 @@ La lógica (comparar versiones, 24 h, versión descartada) está probada en `tes
 
 ## Resultado del repaso del 1-nov (Claude con el ratón, build 1.1 de `dist\Rodaje`)
 
+**Clase:** persona — Es el registro del repaso con ratón: describe colores, controles y fallos visibles, sin pasos numerados nuevos; las comprobaciones automatizables se detallan en sus apartados de origen.
+
 Pasaron: exportar entre entrada y salida (archivo de 4,1 s; «Toda la secuencia» al quitar las marcas), línea de ffmpeg copiada (empieza por `ffmpeg -hide_banner`, `-f rawvideo`, `-i pipe:0`, `-c:v:0 h264_nvenc`, `-pix_fmt:v:0 nv12`, ruta entre comillas), asas de fundido (globo «Entrada 1,17 s», Propiedades 1,2 s, Ctrl+Z/Ctrl+Y en un paso), Ayuda › Buscar actualizaciones («Tienes la última versión, 1.0.2», `lastUpdateCheck` en UTC, sin `rodaje-error.txt`), ruedas de color (Desplazamiento tiñe también el negro; doble clic centra).
 Sin probar: solo de pista, sincronizar por el sonido, montaje al ritmo, lote, «Más tarde» y sin red.
 Fallos: (1) tras **Alt+X** la barra de contexto desaparece pero la regla sigue sombreando el tramo entre las marcas viejas hasta el siguiente repintado; (2) el asa de fundido mide unos 5 px con el zoom por defecto y es fácil arrastrar el clip en su lugar (valorar un área de agarre de 8-10 px).
 
 ## CinemaDNG revelado en la GPU
+
+**Clase:** hardware — Los pasos 1–4 comparan el revelado con una GPU concreta y el respaldo por CPU, sus tiempos y su aspecto.
 
 1. Con el módulo «RAW de cine» 1.1.0 instalado (o el de `modules\` en desarrollo), Archivo › **Importar CinemaDNG…** y elige un DNG de una carpeta. El diálogo debe decir «Se revela en la GPU (RTX 3050 Laptop)» y no mostrar «Calidad del revelado».
 2. Importa con exposición +1 EV. Al terminar, la notificación trae «Revelado en la GPU (…): N ms por fotograma»; apunta N en `docs/hdr.md` (fase D, cifras). El clip de la biblioteca se ve como antes (balance de la toma, gris del 18 % en su sitio, un paso más claro).
@@ -190,6 +253,8 @@ Fallos: (1) tras **Alt+X** la barra de contexto desaparece pero la regla sigue s
 4. Con el módulo 1.0.0 instalado (sin `mosaico`) todo sigue por la CPU sin ningún aviso.
 
 ## CinemaDNG en HDR sin recortar (D-065)
+
+**Clase:** mixta — Automatizable: pasos 1–2 en formato del intermedio, metadatos con ffprobe y medidas de tiempo y tamaño; persona: pasos 1–5 en diálogo, notificación, detalle de altas luces, brillo, bandas, colores y fluidez.
 
 Con una toma real con cielo o ventanas que se quemen (o la carta sintética si no hay ninguna):
 
@@ -201,6 +266,8 @@ Con una toma real con cielo o ventanas que se quemen (o la carta sintética si n
 
 ## Intercambio con otros editores (EDL, FCPXML, OpenTimelineIO)
 
+**Clase:** mixta — Automatizable: pasos 1–3 y 5 en archivos de intercambio, montaje importado, medios, títulos omitidos e informe; persona: pasos 1–5 en diálogos, menús, portapapeles y comparación del montaje en Resolve.
+
 1. Con un montaje de varias pistas (cortes, un fundido **Ctrl+T**, un clip a 2× y un marcador), Archivo › **Exportar línea de tiempo…** y guarda como `.otio`. No debe pedir nada: OTIO lo lleva todo. Repite como `.fcpxml` y `.edl`: antes de escribir aparece «Exportar a …» con el resumen de lo que no llega igual (en EDL, por ejemplo, los efectos y las pistas de audio de la 3 en adelante). Al terminar, «Ver informe» lista cada aviso con su TC de la secuencia; prueba **Copiar** y **Guardar como .txt**. La EDL escribe un archivo por pista de video (`nombre.edl`, `nombre_V2.edl`…).
 2. Archivo › **Importar línea de tiempo…** y elige el `.otio`: en un solo paso del historial aparecen dos pistas nuevas con un clip compuesto enlazado en el cursor; doble clic lo abre y dentro está el montaje igual que el original (efectos, color y transiciones incluidos). **Ctrl+Z** lo quita entero. Clic derecho › **Descomponer** deja sus clips en la secuencia.
 3. Importa la `.edl`: los medios aparecen; si moviste o renombraste el material antes, se abre «Faltan medios» y «Buscar en carpeta» los encuentra por el nombre del carrete; los clips quedan en su sitio aunque la cámara grabara con TC (por ejemplo, empezando en `01:00:00:00`).
@@ -208,6 +275,8 @@ Con una toma real con cielo o ventanas que se quemen (o la carta sintética si n
 5. Importa un `.fcpxml` de Final Cut o Resolve con títulos: los títulos quedan como huecos y el informe los nombra con su texto.
 
 ## Render en caché (D-060)
+
+**Clase:** mixta — Automatizable: pasos 4–6 en invalidación, reutilización, rango, modos y borrado de caché, y 7 en duración y metadatos exportados con ffprobe; persona: pasos 1–7 en franjas, progreso, ratón, preferencias y comparación visual; hardware: paso 8, que mide escenas de reproducción con el equipo libre.
 
 1. Arma un tramo pesado: tres pistas con el mismo video 4K (o 1080p si el equipo va justo) y en cada clip seis efectos (color, curvas, lente, resplandor, grano, viñeta). Sobre la regla aparece una franja de 4 px **roja** en ese tramo (y **amarilla** donde va justo); lo ligero no lleva franja. Pasa el ratón por encima: cada color dice qué significa.
 2. Suelta el ratón y espera 3 s sin tocar nada. En **Trabajos** aparece «Render en caché · Calculando desde … s (60 cuadros)» con su barra; la franja se vuelve **verde** trozo a trozo. Dale a reproducir mientras calcula: la fila dice «En pausa mientras se reproduce o se mueve el cursor» y la reproducción no debe notar nada. Al parar, sigue sola.
@@ -220,8 +289,9 @@ Con una toma real con cielo o ventanas que se quemen (o la carta sintética si n
 
 ## Plantillas de movimiento (D-064)
 
-Hace falta al menos un paquete con plantillas instalado (el `.paquete` de `Complementos
-odaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso 7.
+**Clase:** mixta — Automatizable: pasos 3 y 5–10 en deshacer, duración mínima, copias independientes, conversión, guardado, instalación y actualización de valores, y 12 en valores guardados sin el paquete; persona: pasos 1–12 en miniaturas, arrastres, inspector, menús, avisos, aspecto y fluidez.
+
+Hace falta al menos un paquete con plantillas instalado (el `.paquete` de `Complementos\rodaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso 7.
 
 1. Biblioteca › **Plantillas**: las miniaturas aparecen solas, se animan al pasar el ratón y vuelven al cuadro quieto al salir. ¿Se entiende el cuadro quieto (es el del medio)? ¿Sirve el ícono del carril?
 2. Doble clic pone la plantilla en el cursor; arrastrarla a una pista concreta la deja ahí. La etiqueta del clip es el nombre de la plantilla.
@@ -238,6 +308,8 @@ odaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso
 
 ## Cuadros intermedios: mezcla y flujo óptico (D-063)
 
+**Clase:** mixta — Automatizable: pasos 6 y 9 en cambio conjunto del modo, deshacer y persistencia; persona: pasos 1–9 en símbolos, desplegables, contador de cuadros, continuidad, halos, cortes y comparación de la exportación con la vista previa.
+
 1. Pon un clip con movimiento (un paneo o alguien caminando) a **0,25×** en Inspector › Velocidad. Reproduce: va a saltos. Cambia **Cuadros intermedios** a «Mezcla de cuadros»: fundidos entre cuadros, con contornos dobles. Cambia a «Flujo óptico»: el movimiento debe verse continuo y nítido. El clip lleva **≈** delante de la velocidad (`≈ 0,25×`).
 2. Con «Flujo óptico», para y avanza cuadro a cuadro (flechas): mira los bordes de lo que se mueve delante del fondo. Di si ves bordes de goma o halos y en qué tipo de plano.
 3. Reproduce 10 s a 0,25× en una secuencia de 60 cuadros/s: la barra de estado no debe contar cuadros perdidos. Prueba lo mismo con un 4K.
@@ -250,11 +322,11 @@ odaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso
 
 ## Rodaje en Linux (D-066, fase 8)
 
-En el PC de siempre con Ubuntu 24.04 desde el USB (sesión X11 o Wayland con XWayland). Hace falta el driver de NVIDIA (o Mesa) con Vulkan y zenity (viene con GNOME). La app es el artefacto pp-linux de la CI (o uild/app-linux.sh en el propio Linux): carpeta pp/, ejecutable 
-odaje.
+**Clase:** hardware — Los pasos 1–10 necesitan Linux real con Vulkan, gestor de archivos, teclado, portapapeles y audio del sistema.
 
-1. **Arranque**: abre 
-odaje sin argumentos dos veces seguidas y cronometra desde el doble clic hasta poder pulsar un menú (en caliente, la segunda). Objetivo: menos de 1 s. Dilo en segundos.
+En el PC de siempre con Ubuntu 24.04 desde el USB (sesión X11 o Wayland con XWayland). Hace falta el driver de NVIDIA (o Mesa) con Vulkan y zenity (viene con GNOME). La app es el artefacto `app-linux` de la CI (o `build/app-linux.sh` en el propio Linux): carpeta `app/`, ejecutable `rodaje`.
+
+1. **Arranque**: abre `rodaje` sin argumentos dos veces seguidas y cronometra desde el doble clic hasta poder pulsar un menú (en caliente, la segunda). Objetivo: menos de 1 s. Dilo en segundos.
 2. **Abrir y guardar**: Archivo › Importar medios (diálogo de zenity con el filtro «Videos, audios e imágenes»), luego Guardar como… y Abrir proyecto. Di si el diálogo se ve bien y si la ventana de Rodaje se queda en gris mientras está abierto (es lo esperado de momento).
 3. **Visor**: reproduce un 1080p y un 4K HEVC 10 bits. El visor va por la CPU en esta fase (el nativo es la fase 9): di si va fluido, cuántos cuadros perdidos marca la barra de estado y si el tamaño del visor sigue a la ventana al redimensionar. Pausa en un título: se debe ver igual que en Windows.
 4. **Editar**: corta (B o «Dividir»), recorta un borde, deshaz y rehaz, mueve un clip con el ratón. Mira si las líneas finas (curvas del inspector, mezclador, regla de la línea de tiempo) se dibujan: Uno no implementa LineGeometry y puede que falten.
@@ -266,6 +338,8 @@ odaje sin argumentos dos veces seguidas y cronometra desde el doble clic hasta p
 10. **Audio**: reproduce con sonido (PipeWire); di si se oye sincronizado con la imagen.
 
 ## Progreso visible en toda operación larga (B9b)
+
+**Clase:** mixta — Persona: pasos 1–10 en barras, textos, temas, cancelación visible y ausencia de parpadeo; hardware: paso 7 al interrumpir la red durante una descarga real.
 
 Para la vuelta de repaso con ratón (B9). Criterio común: nada se queda con solo una rueda; cada operación larga muestra una **barra** (con porcentaje o en movimiento), el texto de fase o etapa, «quedan unos N s» cuando hay porcentaje y, si pasan 5 s sin avance, «Sigue trabajando; último avance hace N s». Revisa también el tema **claro**, **oscuro** y **alto contraste** (Preferencias › Apariencia) y que la barra no parpadee ni tape el recorrido del cursor en la línea de tiempo.
 
@@ -283,6 +357,8 @@ Para la vuelta de repaso con ratón (B9). Criterio común: nada se queda con sol
 
 ## Tamaños raros y estándar (1080×2400 de un celular)
 
+**Clase:** mixta — Automatizable: pasos 1–3 en dimensiones de secuencia, deshacer y configuración de exportación, comprobables en el proyecto y con ffprobe; persona: pasos 1–5 en avisos, encuadre, tarjetas y desplegables.
+
 1. Proyecto nuevo (Ctrl+N) e importa una grabación de pantalla vertical del celular. La barra de avisos dice «La secuencia tomó 1080×2400 del clip.» con «Usar 1080×1920 (estándar vertical)» y «Dejar así».
 2. Pon el clip en la línea de tiempo y pulsa «Usar 1080×1920»: el formato del reproductor pasa a 9:16 · 1080×1920 y el clip llena el cuadro sin deformarse (se pierde un poco arriba y abajo). Ctrl+Z vuelve a 1080×2400.
 3. Con la secuencia en 1080×2400, abre Exportar: cada tarjeta dice el tamaño que saldrá («1080×2400, como la secuencia»), la línea «Formato» también, y debajo «1080×2400 no es un tamaño estándar…» con «Usar 1080×1920». Púlsalo: Formato dice 1080×1920, Avanzado › Resolución marca «Vertical 9:16» y Forma «Recortar»; cámbiala a «Barras». El proyecto sigue en 1080×2400.
@@ -291,6 +367,8 @@ Para la vuelta de repaso con ratón (B9). Criterio común: nada se queda con sol
 
 
 ## Colaboración: seguridad (D-067, B12)
+
+**Clase:** hardware — Los pasos 1–12 requieren dos o tres equipos, red real y cortafuegos, además de revisar los permisos y mensajes en pantalla.
 
 Sin saber nada técnico: dos equipos, el anfitrión (A) y un invitado (B). Cada punto dice qué hacer y qué no debe pasar. Las pruebas automáticas atacan con mensajes rotos (`PatchHostileTests` aquí y la batería de `Dathinel/sala`); esto es lo que solo se ve con la pantalla.
 
@@ -309,6 +387,8 @@ Sin saber nada técnico: dos equipos, el anfitrión (A) y un invitado (B). Cada 
 
 ## Otros equipos, otros países y discos raros (entorno, 22-nov)
 
+**Clase:** mixta — Persona: pasos 1–4 y 6 en entrada numérica, escala, diálogos, avisos y ventanas; hardware: paso 3 en el portátil con Intel y NVIDIA y paso 5 al quitar y reconectar una USB; automatizable: pasos 4 y 6 en detección de cambios externos, contenido guardado y ausencia de archivos sueltos.
+
 Lo que la CI no puede ver. Si algo falla, anótalo con el idioma de Windows, la escala y la GPU.
 
 1. **Cuadros numéricos con coma y con punto**: en el inspector (por ejemplo, Opacidad o Escala de un clip, el tamaño de un título o un parámetro de una plantilla) escribe `0,5` + Intro y después `0.5` + Intro: las dos valen 0,5 y el cuadro muestra `0,50`. `1.000` vale 1, no mil. Repite con Windows en inglés (Configuración › Hora e idioma › Idioma y región › Formato regional: Inglés (Estados Unidos)) y, si puedes, en árabe (Arabia Saudí): el cuadro debe seguir con cifras normales y coma.
@@ -319,6 +399,8 @@ Lo que la CI no puede ver. Si algo falla, anótalo con el idioma de Windows, la 
 6. **Nombres raros**: en Guardar como, prueba `CON`, `nul` y `a:b`. Debe salir «No se pudo guardar» sin cerrar la app y sin dejar archivos sueltos en la carpeta.
 
 ## Medios raros de la vida real (22-nov)
+
+**Clase:** mixta — Automatizable: pasos 1 y 3–7 en importación, duración, fps, proxy, exportación y errores sin perder los demás medios; persona: pasos 1–8 en arrastres, miniaturas, primer cuadro, congelados, avisos, reproducción y orientación visible.
 
 Las pruebas automáticas (`RealWorldMediaTests`, `ProxyOddSourceTests`, `OddMediaExportTests`) ya pasan estos medios por sonda, miniaturas, cuadros, audio, proxy y exportación. Con el ratón falta ver que **la interfaz** los trata igual. Usa archivos reales si los tienes; si no, los genera `ffmpeg` como en esas pruebas.
 
@@ -333,10 +415,12 @@ Las pruebas automáticas (`RealWorldMediaTests`, `ProxyOddSourceTests`, `OddMedi
 
 ## Robustez en otros equipos (22-nov, PR #709-#715)
 
+**Clase:** mixta — Persona: pasos 1–3 en números, desplegables, escala y diálogo tras el fallo de guardado; hardware: paso 3 si se retira la USB y pasos 4–7 por OneDrive con red, otro equipo, reinicio del controlador y GPU híbrida.
+
 1. **Exportar con coma y punto** (#709): con Windows en español de Colombia, en Exportar › Video › Control de tasa VBR escribe `1.5` y luego `1,5` en la tasa: los dos quedan en 1,5 Mbps (antes `1.5` se rechazaba y `1.000` se leía 1000). Igual en «Fotograma clave cada» (`0.5`) y en Preferencias › General › Duración de imágenes fijas (`2.5`). Los desplegables de Exportar siguen sin cerrar la app al elegir.
 2. **Preferencias en pantalla pequeña** (#711): ventana a 1280×720 con la escala de Windows al 150 %. Abre Preferencias: se ven Guardar y Cancelar, y solo se desplaza la pestaña (una barra, no dos). Cambia el tamaño de la ventana con el diálogo abierto: se ajusta.
 3. **Guardar como en un sitio que falla** (#710): Guardar como en una USB que quitas antes de pulsar Guardar (o en una carpeta sin permiso). Sale «No se pudo guardar»; el siguiente Guardar como **no** propone esa carpeta.
 4. **OneDrive «solo en la nube»** (#712): en una carpeta de OneDrive, clic derecho › «Liberar espacio» en un video, impórtalo y ponlo en la línea de tiempo. El clip queda con el marcador gris sin descargarse (el icono de OneDrive no cambia a descargado) y sale «Medio en la nube … se descarga al reproducir». Reprodúcelo: se descarga, y al volver a la ventana aparecen las miniaturas.
 5. **Carpeta de red caída** (#712): abre un proyecto de una carpeta compartida (`\otro-pc\...`), desconecta el otro equipo (o el cable) y abre otro proyecto de ahí o pega clips cuyos medios están ahí: la ventana no se congela (como mucho 3 s y un aviso).
 6. **GPU que se reinicia a mitad de reproducción** (#714): reproduciendo, fuerza un reinicio del controlador con `dxcap -forcetdr` (Configuración › Sistema › Características opcionales › «Herramientas de gráficos»; en una consola de administrador). La imagen vuelve sola en unos segundos con «La tarjeta gráfica se reinició; seguimos», en el mismo punto y reproduciendo; el proyecto sigue con sus cambios.
-7. **Tarjeta gráfica** (#715): hoy el portátil tiene la Intel apagada (modo solo NVIDIA de Armoury Crate: Windows solo ve la RTX 3050), así que no se pudo medir con la Intel. Pon Armoury Crate › Modo de GPU en «Estándar» u «Optimizado», reinicia y comprueba: en Preferencias › Rendimiento › Tarjeta gráfica hay «Automática (la más potente)», la Intel y la RTX 3050. Elige la Intel, cierra y abre Rodaje: la barra de título (o Ayuda › Información) dice Intel. Compara la fluidez con `buildpp.ps1 -Medir 10 -Escenario efectos` con `RODAJE_ADAPTADOR=Intel` y sin ella (en automática debe ser la RTX). Vuelve a Automática. En Configuración de Windows › Pantalla › Gráficos pon Rodaje en «Ahorro de energía»: con Automática, usa la Intel.
+7. **Tarjeta gráfica** (#715): hoy el portátil tiene la Intel apagada (modo solo NVIDIA de Armoury Crate: Windows solo ve la RTX 3050), así que no se pudo medir con la Intel. Pon Armoury Crate › Modo de GPU en «Estándar» u «Optimizado», reinicia y comprueba: en Preferencias › Rendimiento › Tarjeta gráfica hay «Automática (la más potente)», la Intel y la RTX 3050. Elige la Intel, cierra y abre Rodaje: la barra de título (o Ayuda › Información) dice Intel. Compara la fluidez con `build\app.ps1 -Medir 10 -Escenario efectos` con `RODAJE_ADAPTADOR=Intel` y sin ella (en automática debe ser la RTX). Vuelve a Automática. En Configuración de Windows › Pantalla › Gráficos pon Rodaje en «Ahorro de energía»: con Automática, usa la Intel.
