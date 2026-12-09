@@ -8,15 +8,19 @@ namespace Rodaje.App.Services.Agents;
 internal static partial class AgentCatalog
 {
     private static AgentOrder AppendOrder() => new("clip.anadir", AgentOrderKind.Edit, "Añade un medio al final.",
-        "`medio`, `entrada?`, `salida?` (segundos del origen)")
+        "`medio`, `entrada?`, `salida?` (segundos del origen sin ajustar al cuadro; dentro del medio, con tolerancia menor que un cuadro en `salida`)")
     {
         Build = (ctx, args) =>
         {
             CheckArguments(args, "medio", "entrada", "salida");
             MediaRef media = FindMedia(ctx.Project, Text(args, "medio"));
-            Time? from = OptionalSeconds(args, "entrada", ctx.Sequence);
-            Time to = OptionalSeconds(args, "salida", ctx.Sequence)
-                ?? (media.IsStillImage ? Time.FromSeconds(ctx.Settings.StillImageDurationSeconds).SnapToFrame(ctx.Sequence.FrameRate) : media.Duration);
+            Time? from = args.TryGetProperty("entrada", out _) ? SourceSeconds(args, "entrada") : null;
+            Time to = args.TryGetProperty("salida", out _) ? SourceSeconds(args, "salida")
+                : media.IsStillImage ? Time.FromSeconds(ctx.Settings.StillImageDurationSeconds) : media.Duration;
+            if (!media.IsStillImage && to > media.Duration && to - media.Duration < Time.FromFrames(1, ctx.Sequence.FrameRate))
+            {
+                to = media.Duration;
+            }
             if (to <= (from ?? Time.Zero)
                 || (!media.IsStillImage && ((from ?? Time.Zero) >= media.Duration || to > media.Duration)))
             {
@@ -90,12 +94,17 @@ internal static partial class AgentCatalog
     };
 
     private static AgentOrder DeleteOrder() => new("clip.borrar", AgentOrderKind.Edit, "Quita clips dejando o cerrando el hueco.",
-        "`clips[]`, `ripple` (obligatorio: `true` cierra el hueco)")
+        "`clips[]` (no vacío, sin repetidos), `ripple` (obligatorio: `true` cierra el hueco)")
     {
         Build = (ctx, args) =>
         {
             CheckArguments(args, "clips", "ripple");
             string[] clips = Texts(args, "clips");
+            if (clips.Length == 0 || clips.Distinct(StringComparer.Ordinal).Count() != clips.Length)
+            {
+                throw ArgumentsError("«clips» debe contener al menos un id y no repetir ninguno.");
+            }
+
             foreach (string id in clips)
             {
                 FindClip(ctx, id);

@@ -50,9 +50,9 @@ public sealed partial class AgentCatalogTests
         public Clip Clip => Session.Sequence.FindClip("clip-a")!.Value.Clip;
         public Track Track => Session.Sequence.VideoTracks[0];
 
-        public Harness(bool populated = false)
+        public Harness(bool populated = false, IMediaProber? prober = null)
         {
-            Session = new EditorSession(new FakePlayback(), Prober, Dialogs, Ids);
+            Session = new EditorSession(new FakePlayback(), prober ?? Prober, Dialogs, Ids);
             if (!populated)
             {
                 return;
@@ -73,6 +73,15 @@ public sealed partial class AgentCatalogTests
 
         public Task<JsonObject> Call(string name, string json = "{}", bool confirmed = false) =>
             Order(name).Run!(Run(confirmed), Args(json), CancellationToken.None);
+
+        public AgentDispatcher Dispatcher(IAgentPaths? paths = null, Func<string, Task<bool>>? ask = null)
+        {
+            SynchronizationContext ui = SynchronizationContext.Current!;
+            return new AgentDispatcher(Session, Settings, paths ?? Paths, a => ui.Post(_ => a(), null), AgentCatalog.Orders) { AskPerson = ask };
+        }
+
+        public Task<JsonObject> Execute(string name, string json = "{}", bool confirmed = false) =>
+            Dispatcher().ExecuteAsync(name, Args(json), confirm: confirmed);
 
         public void Dispose() => Directory.Dispose();
     }
@@ -106,8 +115,8 @@ public sealed partial class AgentCatalogTests
             case "clip.anadir":
                 Clip appended = h.Track.Clips[^1];
                 Assert.Equal(Time.FromSeconds(8), appended.Start);
-                Assert.Equal(Time.FromSeconds(1), appended.SourceIn);
-                Assert.Equal(Time.FromSeconds(3), appended.SourceOut);
+                Assert.Equal(Time.FromSeconds(1.01), appended.SourceIn);
+                Assert.Equal(Time.FromSeconds(3.01), appended.SourceOut);
                 break;
             case "clip.cortar":
                 Assert.Equal(Time.FromSeconds(2), h.Clip.End);
@@ -151,9 +160,11 @@ public sealed partial class AgentCatalogTests
         Assert.NotEqual(before, ProjectSerializer.Serialize(h.Session.Project));
     });
 
+    public static IEnumerable<object[]> EditIdCases => EditCases.Where(c => (string)c[0] != "titulo.insertar");
+
     [Theory]
-    [MemberData(nameof(EditCases))]
-    public void Edicion_IdInexistente_NoCambiaProyecto(string name, string json) => UiThread.Run(() =>
+    [MemberData(nameof(EditIdCases))]
+    public void Edicion_IdInexistente_NoCambiaProyecto(string name, string json) => UiThread.Run(async () =>
     {
         using var h = new Harness(populated: true);
         var args = JsonNode.Parse(json)!.AsObject();
@@ -167,13 +178,13 @@ public sealed partial class AgentCatalogTests
         }
         else
         {
-            // titulo.insertar no recibe ids: también rechaza que se le añada uno.
             args["clip"] = "clip-inexistente";
         }
 
         string before = ProjectSerializer.Serialize(h.Session.Project);
-        AgentException error = Assert.Throws<AgentException>(() => Order(name).Build!(h.Edit, Args(args.ToJsonString())));
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute(name, args.ToJsonString()));
         Assert.Equal(AgentErrorCodes.Arguments, error.Code);
+        Assert.Contains("No existe", error.Message, StringComparison.Ordinal);
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
     });
 
@@ -293,7 +304,7 @@ public sealed partial class AgentCatalogTests
         using var h = new Harness(populated: true);
         string before = ProjectSerializer.Serialize(h.Session.Project);
         int steps = h.Session.History.Count;
-        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Call("medios.quitar", """{"medio":"media-test"}"""));
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute("medios.quitar", """{"medio":"media-test"}"""));
         Assert.Equal(AgentErrorCodes.NeedsConfirmation, error.Code);
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
         Assert.Equal(steps, h.Session.History.Count);
@@ -304,7 +315,7 @@ public sealed partial class AgentCatalogTests
     {
         using var h = new Harness();
         h.Paths.Resolve = p => p == "rechazado" ? throw new AgentException(AgentErrorCodes.OutsideFolder, "Fuera de la carpeta.") : h.MediaPath;
-        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Call("medios.importar", """{"rutas":["permitido","rechazado"]}"""));
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute("medios.importar", """{"rutas":["permitido","rechazado"]}"""));
         Assert.Equal(AgentErrorCodes.OutsideFolder, error.Code);
         Assert.Equal(0, h.Prober.Calls);
         Assert.Empty(h.Session.Project.Media);
@@ -336,7 +347,7 @@ public sealed partial class AgentCatalogTests
     {
         using var h = new Harness(populated: true);
         string before = ProjectSerializer.Serialize(h.Session.Project);
-        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Call("deshacer"));
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute("deshacer"));
         Assert.Equal(AgentErrorCodes.NotPossible, error.Code);
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
     });

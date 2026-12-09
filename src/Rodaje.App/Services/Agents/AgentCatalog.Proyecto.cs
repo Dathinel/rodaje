@@ -30,7 +30,7 @@ internal static partial class AgentCatalog
             Completed(await ctx.Session.NewProjectAsync(), "No se pudo crear el proyecto.");
             if (name is not null)
             {
-                Completed(ctx.Session.Execute(new RenameProjectCommand(name)), "No se pudo poner el nombre del proyecto.");
+                Completed(ctx.Session.ExecuteForResult(new RenameProjectCommand(name)));
             }
 
             return new JsonObject { ["proyecto"] = ProjectInfo(ctx) };
@@ -56,12 +56,23 @@ internal static partial class AgentCatalog
         Run = async (ctx, args, ct) =>
         {
             CheckArguments(args, "ruta");
-            string path = OptionalText(args, "ruta") ?? ctx.Session.FilePath
+            string? requested = OptionalText(args, "ruta");
+            string path = requested ?? ctx.Session.FilePath
                 ?? throw ArgumentsError("Falta «ruta»: el proyecto todavía no tiene archivo.");
+            if (requested is null && VisiblePath(ctx, path) is null)
+            {
+                throw new AgentException(AgentErrorCodes.OutsideFolder, "El archivo del proyecto no está en una carpeta autorizada para agentes.");
+            }
+
             path = ctx.Paths.Authorize(ProjectPaths.WithProjectExtension(ctx.Paths.Authorize(path)));
+            if (File.Exists(path) && !string.Equals(path, ctx.Session.FilePath, StringComparison.OrdinalIgnoreCase) && !ctx.Confirmed)
+            {
+                throw new AgentException(AgentErrorCodes.NeedsConfirmation, $"Reemplazar el archivo «{path}».");
+            }
+
             ct.ThrowIfCancellationRequested();
             Completed(await ctx.Session.SaveAsAsync(path), "No se pudo guardar el proyecto.");
-            return new JsonObject { ["ruta"] = ctx.Paths.Authorize(ctx.Session.FilePath!) };
+            return PathInfo(ctx, ctx.Session.FilePath!);
         },
     };
 }

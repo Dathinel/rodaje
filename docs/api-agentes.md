@@ -16,13 +16,13 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 
 ## Reglas comunes
 
-- Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano.
+- Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, salvo `entrada` y `salida` de `clip.anadir`: son tiempos del origen y se conservan sin redondear. Para medios con duración, deben delimitar un tramo dentro de [0, duración]; una `salida` que exceda la duración por menos de un cuadro se recorta a ella.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
-- Toda ruta debe caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`.
+- Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
 - `simular: true` aplica la orden sobre una copia del proyecto y devuelve `descripcion` y el número de clips y la duración `antes` y `despues`, sin tocar nada ni dar ids. Solo vale para las órdenes de edición.
 - Las ediciones aparecen en el historial como «Agente · …». Las acciones que dejan un paso (importar, quitar un medio) aparecen con su nombre de siempre, pero `deshacer` también las alcanza.
 - Una carpeta autorizada no vale a través de enlaces ni uniones, y eso incluye los archivos «a petición» de OneDrive o Dropbox que aún no se bajaron.
-- Quitar un medio y escribir sobre un archivo que ya existe (`exportar`, `proyecto.guardar`) piden confirmación. Con la app abierta decide siempre la persona, en un diálogo, y `confirmar` no cuenta; de fondo hay que mandar `confirmar: true` en esa llamada.
+- Quitar un medio y escribir sobre un archivo que ya existe (`exportar`, `proyecto.guardar`) piden confirmación; guardar en el archivo del proyecto abierto no la pide. Con la app abierta decide siempre la persona, en un diálogo, y `confirmar` no cuenta; de fondo hay que mandar `confirmar: true` en esa llamada.
 - Cada llamada queda en `<datos>\agentes\registro.jsonl`.
 
 ## Órdenes
@@ -31,26 +31,28 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 
 | Orden | Clase | Argumentos | Devuelve |
 |---|---|---|---|
-| `estado` | consulta | — | `proyecto` (nombre, ruta, modificado), `secuencia` (id, ancho, alto, fps, duración), `puedeDeshacer`, `puedeRehacer`, `ocupado`, `apiVersion` |
-| `secuencia` | consulta | — | `pistas[]` con `id`, `tipo`, `clips[]` (`id`, `medio`, `inicio`, `fin`, `efectos[]`) y `transiciones[]`; `medios[]` (`id`, `ruta`, `duracion`) |
+| `estado` | consulta | — | `proyecto` (`nombre` del proyecto, o del archivo si la ruta está oculta; `ruta`, `modificado`), `secuencia` (id, ancho, alto, fps, duración), `puedeDeshacer`, `puedeRehacer`, `ocupado`, `apiVersion` |
+| `secuencia` | consulta | — | `pistas[]` con `id`, `tipo`, `clips[]` (`id`, `medio`, `inicio`, `fin`, `efectos[]`) y `transiciones[]`; `medios[]` (`id`, `ruta`, `nombre` si la ruta está oculta, `duracion`) |
 | `ordenes` | consulta | — | Este catálogo: `nombre`, `clase`, `resumen`, `argumentos` |
 | `proyecto.nuevo` | acción | `nombre?` | `proyecto` |
 | `proyecto.abrir` | acción | `ruta` | `proyecto` |
-| `proyecto.guardar` | acción | `ruta?` (obligatoria si el proyecto no tiene archivo) | `ruta` |
-| `medios.importar` | acción | `rutas[]` | `medios[]` (`id`, `ruta`, `duracion`), `omitidos[]` |
+| `proyecto.guardar` | acción | `ruta?` (obligatoria si el proyecto no tiene archivo) | `ruta`, `nombre` si la ruta está oculta |
+| `medios.importar` | acción | `rutas[]` | `medios[]` (`id`, `ruta`, `nombre` si la ruta está oculta, `duracion`), `omitidos[]` (`ruta`, `nombre` si la ruta está oculta, `motivo`) |
 | `medios.quitar` | acción, confirma | `medio` | — |
-| `clip.anadir` | edición | `medio`, `entrada?`, `salida?` (segundos del origen) | `creados[]` |
+| `clip.anadir` | edición | `medio`, `entrada?`, `salida?` (segundos del origen sin ajustar al cuadro; dentro del medio, con tolerancia menor que un cuadro en `salida`) | `creados[]` |
 | `clip.cortar` | edición | `clip`, `t` | `creados[]` (la mitad derecha) |
 | `clip.recortar` | edición | `clip`, `inicio?`, `fin?` (al menos uno) | — |
 | `clip.mover` | edición | `clip`, `t`, `pista?` | — |
-| `clip.borrar` | edición | `clips[]`, `ripple` (obligatorio: `true` cierra el hueco) | — |
-| `transicion.poner` | edición | `clip` (al final de ese clip), `duracion?`, `tipo?` | `creados[]` |
+| `clip.borrar` | edición | `clips[]` (no vacío, sin repetidos), `ripple` (obligatorio: `true` cierra el hueco) | — |
+| `transicion.poner` | edición | `clip` (corte sin hueco al final de ese clip), `duracion?` (al menos un cuadro), `tipo?` (también actualizan una transición existente) | `creados[]` (transición creada o actualizada) |
 | `efecto.anadir` | edición | `clip`, `efecto` (tipo del registro) | `creados[]` |
-| `efecto.parametro` | edición | `clip`, `efecto` (id), `parametro`, `valor`, `t?` (con `t` pone un keyframe) | — |
+| `efecto.parametro` | edición | `clip`, `efecto` (id), `parametro`, `valor` (acotado a los límites del parámetro), `t?` (con `t` pone un keyframe; sin `t`, si ya está animado, lo pone al inicio del clip) | — |
 | `titulo.insertar` | edición | `texto`, `t`, `duracion`, `estilo?` (el mismo JSON que `TextStyle` en el `.rodaje`) | `creados[]` |
-| `exportar` | acción, confirma si existe | `ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?`, `entrada?`, `salida?` | `ruta`, `cuadros`, `duracion` |
+| `exportar` | acción, confirma si existe | `ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?` (pares, de 16 a 16384), `entrada?`, `salida?` | `ruta`, `nombre` si la ruta está oculta, `cuadros`, `duracion` |
 | `deshacer` | acción | — | `descripcion` (solo deshace pasos del agente) |
 | `rehacer` | acción | — | `descripcion` |
+
+`transicion.poner` devuelve `no-se-pudo` si no hay un corte sin hueco después del clip o si la transición ya tiene los valores pedidos; no deja un paso vacío en el historial. `medios.importar` devuelve `no-se-pudo` si no hay medios importados ni omitidos. `exportar` devuelve `no-se-pudo` si la secuencia está vacía.
 
 Toda orden de edición devuelve además `descripcion` (el texto del historial).
 

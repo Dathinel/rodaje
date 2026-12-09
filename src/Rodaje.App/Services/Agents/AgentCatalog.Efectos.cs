@@ -1,6 +1,7 @@
 using Rodaje.App.Services.Inspector;
 using Rodaje.App.Services.Settings;
 using Rodaje.Core.Commands;
+using Rodaje.Core.Editing;
 using Rodaje.Core.Effects;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
@@ -10,22 +11,22 @@ namespace Rodaje.App.Services.Agents;
 internal static partial class AgentCatalog
 {
     private static AgentOrder TransitionOrder() => new("transicion.poner", AgentOrderKind.Edit, "Pone una transición al final del clip.",
-        "`clip` (al final de ese clip), `duracion?`, `tipo?`")
+        "`clip` (corte sin hueco al final de ese clip), `duracion?` (al menos un cuadro), `tipo?` (también actualizan una transición existente)")
     {
         Build = (ctx, args) =>
         {
             CheckArguments(args, "clip", "duracion", "tipo");
             Clip clip = FindClip(ctx, Text(args, "clip"));
+            if (args.TryGetProperty("duracion", out _) && SourceSeconds(args, "duracion") < Time.FromFrames(1, ctx.Sequence.FrameRate))
+            {
+                throw ArgumentsError("La duración de la transición debe ser de al menos un cuadro.");
+            }
+
             Time? duration = OptionalSeconds(args, "duracion", ctx.Sequence);
             string? type = OptionalText(args, "tipo");
-            if (type is not null)
+            if (type is not null && EffectRegistry.Find(type) is not { IsTransition: true })
             {
-                if (EffectRegistry.Find(type) is not { IsTransition: true })
-                {
-                    throw ArgumentsError($"No existe el tipo de transición «{type}».");
-                }
-
-                return Edits.AddTransition(ctx.SequenceId, clip.Id, type, duration, ctx.Ids);
+                throw ArgumentsError($"No existe el tipo de transición «{type}».");
             }
 
             TransitionPreferences defaults = ctx.Settings.Transitions;
@@ -35,7 +36,48 @@ internal static partial class AgentCatalog
                 Seconds = duration?.ToSeconds() ?? defaults.Seconds, Alignment = defaults.Alignment,
                 Curve = defaults.Curve, Ease = defaults.Ease,
             };
-            return DefaultTransition.Build(ctx.SequenceId, [clip.Id], preferences, ctx.Ids);
+            return new SequenceEditCommand("Poner transición", ctx.SequenceId, edit =>
+            {
+                Track track = edit.Sequence.FindClip(clip.Id)!.Value.Track;
+                int index = track.Clips.FindIndex(c => c.Id == clip.Id);
+                if (index + 1 >= track.Clips.Count || track.Clips[index + 1].Start != track.Clips[index].End)
+                {
+                    throw new EditException("Una transición va entre dos clips seguidos, sin hueco entre ellos.");
+                }
+
+                TransitionInstance? before = track.TransitionFrom(clip.Id)?.Clone();
+                IReadOnlyList<string> created;
+                if (type is null)
+                {
+                    SequenceEditCommand command = DefaultTransition.Build(ctx.SequenceId, [clip.Id], preferences, edit.Ids);
+                    command.Apply(edit.Project);
+                    created = command.CreatedIds;
+                }
+                else if (before is null)
+                {
+                    created = [TransitionEdits.AddTransition(edit, clip.Id, type, duration)];
+                }
+                else
+                {
+                    TransitionEdits.SetType(edit, before.Id, type);
+                    created = [before.Id];
+                }
+
+                if (before is not null)
+                {
+                    if (duration is { } length)
+                    {
+                        TransitionEdits.SetDuration(edit, before.Id, length);
+                    }
+
+                    if (SequenceSnapshot.TransitionStateEquals(before, track.TransitionFrom(clip.Id)!))
+                    {
+                        throw new EditException("La transición ya tiene los valores pedidos.");
+                    }
+                }
+
+                return created;
+            }, ctx.Ids);
         },
     };
 
@@ -57,7 +99,7 @@ internal static partial class AgentCatalog
     };
 
     private static AgentOrder ParameterOrder() => new("efecto.parametro", AgentOrderKind.Edit, "Cambia un parámetro o pone un keyframe.",
-        "`clip`, `efecto` (id), `parametro`, `valor`, `t?` (con `t` pone un keyframe)")
+        "`clip`, `efecto` (id), `parametro`, `valor` (acotado a los límites del parámetro), `t?` (con `t` pone un keyframe; sin `t`, si ya está animado, lo pone al inicio del clip)")
     {
         Build = (ctx, args) =>
         {

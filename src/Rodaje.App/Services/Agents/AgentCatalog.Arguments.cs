@@ -74,6 +74,18 @@ internal static partial class AgentCatalog
 
     private static Time Seconds(JsonElement args, string name, Sequence sequence)
     {
+        try
+        {
+            return SourceSeconds(args, name).SnapToFrame(sequence.FrameRate);
+        }
+        catch (OverflowException)
+        {
+            throw ArgumentsError($"«{name}» está fuera del rango de tiempo.");
+        }
+    }
+
+    private static Time SourceSeconds(JsonElement args, string name)
+    {
         double seconds = Number(args, name);
         if (seconds < 0 || seconds >= (double)long.MaxValue / Time.TicksPerSecond)
         {
@@ -82,7 +94,7 @@ internal static partial class AgentCatalog
 
         try
         {
-            return Time.FromSeconds(seconds).SnapToFrame(sequence.FrameRate);
+            return Time.FromSeconds(seconds);
         }
         catch (OverflowException)
         {
@@ -104,6 +116,14 @@ internal static partial class AgentCatalog
         if (!success)
         {
             throw new AgentException(AgentErrorCodes.NotPossible, message);
+        }
+    }
+
+    private static void Completed(string? reason)
+    {
+        if (reason is not null)
+        {
+            throw new AgentException(AgentErrorCodes.NotPossible, reason);
         }
     }
 }

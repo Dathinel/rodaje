@@ -61,20 +61,19 @@ public sealed class AgentArgumentsTests
 
     private static async Task Reject(Harness h, string name, string json)
     {
+        AgentDispatcher agent = h.Dispatcher();
+        if (name is "deshacer" or "rehacer")
+        {
+            await agent.ExecuteAsync("efecto.parametro", Args("""{"clip":"clip-a","efecto":"effect-test","parametro":"scale","valor":2}"""));
+            if (name == "rehacer")
+            {
+                await agent.ExecuteAsync("deshacer");
+            }
+        }
+
         string before = ProjectSerializer.Serialize(h.Session.Project);
         int steps = h.Session.History.Count;
-        AgentOrder order = Order(name);
-        AgentException error = await Assert.ThrowsAsync<AgentException>(async () =>
-        {
-            if (order.Build is { } build)
-            {
-                build(h.Edit, Args(json));
-            }
-            else
-            {
-                await h.Call(name, json, confirmed: true);
-            }
-        });
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => agent.ExecuteAsync(name, Args(json), confirm: true));
         Assert.Equal(AgentErrorCodes.Arguments, error.Code);
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
         Assert.Equal(steps, h.Session.History.Count);
@@ -197,7 +196,7 @@ public sealed class AgentArgumentsTests
     {
         using var h = new Harness(populated: true);
         Project before = h.Session.Project;
-        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Call(name, json));
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute(name, json));
         Assert.Equal(AgentErrorCodes.NotPossible, error.Code);
         Assert.Same(before, h.Session.Project);
         Assert.Equal(0, h.Dialogs.Asked);
@@ -212,7 +211,7 @@ public sealed class AgentArgumentsTests
         ProjectSerializer.Save(source.Session.Project, file);
         Project before = h.Session.Project;
         h.Paths.Resolve = p => p == file ? p : throw new AgentException(AgentErrorCodes.OutsideFolder, "Medio fuera de carpeta.");
-        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Call("proyecto.abrir",
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute("proyecto.abrir",
             new System.Text.Json.Nodes.JsonObject { ["ruta"] = file }.ToJsonString()));
         Assert.Equal(AgentErrorCodes.OutsideFolder, error.Code);
         Assert.Same(before, h.Session.Project);

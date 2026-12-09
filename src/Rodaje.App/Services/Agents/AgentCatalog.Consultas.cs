@@ -5,17 +5,49 @@ namespace Rodaje.App.Services.Agents;
 
 internal static partial class AgentCatalog
 {
-    private static JsonObject ProjectInfo(AgentRunContext ctx) => new()
+    private static string? VisiblePath(AgentRunContext ctx, string path)
     {
-        ["nombre"] = ctx.Session.ProjectName,
-        ["ruta"] = ctx.Session.FilePath is { } path ? ctx.Paths.Authorize(path) : null,
-        ["modificado"] = ctx.Session.IsDirty,
-    };
+        try
+        {
+            return ctx.Paths.Authorize(path);
+        }
+        catch (AgentException)
+        {
+            return null;
+        }
+    }
 
-    private static JsonObject MediaInfo(AgentRunContext ctx, MediaRef media) => new()
+    private static JsonObject PathInfo(AgentRunContext ctx, string path)
     {
-        ["id"] = media.Id, ["ruta"] = ctx.Paths.Authorize(media.Path), ["duracion"] = media.Duration.ToSeconds(),
-    };
+        string? visible = VisiblePath(ctx, path);
+        var result = new JsonObject { ["ruta"] = visible };
+        if (visible is null)
+        {
+            result["nombre"] = Path.GetFileName(path);
+        }
+
+        return result;
+    }
+
+    private static JsonObject ProjectInfo(AgentRunContext ctx)
+    {
+        JsonObject result = ctx.Session.FilePath is { } path ? PathInfo(ctx, path) : new JsonObject { ["ruta"] = null };
+        if (!result.ContainsKey("nombre"))
+        {
+            result["nombre"] = ctx.Session.ProjectName;
+        }
+
+        result["modificado"] = ctx.Session.IsDirty;
+        return result;
+    }
+
+    private static JsonObject MediaInfo(AgentRunContext ctx, MediaRef media)
+    {
+        JsonObject result = PathInfo(ctx, media.Path);
+        result["id"] = media.Id;
+        result["duracion"] = media.Duration.ToSeconds();
+        return result;
+    }
 
     private static string KindName(AgentOrderKind kind) => kind switch
     {
