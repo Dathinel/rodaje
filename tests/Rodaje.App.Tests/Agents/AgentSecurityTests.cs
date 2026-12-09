@@ -1,0 +1,308 @@
+using System.IO.Pipes;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Rodaje.App.Services;
+using Rodaje.App.Services.Agents;
+using Rodaje.App.Services.Settings;
+using Rodaje.App.Tests.Support;
+using Rodaje.Core.Commands;
+using Rodaje.Core.Model;
+using Rodaje.Core.Timing;
+using Rodaje.Modules.Protocol;
+
+namespace Rodaje.App.Tests.Agents;
+
+/// <summary>La seguridad de la puerta de agentes (D-068), con órdenes de prueba en lugar del catálogo real.</summary>
+public sealed class AgentSecurityTests
+{
+    private static readonly IReadOnlyList<AgentOrder> Orders =
+    [
+        new("marca", AgentOrderKind.Edit, "Pone un marcador", "t")
+        {
+            Build = (ctx, a) => Edits.AddMarker(ctx.SequenceId, Time.FromSeconds(a.GetProperty("t").GetDouble()), ids: ctx.Ids),
+        },
+        new("estado", AgentOrderKind.Query, "Estado", "")
+        {
+            Run = (ctx, _, _) => Task.FromResult(new JsonObject { ["proyecto"] = ctx.Session.Project.Id }),
+        },
+        new("borra", AgentOrderKind.Action, "Borra algo", "")
+        {
+            Run = (ctx, _, _) => ctx.Confirmed
+                ? Task.FromResult(new JsonObject { ["hecho"] = true })
+                : throw new AgentException(AgentErrorCodes.NeedsConfirmation, "Esto borra un medio."),
+        },
+        new("ruta", AgentOrderKind.Action, "Autoriza una ruta", "ruta")
+        {
+            Run = (ctx, a, _) => Task.FromResult(new JsonObject { ["ruta"] = ctx.Paths.Authorize(a.GetProperty("ruta").GetString()!) }),
+        },
+        new("deshacer", AgentOrderKind.Action, "Deshace", "")
+        {
+            Run = (ctx, _, _) => Task.FromResult(new JsonObject { ["hecho"] = ctx.Session.Undo() }),
+        },
+    ];
+
+    private static EditorSession NewSession() => new(new FakePlayback(), new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
+
+    private static Action<Action> PostHere()
+    {
+        SynchronizationContext ui = SynchronizationContext.Current!;
+        return a => ui.Post(_ => a(), null);
+    }
+
+    private static AgentDispatcher Dispatcher(EditorSession session, IAgentPaths? paths = null, AgentAudit? audit = null, Func<string, Task<bool>>? ask = null) =>
+        new(session, new AppSettings(), paths ?? new AgentPaths([]), PostHere(), Orders, audit) { AskPerson = ask };
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
+
+    private static async Task<string> CodeOf(Func<Task> call) => (await Assert.ThrowsAsync<AgentException>(call)).Code;
+
+    [Fact]
+    public void Una_edicion_entra_como_paso_del_agente_y_el_agente_la_deshace() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        AgentDispatcher agent = Dispatcher(session);
+
+        JsonObject result = await agent.ExecuteAsync("marca", Json("""{"t": 1}"""));
+
+        Assert.Single(session.Sequence.Markers);
+        Assert.StartsWith(AgentDispatcher.StepPrefix, session.UndoDescription, StringComparison.Ordinal);
+        Assert.Single(result["creados"]!.AsArray());
+
+        await agent.ExecuteAsync("deshacer");
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void El_agente_no_deshace_un_paso_de_la_persona() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        Assert.True(session.Execute(Edits.AddMarker(session.SequenceId, Time.FromSeconds(2))));
+
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => Dispatcher(session).ExecuteAsync("deshacer")));
+        Assert.Single(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void Durante_un_gesto_de_la_persona_no_se_escribe() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        session.BeginGesture("Arrastre");
+
+        Assert.Equal(AgentErrorCodes.Busy, await CodeOf(() => Dispatcher(session).ExecuteAsync("marca", Json("""{"t": 1}"""))));
+
+        session.CancelGesture();
+        Assert.Empty(session.Sequence.Markers);
+        Assert.False(session.CanUndo);
+    });
+
+    [Fact]
+    public void Dentro_de_una_sala_no_se_escribe_pero_si_se_consulta() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        session.CollabHistory = new RoomHistory();
+        AgentDispatcher agent = Dispatcher(session);
+
+        Assert.Equal(AgentErrorCodes.InRoom, await CodeOf(() => agent.ExecuteAsync("marca", Json("""{"t": 1}"""))));
+        Assert.Equal(AgentErrorCodes.InRoom, await CodeOf(() => agent.ExecuteAsync("deshacer")));
+        Assert.Empty(session.Sequence.Markers);
+        Assert.Equal(session.Project.Id, (string?)(await agent.ExecuteAsync("estado"))["proyecto"]);
+    });
+
+    [Fact]
+    public void Simular_no_toca_el_proyecto() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        AgentDispatcher agent = Dispatcher(session);
+
+        JsonObject result = await agent.ExecuteAsync("marca", Json("""{"t": 1}"""), simulate: true);
+
+        Assert.True((bool)result["simulado"]!);
+        Assert.Empty(session.Sequence.Markers);
+        Assert.False(session.CanUndo);
+        Assert.Equal(AgentErrorCodes.NotSimulable, await CodeOf(() => agent.ExecuteAsync("borra", simulate: true)));
+    });
+
+    [Fact]
+    public void Si_la_interfaz_no_empieza_a_tiempo_la_orden_no_se_hace_nunca() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        List<Action> held = [];
+        AgentDispatcher agent = new(session, new AppSettings(), new AgentPaths([]), held.Add, Orders) { StartTimeout = TimeSpan.FromMilliseconds(100) };
+
+        Assert.Equal(AgentErrorCodes.TimedOut, await CodeOf(() => agent.ExecuteAsync("marca", Json("""{"t": 1}"""))));
+
+        // La interfaz despierta tarde: el trabajo encolado ya no hace nada.
+        Assert.Single(held);
+        held[0]();
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void Borrar_pide_confirmacion_a_la_persona_o_en_la_llamada() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+
+        Assert.Equal(AgentErrorCodes.NeedsConfirmation, await CodeOf(() => Dispatcher(session).ExecuteAsync("borra")));
+        Assert.True((bool)(await Dispatcher(session).ExecuteAsync("borra", confirm: true))["hecho"]!);
+        Assert.Equal(AgentErrorCodes.NeedsConfirmation, await CodeOf(() => Dispatcher(session, ask: _ => Task.FromResult(false)).ExecuteAsync("borra")));
+        Assert.True((bool)(await Dispatcher(session, ask: _ => Task.FromResult(true)).ExecuteAsync("borra"))["hecho"]!);
+    });
+
+    [Fact]
+    public void Errores_de_orden_argumentos_y_proyecto() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        AgentDispatcher agent = Dispatcher(session);
+
+        Assert.Equal(AgentErrorCodes.UnknownOrder, await CodeOf(() => agent.ExecuteAsync("formatear-disco")));
+        Assert.Equal(AgentErrorCodes.Arguments, await CodeOf(() => agent.ExecuteAsync("marca", Json("{}"))));
+        Assert.Equal(AgentErrorCodes.Arguments, await CodeOf(() => agent.ExecuteAsync("marca", Json("[1]"))));
+        Assert.Equal(AgentErrorCodes.ProjectChanged, await CodeOf(() => agent.ExecuteAsync("marca", Json("""{"t": 1}"""), project: "otro")));
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void Solo_valen_las_rutas_de_una_carpeta_autorizada()
+    {
+        using TempDirectory allowed = new();
+        using TempDirectory other = new();
+        AgentPaths paths = new([allowed.Path]);
+
+        Assert.Equal(allowed.File("clip.mp4"), paths.Authorize(allowed.File("clip.mp4")));
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => paths.Authorize(other.File("clip.mp4"))).Code);
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => paths.Authorize(Path.Combine(allowed.Path, "..", "fuera.mp4"))).Code);
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => paths.Authorize(allowed.Path + "-vecina\\clip.mp4")).Code);
+        Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize("clip.mp4")).Code);
+        Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize(@"\\?\" + allowed.File("clip.mp4"))).Code);
+        Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize(allowed.File("clip.mp4:oculto"))).Code);
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => new AgentPaths([]).Authorize(allowed.File("clip.mp4"))).Code);
+    }
+
+    [Fact]
+    public void Una_union_dentro_de_la_carpeta_autorizada_no_vale()
+    {
+        using TempDirectory allowed = new();
+        using TempDirectory other = new();
+        string link = allowed.File("enlace");
+        try
+        {
+            Directory.CreateSymbolicLink(link, other.Path);
+        }
+        catch (IOException)
+        {
+            return; // Sin permiso para crear enlaces en este equipo.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => new AgentPaths([allowed.Path]).Authorize(Path.Combine(link, "clip.mp4"))).Code);
+    }
+
+    [Fact]
+    public void Sin_el_interruptor_la_app_no_abre_ninguna_tuberia() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        AppSettings settings = new();
+
+        Assert.False(settings.AgentGate);
+        await using AgentGate? gate = AgentGate.Open(settings, NewSession(), PostHere(), data.Path, orders: Orders);
+
+        Assert.Null(gate);
+        Assert.DoesNotContain(Directory.GetFiles(@"\\.\pipe\"), p => Path.GetFileName(p).StartsWith(AgentGate.PipePrefix + Environment.ProcessId + "-", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(Path.Combine(data.Path, "agentes")));
+    });
+
+    [Fact]
+    public void Con_el_interruptor_la_puerta_atiende_solo_con_el_token() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        EditorSession session = NewSession();
+        string discovery;
+        string pipeName;
+        string token;
+        await using (AgentGate gate = AgentGate.Open(new AppSettings { AgentGate = true }, session, PostHere(), data.Path, orders: Orders)!)
+        {
+            discovery = gate.DiscoveryPath;
+            pipeName = gate.PipeName;
+            token = gate.Token;
+
+            // El archivo de la puerta dice dónde y con qué token; se lee compartiendo, porque la app lo tiene abierto.
+            using (FileStream file = new(discovery, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (JsonDocument published = JsonDocument.Parse(file))
+            {
+                Assert.Equal(pipeName, published.RootElement.GetProperty("tuberia").GetString());
+                Assert.Equal(token, published.RootElement.GetProperty("token").GetString());
+            }
+
+            // Antes de autenticar no se atiende nada, y la conexión se corta.
+            await using (ModuleClient early = await Connect(pipeName))
+            {
+                Assert.Equal(AgentErrorCodes.Unauthenticated, (await Assert.ThrowsAsync<ModuleCallException>(() => early.InvokeAsync("ejecutar", Json("""{"orden": "marca", "args": {"t": 1}}""")))).Code);
+                await Assert.ThrowsAnyAsync<Exception>(() => early.InvokeAsync("autenticar", Json($$"""{"token": "{{token}}"}""")).WaitAsync(TimeSpan.FromSeconds(20)));
+            }
+
+            await using (ModuleClient wrong = await Connect(pipeName))
+            {
+                Assert.Equal(AgentErrorCodes.Unauthenticated, (await Assert.ThrowsAsync<ModuleCallException>(() => wrong.InvokeAsync("autenticar", Json("""{"token": "0000"}""")))).Code);
+            }
+
+            Assert.Empty(session.Sequence.Markers);
+
+            await using (ModuleClient good = await Connect(pipeName))
+            {
+                await good.InvokeAsync("autenticar", Json($$"""{"token": "{{token}}"}"""));
+                ModuleResult catalog = await good.InvokeAsync("ordenes");
+                Assert.Equal(Orders.Count, catalog.Value!.Value.GetProperty("ordenes").GetArrayLength());
+                await good.InvokeAsync("ejecutar", Json("""{"orden": "marca", "args": {"t": 1}}"""));
+                Assert.Single(session.Sequence.Markers);
+                Assert.Equal(AgentErrorCodes.Arguments, (await Assert.ThrowsAsync<ModuleCallException>(() => good.InvokeAsync("consultar", Json("""{"que": "marca"}""")))).Code);
+                Assert.Equal(session.Project.Id, (await good.InvokeAsync("consultar", Json("""{"que": "estado"}"""))).Value!.Value.GetProperty("proyecto").GetString());
+            }
+
+            string audit = await File.ReadAllTextAsync(Path.Combine(data.Path, "agentes", "registro.jsonl"));
+            Assert.Contains("\"marca\"", audit, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, audit, StringComparison.Ordinal);
+        }
+
+        // Al cerrar no queda ni el archivo ni la tubería.
+        Assert.False(File.Exists(discovery));
+        Assert.DoesNotContain(Directory.GetFiles(@"\\.\pipe\"), p => Path.GetFileName(p) == pipeName);
+    });
+
+    [Fact]
+    public void Quien_no_se_autentica_a_tiempo_queda_fuera() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        await using AgentGate gate = AgentGate.Open(new AppSettings { AgentGate = true }, NewSession(), PostHere(), data.Path, orders: Orders)!;
+        gate.AuthTimeout = TimeSpan.FromMilliseconds(300);
+
+        await using ModuleClient idle = await Connect(gate.PipeName);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => idle.InvokeAsync("autenticar", Json($$"""{"token": "{{gate.Token}}"}""")).WaitAsync(TimeSpan.FromSeconds(20)));
+    });
+
+    private static async Task<ModuleClient> Connect(string pipeName)
+    {
+        NamedPipeClientStream pipe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await pipe.ConnectAsync(10_000);
+        return await ModuleClient.ConnectAsync(pipe);
+    }
+
+    private sealed class RoomHistory : ICollabHistory
+    {
+        public bool CanUndo => false;
+
+        public bool CanRedo => false;
+
+        public string? UndoDescription => null;
+
+        public string? RedoDescription => null;
+
+        public bool Undo() => false;
+
+        public bool Redo() => false;
+    }
+}

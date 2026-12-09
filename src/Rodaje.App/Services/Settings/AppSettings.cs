@@ -216,6 +216,7 @@ public sealed partial class AppSettings
         Transitions ??= new TransitionPreferences();
         Transitions.Normalize();
         NormalizeWorkflow();
+        NormalizeAgents();
         NormalizePersonalization();
         if (!Enum.IsDefined(ProxyUsage))
         {
