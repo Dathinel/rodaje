@@ -900,6 +900,9 @@ internal static partial class SelfTestRun
         view.ShowForSelfTest(4, null);
         await Task.Delay(400);
         await CaptureElementAsync(view, "preferencias-temas");
+        view.ShowForSelfTest(6, null);
+        await Task.Delay(400);
+        await CaptureElementAsync(view, "preferencias-agentes");
         view.Discard();
         dialog.Hide();
         await showing;

@@ -16,7 +16,7 @@ namespace Rodaje.App.Services.Agents;
 internal static partial class AgentCatalog
 {
     private static AgentOrder ExportOrder() => new("exportar", AgentOrderKind.Action, "Exporta y espera al archivo verificado.",
-        "`ruta`, `codec?`, `ancho?`, `alto?`, `entrada?`, `salida?`")
+        "`ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?`, `entrada?`, `salida?`")
     {
         Run = async (ctx, args, ct) =>
         {
