@@ -35,6 +35,13 @@ public sealed class AgentSecurityTests
         {
             Run = (ctx, a, _) => Task.FromResult(new JsonObject { ["ruta"] = ctx.Paths.Authorize(a.GetProperty("ruta").GetString()!) }),
         },
+        new("accion-con-paso", AgentOrderKind.Action, "Deja un paso en el historial", "")
+        {
+            Run = (ctx, _, _) => Task.FromResult(new JsonObject
+            {
+                ["hecho"] = ctx.Session.Execute(Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3))),
+            }),
+        },
         new("deshacer", AgentOrderKind.Action, "Deshace", "")
         {
             Run = (ctx, _, _) => Task.FromResult(new JsonObject { ["hecho"] = ctx.Session.Undo() }),
@@ -117,6 +124,7 @@ public sealed class AgentSecurityTests
         JsonObject result = await agent.ExecuteAsync("marca", Json("""{"t": 1}"""), simulate: true);
 
         Assert.True((bool)result["simulado"]!);
+        Assert.False(result.ContainsKey("creados"));
         Assert.Empty(session.Sequence.Markers);
         Assert.False(session.CanUndo);
         Assert.Equal(AgentErrorCodes.NotSimulable, await CodeOf(() => agent.ExecuteAsync("borra", simulate: true)));
@@ -138,13 +146,44 @@ public sealed class AgentSecurityTests
     });
 
     [Fact]
+    public void Una_orden_cancelada_antes_de_empezar_no_se_hace() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        List<Action> held = [];
+        AgentDispatcher agent = new(session, new AppSettings(), new AgentPaths([]), held.Add, Orders);
+        using CancellationTokenSource gone = new();
+
+        Task<JsonObject> call = agent.ExecuteAsync("marca", Json("""{"t": 1}"""), cancellationToken: gone.Token);
+        await gone.CancelAsync();
+        held[0]();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void El_agente_deshace_el_paso_que_dejo_una_accion() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        AgentDispatcher agent = Dispatcher(session);
+
+        await agent.ExecuteAsync("accion-con-paso");
+        Assert.Single(session.Sequence.Markers);
+
+        await agent.ExecuteAsync("deshacer");
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
     public void Borrar_pide_confirmacion_a_la_persona_o_en_la_llamada() => UiThread.Run(async () =>
     {
         EditorSession session = NewSession();
 
         Assert.Equal(AgentErrorCodes.NeedsConfirmation, await CodeOf(() => Dispatcher(session).ExecuteAsync("borra")));
         Assert.True((bool)(await Dispatcher(session).ExecuteAsync("borra", confirm: true))["hecho"]!);
-        Assert.Equal(AgentErrorCodes.NeedsConfirmation, await CodeOf(() => Dispatcher(session, ask: _ => Task.FromResult(false)).ExecuteAsync("borra")));
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => Dispatcher(session, ask: _ => Task.FromResult(false)).ExecuteAsync("borra")));
+        // Con la app abierta el agente no se confirma a sí mismo: decide la persona.
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => Dispatcher(session, ask: _ => Task.FromResult(false)).ExecuteAsync("borra", confirm: true)));
         Assert.True((bool)(await Dispatcher(session, ask: _ => Task.FromResult(true)).ExecuteAsync("borra"))["hecho"]!);
     });
 
@@ -175,6 +214,7 @@ public sealed class AgentSecurityTests
         Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize("clip.mp4")).Code);
         Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize(@"\\?\" + allowed.File("clip.mp4"))).Code);
         Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize(allowed.File("clip.mp4:oculto"))).Code);
+        Assert.Equal(AgentErrorCodes.Arguments, Assert.Throws<AgentException>(() => paths.Authorize(@"\\servidor\recurso\clip.mp4:oculto")).Code);
         Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => new AgentPaths([]).Authorize(allowed.File("clip.mp4"))).Code);
     }
 
@@ -236,6 +276,13 @@ public sealed class AgentSecurityTests
                 Assert.Equal(token, published.RootElement.GetProperty("token").GetString());
             }
 
+            // Un cliente que conecta y cuelga no deja la puerta sorda.
+            for (int i = 0; i < 3; i++)
+            {
+                await using NamedPipeClientStream rude = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await rude.ConnectAsync(10_000);
+            }
+
             // Antes de autenticar no se atiende nada, y la conexión se corta.
             await using (ModuleClient early = await Connect(pipeName))
             {
@@ -263,6 +310,7 @@ public sealed class AgentSecurityTests
 
             string audit = await File.ReadAllTextAsync(Path.Combine(data.Path, "agentes", "registro.jsonl"));
             Assert.Contains("\"marca\"", audit, StringComparison.Ordinal);
+            Assert.Contains("puerta.negada", audit, StringComparison.Ordinal);
             Assert.DoesNotContain(token, audit, StringComparison.Ordinal);
         }
 

@@ -13,7 +13,7 @@ internal sealed class AgentPaths(IEnumerable<string> folders) : IAgentPaths
     public string Authorize(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
-            path.StartsWith(@"\\.\", StringComparison.Ordinal) || path.IndexOf(':', StringComparison.Ordinal) != path.LastIndexOf(':'))
+            path.StartsWith(@"\\.\", StringComparison.Ordinal) || (path.Length > 2 && path.IndexOf(':', 2) >= 0))
         {
             throw new AgentException(AgentErrorCodes.Arguments, "La ruta tiene que ser completa (por ejemplo, C:\\Videos\\clip.mp4).");
         }

@@ -52,8 +52,9 @@ internal sealed class AgentDispatcher(
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            outcome = AgentErrorCodes.Internal;
-            throw new AgentException(AgentErrorCodes.Internal, $"{ex.GetType().Name}: {ex.Message}");
+            // El detalle (que puede traer rutas ajenas) va al registro, no al agente.
+            outcome = $"{AgentErrorCodes.Internal}: {ex.GetType().Name}: {ex.Message}";
+            throw new AgentException(AgentErrorCodes.Internal, $"Fallo interno ({ex.GetType().Name}). El detalle está en el registro de agentes.");
         }
         finally
         {
@@ -78,33 +79,40 @@ internal sealed class AgentDispatcher(
         switch (order.Kind)
         {
             case AgentOrderKind.Query:
-                return await OnInterface(() =>
-                {
-                    CheckProject(project);
-                    return order.Run!(Context(confirmed: false), arguments, cancellationToken);
-                }).ConfigureAwait(false);
+                return await OnInterface(
+                    () =>
+                    {
+                        CheckProject(project);
+                        return order.Run!(Context(confirmed: false), arguments, cancellationToken);
+                    },
+                    cancellationToken).ConfigureAwait(false);
             case AgentOrderKind.Edit:
-                return await OnInterface(() => Task.FromResult(Edit(order, arguments, simulate, project))).ConfigureAwait(false);
+                return await OnInterface(() => Task.FromResult(Edit(order, arguments, simulate, project)), cancellationToken).ConfigureAwait(false);
             default:
+                // Con la app abierta decide la persona: el «confirmar» del agente solo vale de fondo.
+                bool trusted = confirm && AskPerson is null;
                 try
                 {
-                    return await OnInterface(() => Act(order, arguments, confirm, project, cancellationToken)).ConfigureAwait(false);
+                    return await OnInterface(() => Act(order, arguments, trusted, project, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
-                catch (AgentException ex) when (ex.Code == AgentErrorCodes.NeedsConfirmation && !confirm && AskPerson is { } ask)
+                catch (AgentException ex) when (ex.Code == AgentErrorCodes.NeedsConfirmation && AskPerson is { } ask)
                 {
-                    if (!await OnInterface(() => ask(ex.Message)).ConfigureAwait(false))
+                    if (!await OnInterface(() => ask(ex.Message), cancellationToken).ConfigureAwait(false))
                     {
-                        throw;
+                        throw new AgentException(AgentErrorCodes.NotPossible, "La persona no dio permiso.");
                     }
 
-                    return await OnInterface(() => Act(order, arguments, true, project, cancellationToken)).ConfigureAwait(false);
+                    return await OnInterface(() => Act(order, arguments, true, project, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
         }
     }
 
     private AgentRunContext Context(bool confirmed) => new(session, settings, paths, confirmed);
 
-    private Task<JsonObject> Act(AgentOrder order, JsonElement arguments, bool confirmed, string? project, CancellationToken cancellationToken)
+    /// <summary>Anota en el registro algo que no es una orden (una conexión negada, por ejemplo).</summary>
+    public void Note(string what, string result) => audit?.Write(what, null, false, result);
+
+    private async Task<JsonObject> Act(AgentOrder order, JsonElement arguments, bool confirmed, string? project, CancellationToken cancellationToken)
     {
         CheckWritable(project);
         if (order.Name == "deshacer" && !(session.History.UndoCommands is [.., var done] && _own.TryGetValue(done, out _)))
@@ -117,7 +125,19 @@ internal sealed class AgentDispatcher(
             throw new AgentException(AgentErrorCodes.NotPossible, "El paso que se rehacería no es del agente.");
         }
 
-        return order.Run!(Context(confirmed), arguments, cancellationToken);
+        // Los pasos que la acción deja en el historial (importar, quitar un medio) también son del agente.
+        UndoStack history = session.History;
+        int before = history.UndoCommands.Count;
+        JsonObject result = await order.Run!(Context(confirmed), arguments, cancellationToken);
+        if (ReferenceEquals(history, session.History))
+        {
+            for (int i = before; i < history.UndoCommands.Count; i++)
+            {
+                _own.AddOrUpdate(history.UndoCommands[i], this);
+            }
+        }
+
+        return result;
     }
 
     private JsonObject Edit(AgentOrder order, JsonElement arguments, bool simulate, string? project)
@@ -139,6 +159,7 @@ internal sealed class AgentDispatcher(
 
             (int clips, double seconds) after = Measure(copy.GetSequence(session.SequenceId));
             JsonObject simulated = Describe(trial);
+            simulated.Remove("creados"); // Los ids de una simulación no existirán nunca.
             simulated["simulado"] = true;
             simulated["antes"] = new JsonObject { ["clips"] = before.clips, ["duracion"] = before.seconds };
             simulated["despues"] = new JsonObject { ["clips"] = after.clips, ["duracion"] = after.seconds };
@@ -229,7 +250,7 @@ internal sealed class AgentDispatcher(
     /// <see cref="StartTimeout"/>, falla con <c>tiempo-agotado</c> y el trabajo ya no corre nunca: ese error significa
     /// siempre «no se hizo».
     /// </summary>
-    private Task<T> OnInterface<T>(Func<Task<T>> work)
+    private Task<T> OnInterface<T>(Func<Task<T>> work, CancellationToken cancellationToken)
     {
         TaskCompletionSource<T> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         StartFlag flag = new();
@@ -242,7 +263,7 @@ internal sealed class AgentDispatcher(
             throw new AgentException(AgentErrorCodes.TimedOut, "La ventana de Rodaje se está cerrando.");
         }
 
-        _ = Task.Delay(StartTimeout).ContinueWith(
+        _ = Task.Delay(StartTimeout, CancellationToken.None).ContinueWith(
             _ =>
             {
                 if (flag.TryExpire())
@@ -257,6 +278,13 @@ internal sealed class AgentDispatcher(
         {
             if (!flag.TryStart())
             {
+                return;
+            }
+
+            // Quien pidió la orden ya se fue (canceló, cortó o se cerró la puerta): no se empieza.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                done.TrySetCanceled(cancellationToken);
                 return;
             }
 

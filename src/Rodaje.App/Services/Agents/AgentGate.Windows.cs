@@ -69,7 +69,7 @@ internal sealed class AgentGate : IAsyncDisposable
 
     public string DiscoveryPath { get; }
 
-    public TimeSpan AuthTimeout { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan AuthTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Abre la puerta si la persona la activó; si no, devuelve <c>null</c> sin crear tubería ni archivo. Es la única
@@ -147,13 +147,30 @@ internal sealed class AgentGate : IAsyncDisposable
             while (true)
             {
                 await _slots.WaitAsync(_stop.Token).ConfigureAwait(false);
-                pipe ??= Listen();
-                await pipe.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+                try
+                {
+                    pipe ??= Listen();
+                    await pipe.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // Un cliente que conecta y cuelga rompe esa instancia, no la puerta: se escucha otra vez.
+                    if (pipe is not null)
+                    {
+                        await pipe.DisposeAsync().ConfigureAwait(false);
+                        pipe = null;
+                    }
+
+                    _slots.Release();
+                    await Task.Delay(100, _stop.Token).ConfigureAwait(false);
+                    continue;
+                }
+
                 _ = ServeAsync(pipe);
                 pipe = null;
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or UnauthorizedAccessException)
         {
         }
         finally
@@ -263,8 +280,13 @@ internal sealed class AgentGate : IAsyncDisposable
     private bool TokenMatches(JsonElement? parameters) =>
         Text(parameters ?? default, "token") is { } given && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), _token);
 
-    private static ModuleException Deny(CancellationTokenSource connection, Session state, string message)
+    private ModuleException Deny(CancellationTokenSource connection, Session state, string message)
     {
+        if (!state.Denied)
+        {
+            _dispatcher.Note("puerta.negada", AgentErrorCodes.Unauthenticated);
+        }
+
         // Una conexión negada no vuelve a valer, aunque después mande el token bueno.
         state.Denied = true;
         Cut(connection, CloseDelay);

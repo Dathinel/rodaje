@@ -89,6 +89,7 @@ internal sealed partial class MainWindow
 
     private Services.Agents.AgentGate? _agentGate;
     private (bool On, string Folders) _agentGateConfig;
+    private Task _agentGateWork = Task.CompletedTask;
 
     partial void ConfigureAgentGate(bool closing)
     {
@@ -100,15 +101,18 @@ internal sealed partial class MainWindow
         }
 
         // Carpetas nuevas piden puerta nueva: las autorizadas se fijan al abrir y el token cambia con ella.
+        // Una detrás de otra: la puerta anterior termina de cerrarse antes de abrir la siguiente.
         _agentGateConfig = wanted;
-        Services.Agents.AgentGate? old = _agentGate;
-        _agentGate = null;
-        UiTask.Run(ReopenAsync());
+        Task previous = _agentGateWork;
+        _agentGateWork = ReopenAsync();
+        UiTask.Run(_agentGateWork);
 
         async Task ReopenAsync()
         {
-            if (old is not null)
+            await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            if (_agentGate is { } old)
             {
+                _agentGate = null;
                 await old.DisposeAsync();
             }
 

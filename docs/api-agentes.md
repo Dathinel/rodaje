@@ -19,8 +19,10 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 - Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
 - Toda ruta debe caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`.
-- `simular: true` aplica la orden sobre una copia del proyecto y devuelve lo que cambiaría, sin tocar nada. Solo vale para las órdenes de edición.
-- `medios.quitar` y `exportar` sobre un archivo que existe piden confirmación: con la app abierta pregunta a la persona; de fondo hay que mandar `confirmar: true` en esa llamada.
+- `simular: true` aplica la orden sobre una copia del proyecto y devuelve `descripcion` y el número de clips y la duración `antes` y `despues`, sin tocar nada ni dar ids. Solo vale para las órdenes de edición.
+- Las ediciones aparecen en el historial como «Agente · …». Las acciones que dejan un paso (importar, quitar un medio) aparecen con su nombre de siempre, pero `deshacer` también las alcanza.
+- Una carpeta autorizada no vale a través de enlaces ni uniones, y eso incluye los archivos «a petición» de OneDrive o Dropbox que aún no se bajaron.
+- Quitar un medio y escribir sobre un archivo que ya existe (`exportar`, `proyecto.guardar`) piden confirmación. Con la app abierta decide siempre la persona, en un diálogo, y `confirmar` no cuenta; de fondo hay que mandar `confirmar: true` en esa llamada.
 - Cada llamada queda en `<datos>\agentes\registro.jsonl`.
 
 ## Órdenes
@@ -61,12 +63,12 @@ Cada error lleva un código estable y un mensaje para personas.
 | `sin-autenticar` | Falta `autenticar` o el token no vale. La conexión se cierra. |
 | `orden-desconocida` | La orden no está en el catálogo. |
 | `argumentos` | Falta un argumento, sobra uno o tiene mal tipo; o un id no existe. |
-| `no-se-pudo` | La edición no es posible (el mensaje dice por qué). No cambió nada. |
+| `no-se-pudo` | La orden no es posible (el mensaje dice por qué) o la persona no dio permiso. No cambió nada. |
 | `ocupado` | Hay un gesto de la persona o una operación de archivo en curso. No cambió nada; se puede reintentar. |
 | `en-sala` | Hay una sala de colaboración: la puerta no escribe. |
 | `proyecto-cambiado` | El proyecto abierto ya no es el que vio el agente. Hay que volver a pedir `estado`. |
 | `fuera-de-carpeta` | La ruta no está en una carpeta autorizada. |
-| `requiere-confirmacion` | Borra medios o sobrescribe un archivo: repetir con `confirmar: true`, o la persona dijo que no. |
+| `requiere-confirmacion` | De fondo: borra medios o sobrescribe un archivo; repetir con `confirmar: true`. |
 | `no-simulable` | `simular` en una orden que no es de edición. |
 | `tiempo-agotado` | La app no llegó a empezar la orden a tiempo. No cambió nada. |
 | `no-disponible` | El modo no existe en este sistema. |
@@ -97,7 +99,7 @@ La puerta usa el marco del [protocolo de módulos](protocolo-modulos.md) con los
 
 | Función | Parámetros | |
 |---|---|---|
-| `autenticar` | `token` | La primera, en 10 s. Hay que esperar su respuesta antes de llamar a otra. |
+| `autenticar` | `token` | La primera, en 3 s. Hay que esperar su respuesta antes de llamar a otra. |
 | `ordenes` | — | El catálogo. |
 | `consultar` | `que`, `args?` | Una consulta. |
 | `ejecutar` | `orden`, `args?`, `simular?`, `confirmar?` | Una edición o una acción. |
