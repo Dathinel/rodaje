@@ -15,6 +15,7 @@ param(
     [int]$Desde = 1,
     [int]$Hasta = 30,
     [double]$Minutos = 5,
+    [string]$Base = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos'),
     [string]$Resultados = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos-resultados'),
     [switch]$SinPublicar,
     [switch]$ConservarCorpus,
@@ -31,7 +32,7 @@ Import-Module (Join-Path $PSScriptRoot 'comun.psm1') -DisableNameChecking -Force
 $E = Inicializar-Rodaje $Raiz
 $Exe = Join-Path $Raiz 'dist\Rodaje\app\Rodaje.exe'
 $ErrorTxt = Join-Path $Raiz 'dist\Rodaje\app\rodaje-error.txt'
-$Base = Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos'
+$Base = [IO.Path]::GetFullPath($Base)
 $Corpus = Join-Path $Base 'corpus'
 # El archivo con el que se reparten el PC los programas de la carpeta de arriba (en la CI no existe).
 $Coordinacion = @((Join-Path (Split-Path -Parent $Raiz) 'medicion-en-curso.txt'), 'D:\Programas de uso libre\medicion-en-curso.txt') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

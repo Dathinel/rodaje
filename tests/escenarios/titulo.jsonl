@@ -1,0 +1,6 @@
+{"orden":"proyecto.nuevo","args":{"nombre":"titulo"}}
+{"orden":"medios.importar","args":{"rutas":["$MEDIOS/clip-prueba.mp4"]},"como":"m"}
+{"orden":"clip.anadir","args":{"medio":"$m","salida":3},"como":"a"}
+{"orden":"titulo.insertar","args":{"texto":"Rodaje de fondo","t":0.5,"duracion":2},"como":"titulo"}
+{"espera":{"duracion":3,"transiciones":0}}
+{"orden":"exportar","args":{"ruta":"$SALIDA/titulo.mov","codec":"prores","ancho":640,"alto":360}}

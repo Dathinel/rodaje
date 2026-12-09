@@ -18,6 +18,8 @@ internal static partial class Program
 
     public static int ExitCode { get; set; }
 
+    private static string? s_errorFolder = AppContext.BaseDirectory;
+
     public static App? Instance { get; private set; }
 
     /// <summary>Las últimas líneas de la sesión, para el informe de un fallo.</summary>
@@ -30,16 +32,25 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         Metrics.Milestone("main");
+        if (args.Contains("--guion", StringComparer.OrdinalIgnoreCase))
+        {
+            s_errorFolder = Rodaje.Media.EnvironmentVariables.Read(AppDataPaths.OverrideVariable);
+            if (s_errorFolder is null)
+            {
+                Console.Error.WriteLine("--guion exige RODAJE_DATOS (la carpeta de la corrida).");
+                return 3;
+            }
+        }
         InstallCrashReporting();
         try
         {
             AppOptions options = AppOptions.Parse(args);
-            if (options.ChaosSeed is not null)
+            if (options.ChaosSeed is not null || options.ScriptPath is not null)
             {
                 // El caos no deja rastro fuera de su carpeta: sin RODAJE_DATOS escribiría en los datos del usuario.
                 AppDataPaths.Sandbox = Rodaje.Media.EnvironmentVariables.Read(AppDataPaths.OverrideVariable) is not null
                     ? AppDataPaths.Root
-                    : throw new InvalidOperationException("--caos exige RODAJE_DATOS (la carpeta de la corrida).");
+                    : throw new InvalidOperationException("--caos y --guion exigen RODAJE_DATOS (la carpeta de la corrida).");
             }
 
             // Con las opciones ya leídas: una corrida automática no abre la copia del registro ni recupera sesiones.
@@ -193,7 +204,14 @@ internal static partial class Program
         Log.Append("Error: " + FirstLine(text));
         try
         {
-            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "rodaje-error.txt"), $"{DateTime.Now:O}\n{text}\n\n");
+            if (s_errorFolder is not { } folder)
+            {
+                Console.Error.WriteLine(text);
+                return;
+            }
+
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "rodaje-error.txt"), $"{DateTime.Now:O}\n{text}\n\n");
         }
         catch (IOException)
         {

@@ -391,7 +391,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             }
         }
 
-        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null)
+        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null || options.ScriptPath is not null)
         {
             UiTask.Run(OpenStartupFilesAsync(options.Files));
         }
@@ -723,6 +723,12 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private async Task OpenStartupFilesAsync(IReadOnlyList<string> files)
     {
+        if (_options.ScriptPath is { } script)
+        {
+            await ScriptRun.RunAsync(this, script);
+            return;
+        }
+
         if (_options.ChaosSeed is { } seed)
         {
             // Los archivos son el corpus: los importa el propio caos, como un usuario.

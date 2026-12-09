@@ -54,7 +54,8 @@ reducir un fallo se lee el registro hasta el paso que cayó y se escribe la prue
 
 ## Sin rastro
 
-Cada semilla trabaja en `%TEMP%\rodaje-caos\<semilla>`: `RODAJE_DATOS` (ajustes, informes, cachés, diario de
+Cada semilla trabaja en `%TEMP%\rodaje-caos\<semilla>` por defecto. `build\caos.ps1 -Base <carpeta>` cambia esa base
+para aislar las corridas de distintos worktrees: `RODAJE_DATOS` (ajustes, informes, cachés, diario de
 exportación), `RODAJE_PROXIES`, `RODAJE_RENDER`, `TEMP`/`TMP` y las salidas; se borra al terminar. En el modo caos
 (`AppDataPaths.Sandbox`) las carpetas del usuario (Vídeos, Documentos) apuntan ahí, el portapapeles y los programas
 externos no se usan (`SystemAccess`) y la pantalla completa no cambia el presentador. Sin red: `HTTP(S)_PROXY` a un

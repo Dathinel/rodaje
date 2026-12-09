@@ -1,0 +1,8 @@
+{"orden":"proyecto.nuevo","args":{"nombre":"efecto"}}
+{"orden":"medios.importar","args":{"rutas":["$MEDIOS/clip-prueba.mp4"]},"como":"m"}
+{"orden":"clip.anadir","args":{"medio":"$m","salida":2},"como":"a"}
+{"orden":"clip.cortar","args":{"clip":"$a","t":1},"simular":true}
+{"orden":"efecto.anadir","args":{"clip":"$a","efecto":"rodaje.color"},"como":"e"}
+{"orden":"efecto.parametro","args":{"clip":"$a","efecto":"$e","parametro":"exposure","valor":0.5}}
+{"espera":{"duracion":2,"efectos":1}}
+{"orden":"exportar","args":{"ruta":"$SALIDA/efecto.mov","codec":"prores","ancho":640,"alto":360}}
