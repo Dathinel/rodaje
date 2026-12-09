@@ -46,7 +46,7 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 | `efecto.anadir` | edición | `clip`, `efecto` (tipo del registro) | `creados[]` |
 | `efecto.parametro` | edición | `clip`, `efecto` (id), `parametro`, `valor`, `t?` (con `t` pone un keyframe) | — |
 | `titulo.insertar` | edición | `texto`, `t`, `duracion`, `estilo?` (el mismo JSON que `TextStyle` en el `.rodaje`) | `creados[]` |
-| `exportar` | acción, confirma si existe | `ruta`, `codec?`, `ancho?`, `alto?`, `entrada?`, `salida?` | `ruta`, `cuadros`, `duracion` |
+| `exportar` | acción, confirma si existe | `ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?`, `entrada?`, `salida?` | `ruta`, `cuadros`, `duracion` |
 | `deshacer` | acción | — | `descripcion` (solo deshace pasos del agente) |
 | `rehacer` | acción | — | `descripcion` |
 
@@ -81,7 +81,7 @@ Un guion es un archivo JSONL: una orden por línea, en orden. Líneas vacías y 
 {"orden": "medios.importar", "args": {"rutas": ["$MEDIOS/clip-prueba.mp4"]}, "como": "m"}
 {"orden": "clip.anadir", "args": {"medio": "$m"}, "como": "a"}
 {"orden": "clip.cortar", "args": {"clip": "$a", "t": 1.0}, "como": "b"}
-{"orden": "exportar", "args": {"ruta": "$SALIDA/corte.mp4", "codec": "mpeg4"}}
+{"orden": "exportar", "args": {"ruta": "$SALIDA/corte.mp4", "codec": "h264"}}
 {"espera": {"clips": 2, "duracion": 2.0}}
 ```
 

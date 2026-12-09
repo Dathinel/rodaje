@@ -5,7 +5,12 @@ internal static partial class AgentCatalog
 {
     public const int ApiVersion = 1;
 
-    public static IReadOnlyList<AgentOrder> Orders { get; } = [];
+    public static IReadOnlyList<AgentOrder> Orders { get; } = Array.AsReadOnly<AgentOrder>(
+    [
+        StateOrder(), SequenceOrder(), OrdersOrder(), NewProjectOrder(), OpenProjectOrder(), SaveProjectOrder(),
+        ImportOrder(), RemoveMediaOrder(), AppendOrder(), SplitOrder(), TrimOrder(), MoveOrder(), DeleteOrder(),
+        TransitionOrder(), AddEffectOrder(), ParameterOrder(), TitleOrder(), ExportOrder(), UndoOrder(), RedoOrder(),
+    ]);
 
     public static AgentOrder? Find(string name) => Orders.FirstOrDefault(o => o.Name == name);
 }
