@@ -1,6 +1,8 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Rodaje.App.Services.Crashes;
+using Rodaje.App.Views.Inspector;
 using Rodaje.App.Views.Player;
 using Windows.Graphics;
 using static TerraFX.Interop.Windows.Windows;
@@ -83,5 +85,56 @@ internal sealed partial class MainWindow
             _settings.Current.UiScale / 100.0, Math.Max(1u, dpi) / 96.0, AppWindow.ClientSize.Width, bar.LeftInset, bar.RightInset);
         RectInt32[] rects = region is { } r ? [new RectInt32(r.X, r.Y, r.Width, r.Height)] : [];
         bar.SetDragRectangles(rects);
+    }
+
+    private Services.Agents.AgentGate? _agentGate;
+    private (bool On, string Folders) _agentGateConfig;
+
+    partial void ConfigureAgentGate(bool closing)
+    {
+        Services.Settings.AppSettings settings = _settings.Current;
+        (bool On, string Folders) wanted = (!closing && settings.AgentGate, string.Join('|', settings.AgentFolders));
+        if (wanted == _agentGateConfig)
+        {
+            return;
+        }
+
+        // Carpetas nuevas piden puerta nueva: las autorizadas se fijan al abrir y el token cambia con ella.
+        _agentGateConfig = wanted;
+        Services.Agents.AgentGate? old = _agentGate;
+        _agentGate = null;
+        UiTask.Run(ReopenAsync());
+
+        async Task ReopenAsync()
+        {
+            if (old is not null)
+            {
+                await old.DisposeAsync();
+            }
+
+            if (!wanted.On || wanted != _agentGateConfig)
+            {
+                return;
+            }
+
+            try
+            {
+                _agentGate = Services.Agents.AgentGate.Open(
+                    settings, _services.Session,
+                    post =>
+                    {
+                        if (!_dispatcher.RunLater(post))
+                        {
+                            throw new InvalidOperationException("La ventana se cerró.");
+                        }
+                    },
+                    Services.AppDataPaths.Root,
+                    message => _dialogs.ConfirmAsync("Un agente pide permiso", message, "Permitir"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _services.Session.Notify(Services.NotificationSeverity.Warning, "Puerta de agentes", ex.Message);
+            }
+        }
     }
 }
