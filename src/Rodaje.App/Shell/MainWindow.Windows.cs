@@ -94,7 +94,7 @@ internal sealed partial class MainWindow
     partial void ConfigureAgentGate(bool closing)
     {
         Services.Settings.AppSettings settings = _settings.Current;
-        (bool On, string Folders) wanted = (!closing && settings.AgentGate, string.Join('|', settings.AgentFolders));
+        (bool On, string Folders) wanted = (!closing && !_options.IsAutomated && settings.AgentGate, string.Join('|', settings.AgentFolders));
         if (wanted == _agentGateConfig)
         {
             return;

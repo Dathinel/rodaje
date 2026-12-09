@@ -40,6 +40,15 @@ internal static partial class Program
                 Console.Error.WriteLine("--guion exige RODAJE_DATOS (la carpeta de la corrida).");
                 return 3;
             }
+
+            // Los proxies y el render en caché tampoco salen de la carpeta de la corrida.
+            foreach (string name in new[] { Rodaje.Media.EnvironmentVariables.Proxies, Rodaje.Media.EnvironmentVariables.Render })
+            {
+                if (Rodaje.Media.EnvironmentVariables.Read(name) is null)
+                {
+                    Environment.SetEnvironmentVariable(name, Path.Combine(s_errorFolder, name.ToLowerInvariant()));
+                }
+            }
         }
         InstallCrashReporting();
         try

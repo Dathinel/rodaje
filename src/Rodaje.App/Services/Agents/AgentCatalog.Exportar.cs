@@ -31,6 +31,11 @@ internal static partial class AgentCatalog
             Completed(sequence.Duration > Time.Zero, "La secuencia está vacía.");
             Time start = OptionalSeconds(args, "entrada", sequence) ?? Time.Zero;
             Time end = OptionalSeconds(args, "salida", sequence) ?? sequence.Duration;
+            if (end > sequence.Duration && end - sequence.Duration < Time.FromFrames(1, sequence.FrameRate))
+            {
+                end = sequence.Duration; // La duración que da «estado» puede no caer en un cuadro.
+            }
+
             if (end <= start || end > sequence.Duration)
             {
                 throw ArgumentsError("La entrada y la salida deben delimitar un tramo de la secuencia.");

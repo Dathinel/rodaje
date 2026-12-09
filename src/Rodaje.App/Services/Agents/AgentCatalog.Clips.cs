@@ -21,10 +21,10 @@ internal static partial class AgentCatalog
             {
                 to = media.Duration;
             }
-            if (to <= (from ?? Time.Zero)
+            if (to - (from ?? Time.Zero) < Time.FromFrames(1, ctx.Sequence.FrameRate)
                 || (!media.IsStillImage && ((from ?? Time.Zero) >= media.Duration || to > media.Duration)))
             {
-                throw ArgumentsError("La entrada y la salida deben delimitar un tramo del medio.");
+                throw ArgumentsError("La entrada y la salida deben delimitar un tramo del medio de al menos un cuadro.");
             }
 
             return EditorSession.BuildAppendToTimeline(ctx.Project, ctx.SequenceId, media.Id, from, to, ctx.Settings.LinkedAudioTracks, ctx.Ids)

@@ -70,6 +70,11 @@ internal static partial class AgentCatalog
                 throw new AgentException(AgentErrorCodes.NeedsConfirmation, $"Reemplazar el archivo «{path}».");
             }
 
+            if (!string.Equals(path, ctx.Session.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                AuthorizeProjectPaths(ctx.Session.Project, ctx.Paths); // Una copia llevaría escritas las rutas ocultas.
+            }
+
             ct.ThrowIfCancellationRequested();
             Completed(await ctx.Session.SaveAsAsync(path), "No se pudo guardar el proyecto.");
             return PathInfo(ctx, ctx.Session.FilePath!);

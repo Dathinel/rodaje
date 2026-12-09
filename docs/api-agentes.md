@@ -19,6 +19,7 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 - Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, salvo `entrada` y `salida` de `clip.anadir`: son tiempos del origen y se conservan sin redondear. Para medios con duración, deben delimitar un tramo dentro de [0, duración]; una `salida` que exceda la duración por menos de un cuadro se recorta a ella.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
 - Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
+- El agente trabaja sobre el proyecto que está abierto, también si lo abrió la persona con medios de fuera de las carpetas autorizadas: puede editarlo y exportarlo (el contenido sale en el video; las rutas, no). Guardarlo como otro archivo sí exige que todos sus medios estén en carpetas autorizadas.
 - `simular: true` aplica la orden sobre una copia del proyecto y devuelve `descripcion` y el número de clips y la duración `antes` y `despues`, sin tocar nada ni dar ids. Solo vale para las órdenes de edición.
 - Las ediciones aparecen en el historial como «Agente · …». Las acciones que dejan un paso (importar, quitar un medio) aparecen con su nombre de siempre, pero `deshacer` también las alcanza.
 - Una carpeta autorizada no vale a través de enlaces ni uniones, y eso incluye los archivos «a petición» de OneDrive o Dropbox que aún no se bajaron.
@@ -89,7 +90,7 @@ Un guion es un archivo JSONL: una orden por línea, en orden. Líneas vacías y 
 {"espera": {"clips": 2, "duracion": 2.0}}
 ```
 
-- `"como": "x"` guarda el primer id que devuelve la orden (`creados[0]` o `medios[0].id`); `"$x"` lo cita después.
+- `"como": "x"` guarda el primer id que devuelve la orden (`creados[0]` o `medios[0].id`); `"$x"` lo cita después. No vale junto a `"simular"`. Solo `$` seguido de letras, cifras, `_` o `-` es un alias: `"$5 de descuento"` es texto.
 - `$MEDIOS` y `$SALIDA` son las carpetas de medios de prueba y de resultados de esa corrida; las dos están autorizadas.
 - `"falla": "codigo"` en una línea dice que esa orden debe fallar con ese código.
 - `"espera": {…}` comprueba el estado: `clips`, `duracion`, `pistas`, `transiciones`, `efectos`.

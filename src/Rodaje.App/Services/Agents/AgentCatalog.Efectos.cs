@@ -47,7 +47,11 @@ internal static partial class AgentCatalog
 
                 TransitionInstance? before = track.TransitionFrom(clip.Id)?.Clone();
                 IReadOnlyList<string> created;
-                if (type is null)
+                if (type is null && before is not null)
+                {
+                    created = [before.Id]; // Sin «tipo» una transición que ya existe conserva el suyo.
+                }
+                else if (type is null)
                 {
                     SequenceEditCommand command = DefaultTransition.Build(ctx.SequenceId, [clip.Id], preferences, edit.Ids);
                     command.Apply(edit.Project);

@@ -127,13 +127,16 @@ internal sealed class AgentDispatcher(
 
         // Los pasos que la acción deja en el historial (importar, quitar un medio) también son del agente.
         UndoStack history = session.History;
-        int before = history.UndoCommands.Count;
+        var before = new HashSet<ICommand>(history.UndoCommands, ReferenceEqualityComparer.Instance);
         JsonObject result = await order.Run!(Context(confirmed), arguments, cancellationToken);
         if (ReferenceEquals(history, session.History))
         {
-            for (int i = before; i < history.UndoCommands.Count; i++)
+            // shortcut: si aparecen varios pasos, la persona editó mientras tanto y no se sabe cuál es de quién: ninguno
+            // queda como del agente. Afinar si las acciones llegan a dejar más de un paso.
+            ICommand[] added = [.. history.UndoCommands.Where(c => !before.Contains(c))];
+            if (added.Length == 1)
             {
-                _own.AddOrUpdate(history.UndoCommands[i], this);
+                _own.AddOrUpdate(added[0], this);
             }
         }
 

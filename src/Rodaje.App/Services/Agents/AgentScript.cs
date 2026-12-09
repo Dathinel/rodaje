@@ -57,6 +57,11 @@ internal sealed class AgentScript(AgentDispatcher dispatcher, string mediaFolder
                     JsonNode args = step["args"]?.DeepClone() ?? new JsonObject();
                     args = Substitute(args, aliases)!;
                     bool simulate = Flag(step, "simular");
+                    if (simulate && alias is not null)
+                    {
+                        throw Invalid("«como» no vale con «simular»: una simulación no crea nada.");
+                    }
+
                     bool confirm = Flag(step, "confirmar");
                     JsonObject? response = null;
                     string? actual = null;
@@ -160,7 +165,11 @@ internal sealed class AgentScript(AgentDispatcher dispatcher, string mediaFolder
                 }
             }
 
-            return JsonValue.Create(aliases.TryGetValue(text[1..], out string? id) ? id : throw Invalid($"No existe el alias «{text}»."));
+            // Solo «$nombre» es un alias; «$5 de descuento» es texto.
+            if (text.Length > 1 && text.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            {
+                return JsonValue.Create(aliases.TryGetValue(text[1..], out string? id) ? id : throw Invalid($"No existe el alias «{text}»."));
+            }
         }
 
         return node;

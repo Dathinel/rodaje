@@ -240,6 +240,6 @@ try {
     exit 1
 } finally {
     foreach ($trabajo in @($Activos.ToArray())) {
-        try { Detener-Arbol $trabajo.Proceso } finally { $trabajo.Proceso.Dispose() }
+        try { Detener-Arbol $trabajo.Proceso } catch { Write-Warning "$($trabajo.Nombre): $_" } finally { $trabajo.Proceso.Dispose() }
     }
 }

@@ -182,6 +182,7 @@ public sealed class AgentCatalogCorrectionsTests
         AgentDispatcher agent = h.Dispatcher();
         await agent.ExecuteAsync("transicion.poner", Args("""{"clip":"clip-a","duracion":0.5}"""));
         string before = ProjectSerializer.Serialize(h.Session.Project);
+        string original = Assert.Single(h.Track.Transitions).Type;
         string type = EffectRegistry.All.First(e => e.IsTransition && e.Type != BuiltInTransitions.Crossfade && !BuiltInTransitions.IsAudio(e.Type)).Type;
         h.Settings.Transitions.Reference = type;
         var args = new JsonObject { ["clip"] = "clip-a", ["duracion"] = 1.0 };
@@ -192,7 +193,7 @@ public sealed class AgentCatalogCorrectionsTests
 
         await agent.ExecuteAsync("transicion.poner", Args(args.ToJsonString()));
         TransitionInstance transition = Assert.Single(h.Track.Transitions);
-        Assert.Equal(type, transition.Type);
+        Assert.Equal(explicitType ? type : original, transition.Type); // Sin «tipo» conserva el que tenía.
         Assert.Equal(Time.FromSeconds(1), transition.Duration);
         await agent.ExecuteAsync("deshacer");
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
