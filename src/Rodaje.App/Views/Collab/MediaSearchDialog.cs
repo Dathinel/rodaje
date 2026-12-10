@@ -361,8 +361,29 @@ internal static class MediaSearchDialog
                 UiTask.Run(SearchAsync([picked]));
             }
         };
+        // La sala puede terminar (expulsión, cierre) con este diálogo abierto: se retira solo y quien lo abrió avisa; antes
+        // seguía en pantalla y «Entrar al proyecto» abría una sala muerta.
+        RoomService? room = services.Collab?.Room;
+        void OnRoomState(RoomState state)
+        {
+            if (state.Phase is RoomPhase.Closed or RoomPhase.Ended)
+            {
+                dialog.Hide();
+            }
+        }
+
+        if (room is not null)
+        {
+            room.StateChanged += OnRoomState;
+        }
+
         dialog.Opened += (_, _) =>
         {
+            if (room is not null)
+            {
+                OnRoomState(room.State);
+            }
+
             Summarize();
             string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
             if (videos.Length > 0 && Directory.Exists(videos))
@@ -381,6 +402,11 @@ internal static class MediaSearchDialog
         dialog.Closed += (_, _) => cancel.Cancel();
 
         ContentDialogResult result = await DialogGate.ShowAsync(dialog) ?? ContentDialogResult.None;
+        if (room is not null)
+        {
+            room.StateChanged -= OnRoomState;
+        }
+
         cancel.Dispose();
         return result == ContentDialogResult.Primary ? found : null;
     }
