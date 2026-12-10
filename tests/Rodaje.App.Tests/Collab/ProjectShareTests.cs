@@ -57,7 +57,7 @@ public sealed class ProjectShareTests
     }
 
     [SalaFact]
-    public async Task En_compartido_solo_queda_la_ultima_copia_y_al_terminar_se_borra_la_carpeta()
+    public async Task En_compartido_quedan_la_ultima_copia_y_la_anterior_y_al_terminar_se_borra_la_carpeta()
     {
         (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
         await using RoomService h = host;
@@ -65,27 +65,28 @@ public sealed class ProjectShareTests
         // Cada cambio confirmado da otra huella: aquí, el mismo proyecto con un espacio más.
         string json = ProjectWire.ToJson(ModelSamples.ValidProject());
         int served = 0;
-        ProjectShareHost share = new(host, new FakeSource(() => Snapshot(Interlocked.Increment(ref served) == 1 ? json : json + " ")), host.RoomFolder);
+        ProjectShareHost share = new(host, new FakeSource(() => Snapshot(json + new string(' ', Interlocked.Increment(ref served) - 1))), host.RoomFolder);
         string shared = Path.Combine(host.RoomFolder, "compartido");
+        string Hash(int spaces) => ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + new string(' ', spaces)));
+        string[] Copies() => [.. Directory.GetFiles(shared).Select(f => Path.GetFileNameWithoutExtension(f)).Order()];
 
-        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
-        string first = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(shared)));
-        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
-        string last = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(shared)));
+        for (int i = 0; i < 3; i++)
+        {
+            await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        }
 
-        Assert.NotEqual(first, last);
-        Assert.Equal(ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + " ")), last);
-        // La copia anterior también se retiró de la sala: pedirla por su huella ya no da nada.
-        await Assert.ThrowsAsync<CollabException>(() => guest.RequestBlobAsync(guest.HostKey, first, Encoding.UTF8.GetByteCount(json),
+        Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
+        // La más vieja también se retiró de la sala: pedirla por su huella ya no da nada.
+        await Assert.ThrowsAsync<CollabException>(() => guest.RequestBlobAsync(guest.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json),
             Path.Combine(guest.RoomFolder, "recibido", "vieja.rodaje"), ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30)));
-        Assert.Empty(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")));
+        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")), f => Path.GetFileName(f) == "vieja.rodaje");
 
         share.Dispose();
         Assert.False(Directory.Exists(shared));
     }
 
     [SalaFact]
-    public async Task La_copia_que_otro_miembro_aun_puede_estar_bajando_no_se_retira_cuando_un_tercero_pide_la_suya()
+    public async Task La_copia_anterior_que_otro_miembro_aun_puede_estar_bajando_no_se_retira_y_nunca_quedan_mas_de_dos()
     {
         (RoomService host, RoomService luis, _, _) = await CollabHarness.RoomAsync();
         await using RoomService h = host;
@@ -114,15 +115,11 @@ public sealed class ProjectShareTests
         await luis.RequestBlobAsync(luis.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json), again, ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(json, File.ReadAllText(again));
 
-        // Cuando Luis pide otra, la suya de antes sobra; la de Eva se queda. Nunca más de una por miembro.
+        // Con una tercera se va la más vieja: quedan la última y la anterior, nunca más de dos.
         await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
-
-        // Y la de quien se fue también sobra en la siguiente.
-        await eva.LeaveAsync();
-        await CollabHarness.Until(() => host.State.Members.Count(m => m.Online) == 2, "que Eva salga");
-        await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
-        Assert.Equal([Hash(3)], Copies());
+        await ProjectShareGuest.ReceiveAsync(eva, eva.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { Hash(2), Hash(3) }.Order(), Copies());
     }
 
     [SalaFact]
