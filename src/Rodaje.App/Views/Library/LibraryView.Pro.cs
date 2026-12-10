@@ -122,7 +122,7 @@ internal sealed partial class LibraryView
     }
 
     // Mover y marcar un subclip conserva el comportamiento previo: se organiza su medio original.
-    private List<string> TargetIds() => LibrarySelection.TargetIds(SelectedMedia().Select(i => i.Id), _menuTarget?.Id);
+    private List<string> TargetIds() => LibrarySelection.TargetIds(SelectedItems().Select(i => i.Id), _menuTarget?.Id);
 
     /// <summary>Aplica a los medios elegidos (o al del menú, si no está entre ellos) y guarda.</summary>
     private void ForTargets(Action<string> change)

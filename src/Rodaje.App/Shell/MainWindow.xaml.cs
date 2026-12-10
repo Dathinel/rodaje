@@ -726,7 +726,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             DependencyObject? focused = Root.XamlRoot is { } root ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject : null;
             for (; focused is not null; focused = VisualTreeHelper.GetParent(focused))
             {
-                if (focused is TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox or IFocusedShortcutTarget)
+                if (focused is TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox or ComboBox or Slider or IFocusedShortcutTarget)
                 {
                     return false;
                 }

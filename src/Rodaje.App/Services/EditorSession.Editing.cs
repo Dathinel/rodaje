@@ -138,9 +138,9 @@ public sealed partial class EditorSession
             return selected;
         }
 
-        if (MainTrack?.ClipAt(at) is { } clip && clip.Start < at)
+        if (MainTrack?.ClipAt(at) is { } clip)
         {
-            return [clip.Id];
+            return clip.Start < at ? [clip.Id] : []; // Justo en el corte no hay nada que cortar, pero el clip sí está: sin aviso.
         }
 
         Notify(NotificationSeverity.Informational, "No hay clip de la pista principal bajo el cursor",

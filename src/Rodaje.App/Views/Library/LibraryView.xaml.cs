@@ -545,13 +545,19 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         }
 
         List<MediaItem> selected = [.. view.Items.OfType<MediaItem>().Where(view.SelectedItems.Contains)];
-        e.Handled = true;
         bool remove = e.Key == Windows.System.VirtualKey.Delete;
+        List<string> removable = [.. selected.Where(i => !i.IsSubclip).Select(i => i.Id)];
+        if (remove && removable.Count == 0)
+        {
+            return; // Solo subclips: Supr no los quita, así que tampoco se traga la tecla.
+        }
+
+        e.Handled = true;
         DispatcherQueue.RunAfterEvent(() =>
         {
             if (remove)
             {
-                _services.Session.RemoveUnusedMedia(selected.Where(i => !i.IsSubclip).Select(i => i.Id));
+                _services.Session.RemoveUnusedMedia(removable);
             }
             else
             {
