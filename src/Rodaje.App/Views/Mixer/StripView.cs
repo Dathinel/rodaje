@@ -304,7 +304,7 @@ internal sealed partial class StripView : UserControl
                 args.Handled = true;
             }
             else if (args.Key == VirtualKey.Enter
-                && TypedNumber.Parse((FocusManager.GetFocusedElement(box.XamlRoot) as TextBox)?.Text ?? box.Text) is { } value)
+                && TypedNumber.Parse((box.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as TextBox : null)?.Text ?? box.Text) is { } value)
             {
                 value = Math.Clamp(value, box.Minimum, box.Maximum);
                 flyout.Hide();

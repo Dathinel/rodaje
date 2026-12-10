@@ -281,7 +281,7 @@ internal sealed partial class TrackingPanel : UserControl, IEditorView
     private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != Windows.System.VirtualKey.Delete || e.Handled || List.SelectedItem is not TrackItem item
-            || FocusManager.GetFocusedElement(XamlRoot) is TextBox or RichEditBox or PasswordBox)
+            || (XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox or RichEditBox or PasswordBox))
         {
             return;
         }
