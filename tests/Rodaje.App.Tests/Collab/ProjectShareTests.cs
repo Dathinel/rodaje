@@ -51,7 +51,36 @@ public sealed class ProjectShareTests
             Assert.StartsWith(MediaPlaceholders.MediaFolder, m.Path, StringComparison.Ordinal);
         });
         Assert.Equal(SharedState.Capture(ModelSamples.ValidProject()).Hash, SharedState.Capture(received.Project).Hash);
-        Assert.Single(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido"), "*.rodaje"));
+        // Leído y comprobado, el archivo recibido ya no hace falta: no se acumula uno por cada entrada.
+        Assert.Empty(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")));
+    }
+
+    [SalaFact]
+    public async Task En_compartido_solo_queda_la_ultima_copia_y_al_terminar_se_borra_la_carpeta()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // Cada cambio confirmado da otra huella: aquí, el mismo proyecto con un espacio más.
+        string json = ProjectWire.ToJson(ModelSamples.ValidProject());
+        int served = 0;
+        ProjectShareHost share = new(host, new FakeSource(() => Snapshot(Interlocked.Increment(ref served) == 1 ? json : json + " ")), host.RoomFolder);
+        string shared = Path.Combine(host.RoomFolder, "compartido");
+
+        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        string first = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(shared)));
+        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        string last = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(shared)));
+
+        Assert.NotEqual(first, last);
+        Assert.Equal(ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + " ")), last);
+        // La copia anterior también se retiró de la sala: pedirla por su huella ya no da nada.
+        await Assert.ThrowsAsync<CollabException>(() => guest.RequestBlobAsync(guest.HostKey, first, Encoding.UTF8.GetByteCount(json),
+            Path.Combine(guest.RoomFolder, "recibido", "vieja.rodaje"), ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")));
+
+        share.Dispose();
+        Assert.False(Directory.Exists(shared));
     }
 
     [SalaFact]

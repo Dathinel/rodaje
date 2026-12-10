@@ -80,6 +80,45 @@ public sealed partial class ProjectShareHost : IDisposable
         _room.DirectReceived -= OnDirect;
         _stop.Cancel();
         _stop.Dispose();
+        try
+        {
+            // Las copias eran para esta sala: al terminar no queda ninguna en el disco.
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Aún no existe o una copia sigue abierta: lo que quede lo retira la siguiente sala de esta carpeta.
+        }
+    }
+
+    /// <summary>Retira y borra las copias anteriores: cada cambio confirmado da otra huella y solo hace falta la última.</summary>
+    private async Task DropOlderAsync(string keep)
+    {
+        foreach (string old in Directory.GetFiles(_folder, "*.rodaje"))
+        {
+            if (string.Equals(old, keep, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                await _room.RetractBlobAsync(Path.GetFileNameWithoutExtension(old)).ConfigureAwait(false);
+            }
+            catch (CollabException)
+            {
+                // Quedó de una sala anterior y aquí no se ofreció: solo hay que borrarla.
+            }
+
+            try
+            {
+                File.Delete(old);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Alguien la sigue bajando: se vuelve a intentar con la copia siguiente.
+            }
+        }
     }
 
     private void OnDirect(string from, JsonElement message)
@@ -143,6 +182,7 @@ public sealed partial class ProjectShareHost : IDisposable
             string hash = ShareMessages.Sha256(snapshot.Json);
             Directory.CreateDirectory(_folder);
             string file = Path.Combine(_folder, hash + ".rodaje");
+            await DropOlderAsync(file).ConfigureAwait(false);
             if (!File.Exists(file))
             {
                 await File.WriteAllBytesAsync(file, snapshot.Json, _stop.Token).ConfigureAwait(false);
@@ -350,6 +390,17 @@ public static class ProjectShareGuest
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new CollabException("No se pudo leer el proyecto recibido. Comprueba que hay espacio en el disco y vuelve a entrar.", ex);
+        }
+        finally
+        {
+            // Ya está en memoria (o no sirve): el archivo no se queda, uno por cada entrada o reconexión.
+            try
+            {
+                File.Delete(received);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
         if (bytes.Length != size || ShareMessages.Sha256(bytes) != hash)
