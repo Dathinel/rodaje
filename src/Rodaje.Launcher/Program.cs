@@ -12,12 +12,20 @@ internal static unsafe partial class Program
     private const string AppFolder = "app";
     private const uint StartfUseShowWindow = 0x1;
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+        bool wait = args.Any(a => a.Equals("--cli", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--guion", StringComparison.OrdinalIgnoreCase));
         string folder = Path.Combine(AppContext.BaseDirectory, AppFolder);
         string exe = Path.Combine(folder, "Rodaje.exe");
         if (!File.Exists(exe))
         {
+            if (wait)
+            {
+                Console.Error.WriteLine("No se encuentra app\\Rodaje.exe.");
+                return 2;
+            }
+
             _ = MessageBoxW(0, $"No encuentro {exe}.\n\nVuelve a descomprimir Rodaje completo: la carpeta «{AppFolder}» tiene que quedar junto a este Rodaje.exe (puede estar oculta).",
                 "Rodaje", 0x10);
             return 2;
@@ -34,23 +42,52 @@ internal static unsafe partial class Program
             startup.wShowWindow = own.wShowWindow;
         }
 
+        if (wait)
+        {
+            startup.dwFlags |= 0x100; // STARTF_USESTDHANDLES: también para los dos WinExe con tuberías.
+            startup.hStdInput = GetStdHandle(-10);
+            startup.hStdOutput = GetStdHandle(-11);
+            startup.hStdError = GetStdHandle(-12);
+        }
+
         // La ventana de Rodaje puede pasar al frente aunque este proceso ya haya salido.
-        _ = AllowSetForegroundWindow(unchecked((uint)-1));
+        if (!wait)
+        {
+            _ = AllowSetForegroundWindow(unchecked((uint)-1));
+        }
         string commandLine = "\"" + exe + "\"" + ArgumentsOf(new string(GetCommandLineW()));
         PROCESS_INFORMATION process;
         fixed (char* line = commandLine)
         {
-            if (CreateProcessW(null, line, 0, 0, 0, 0, 0, null, &startup, &process) == 0)
+            if (CreateProcessW(null, line, 0, 0, wait ? 1 : 0, 0, 0, null, &startup, &process) == 0)
             {
                 int error = Marshal.GetLastPInvokeError();
+                if (wait)
+                {
+                    Console.Error.WriteLine($"No se pudo abrir Rodaje (error {error}).");
+                    return 3;
+                }
+
                 _ = MessageBoxW(0, $"No se pudo abrir {exe} (error {error}).", "Rodaje", 0x10);
                 return 3;
             }
         }
 
         _ = CloseHandle(process.hThread);
-        _ = CloseHandle(process.hProcess);
-        return 0;
+        try
+        {
+            if (!wait)
+            {
+                return 0;
+            }
+
+            return WaitForSingleObject(process.hProcess, uint.MaxValue) == 0 && GetExitCodeProcess(process.hProcess, out uint code) != 0
+                ? unchecked((int)code) : 3;
+        }
+        finally
+        {
+            _ = CloseHandle(process.hProcess);
+        }
     }
 
     /// <summary>Lo que sigue al nombre del programa, con las reglas de <c>CommandLineToArgvW</c> para el primer argumento.</summary>
@@ -136,6 +173,15 @@ internal static unsafe partial class Program
 
     [LibraryImport("kernel32.dll")]
     private static partial int CloseHandle(nint handle);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetStdHandle(int kind);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial int GetExitCodeProcess(nint handle, out uint code);
 
     [LibraryImport("user32.dll")]
     private static partial int AllowSetForegroundWindow(uint processId);
