@@ -18,7 +18,11 @@ namespace Rodaje.App.Services.Collab;
 public sealed record HostExportAsk(string Id, string FileName, ExportSettings Settings, ExportRange? Range, string SequenceId);
 
 /// <summary>Lo que enseña el aviso de aprobación a mano: quién pide («Luis») y qué sale («Boda.mp4» · MP4 · H.264 · 1:23).</summary>
-public sealed record HostExportApproval(string Alias, string Detail);
+public sealed record HostExportApproval(string Alias, string Detail)
+{
+    /// <summary>Se cancela si quien pidió retira el pedido o la sala termina: ya no hay nada que preguntar.</summary>
+    public CancellationToken Withdrawn { get; init; }
+}
 
 /// <summary>La copia confirmada del proyecto del anfitrión, con las rutas reales de sus archivos, lista para exportar.</summary>
 public sealed record ConfirmedExportProject(Project Project, string? ProjectDirectory);
@@ -366,6 +370,7 @@ public sealed partial class ExportShareHost : IDisposable
             }
 
             tracked.GuestCancelled = true;
+            tracked.Withdraw?.Invoke();
         }
 
         if (tracked.Entry is { } entry)
@@ -461,13 +466,48 @@ public sealed partial class ExportShareHost : IDisposable
 
         ThrowIfGuestCancelled(tracked);
 
-        HostExportApproval approval = new(member.Alias, Describe(ask.FileName, settings, sequence, ask.Range));
-        if (Approve is not { } approve || !await approve(approval).ConfigureAwait(false))
+        using CancellationTokenSource withdrawn = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        HostExportApproval approval = new(CollabNames.Label(member, _room.State.Members), Describe(ask.FileName, settings, sequence, ask.Range)) { Withdrawn = withdrawn.Token };
+        bool accepted;
+        try
         {
-            throw new AskException("rechazada", "Quien hospeda la sala no aceptó la exportación.");
+            lock (_gate)
+            {
+                tracked.Withdraw = withdrawn.Cancel;
+                if (tracked.GuestCancelled)
+                {
+                    withdrawn.Cancel();
+                }
+            }
+
+            accepted = Approve is { } approve && await approve(approval).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            // La pregunta no llegó a verse (otro diálogo abierto todo el rato): no es un «no» de quien hospeda.
+            ThrowIfGuestCancelled(tracked);
+            if (_stop.IsCancellationRequested)
+            {
+                // El servicio se paró (la sala terminó o se cerró): no fue otra ventana.
+                throw new AskException("sala-terminada", "La sala terminó antes de que quien hospeda viera tu pedido.");
+            }
+
+            throw new AskException("sin-respuesta", "Quien hospeda la sala tenía otra ventana abierta y no llegó a ver tu pedido. Vuelve a pedir la exportación en un momento.");
+        }
+        finally
+        {
+            // Bajo el candado: HandleCancel nunca cancela una fuente ya desechada.
+            lock (_gate)
+            {
+                tracked.Withdraw = null;
+            }
         }
 
         ThrowIfGuestCancelled(tracked);
+        if (!accepted)
+        {
+            throw new AskException("rechazada", "Quien hospeda la sala no aceptó la exportación.");
+        }
 
         ExportEntry? entry = null;
         await _onUi(() =>
@@ -668,8 +708,9 @@ public sealed partial class ExportShareHost : IDisposable
         {
             await _room.SendDirectAsync(message, to, _stop.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is CollabException or OperationCanceledException)
+        catch (Exception ex) when (ex is CollabException or OperationCanceledException or ObjectDisposedException)
         {
+            // ObjectDisposedException: el servicio ya se paró (su token se desechó) y no hay a quién contestar.
         }
     }
 
@@ -681,6 +722,9 @@ public sealed partial class ExportShareHost : IDisposable
         public string FileName = "";
         public ExportEntry? Entry;
         public bool GuestCancelled;
+
+        /// <summary>Corta la espera de la aprobación a mano; nulo cuando nadie espera.</summary>
+        public Action? Withdraw;
         public long LastSent;
         public string LastPhase = "";
     }
