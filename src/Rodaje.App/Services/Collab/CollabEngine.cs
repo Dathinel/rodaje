@@ -244,6 +244,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             return false;
         }
 
+        // La pila solo cambia cuando la sala confirma: con un paso propio sin respuesta se planificaría sobre una pila atrasada.
+        lock (_m)
+        {
+            if (_pending.Count > 0) return false;
+        }
+
         string text = redo ? "Rehacer" : "Deshacer";
         SharedState current = SharedState.Capture(_live);
         HistoryOutcome outcome = redo

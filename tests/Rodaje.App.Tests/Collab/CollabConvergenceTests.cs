@@ -72,4 +72,76 @@ public sealed class CollabConvergenceTests
         await CollabHarness.Until(() => engine.SendAttempts == 1, "el cambio propio sale hacia la sala");
         Assert.DoesNotContain(notices, n => n.Contains("no se enviará", StringComparison.Ordinal));
     }
+
+    [SalaFact]
+    public async Task Deshacer_dos_veces_seguidas_sin_confirmacion_no_estropea_el_historial()
+    {
+        // Defecto 2, caso A: el segundo deshacer planificaba otra vez el mismo paso, avisaba en falso y lo descartaba.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("t1")), "T1");
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "T1", "T1 confirmado");
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("t2", 2)), "T2");
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "T2", "T2 confirmado");
+
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        bool first = false, second = true;
+        await guest.Ui.Post(() =>
+        {
+            first = guest.Engine.Undo();
+            second = guest.Engine.Undo();
+        });
+        Assert.True(first);
+        Assert.False(second);
+        Assert.DoesNotContain(guest.Notices, n => n.Contains("otra persona cambió ese elemento", StringComparison.Ordinal));
+        Assert.True(guest.Engine.CanUndo);
+
+        await CollabHarness.Until(() => held.Count == 1, "la confirmación del deshacer retenida");
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => guest.Engine.CanRedo, "el deshacer confirmado");
+        Assert.Equal("T2", guest.Engine.RedoDescription);
+        Assert.Equal("T1", guest.Engine.UndoDescription);
+
+        // El historial sigue sano: rehacer T2 y deshacer los dos, esperando cada confirmación.
+        bool done = false;
+        await guest.Ui.Post(() => done = guest.Engine.Redo());
+        Assert.True(done);
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "T2", "el rehacer confirmado");
+        await guest.Ui.Post(() => done = guest.Engine.Undo());
+        Assert.True(done);
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "T1", "T2 deshecho otra vez");
+        await guest.Ui.Post(() => done = guest.Engine.Undo());
+        Assert.True(done);
+        await CollabHarness.Until(() => !guest.Engine.CanUndo, "T1 deshecho");
+        await CollabHarness.Until(() => host.Live.Sequences[0].Markers.Count == 0 && host.HashOnUi() == guest.HashOnUi(), "los dos marcadores deshechos en todos");
+        Assert.Empty(guest.Desyncs);
+    }
+
+    [SalaFact]
+    public async Task Deshacer_justo_despues_de_editar_espera_a_la_confirmacion_del_paso_nuevo()
+    {
+        // Defecto 2, caso B: la pila aún no tenía el paso nuevo y se deshacía el anterior; al confirmarse quedaba al revés.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("x")), "X");
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "X", "X confirmado");
+
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        bool undone = true;
+        await guest.Ui.Post(() =>
+        {
+            guest.Live.Sequences[0].Markers.Add(MarkerAt("a", 2));
+            guest.Engine.OnLocalChange("A");
+            undone = guest.Engine.Undo();
+        });
+        Assert.False(undone);
+        await CollabHarness.Until(() => held.Count == 1, "la confirmación de A retenida");
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "A", "A confirmado");
+        Assert.False(guest.Engine.CanRedo);
+        Assert.Equal(["x", "a"], guest.Live.Sequences[0].Markers.Select(m => m.Id));
+        await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi(), "mismo estado compartido");
+    }
 }
