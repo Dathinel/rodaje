@@ -122,11 +122,15 @@ Por la salida estándar sale **una línea JSON por orden** y nada más (los avis
 |---|---|
 | 0 | Todas las órdenes salieron bien. |
 | 1 | Alguna orden falló; el código está en su línea. |
-| 2 | Mal uso: argumentos de `--cli` o JSON de entrada inválidos (`codigo`: `uso`). |
-| 3 | No hay ningún Rodaje con la puerta activa, o no responde (`sin-puerta`). |
+| 2 | Mal uso: argumentos de `--cli` o JSON de entrada inválidos, o una orden de más de 1 MiB (`codigo`: `uso`). En un lote es el error de esa línea. |
+| 3 | No hay ningún Rodaje con la puerta activa o no se pudo conectar (`sin-puerta`: no se hizo nada); o la conexión se cortó o la app dejó de responder con una orden en curso (`conexion-perdida`: **no se sabe si se aplicó**; consulta `estado` antes de repetirla). También un fallo del propio cliente (`interno`). |
 | 4 | Hay varios y falta `--instancia`, o esa instancia no existe (`elige-instancia`). |
 
-`--cli` busca la puerta en `<datos>\agentes\puerta-<pid>.json` (respeta `RODAJE_DATOS`) y descarta los archivos de procesos que ya no existen. El token no se imprime nunca. Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
+`--cli` busca la puerta en `<datos>\agentes\puerta-<pid>.json` (respeta `RODAJE_DATOS`) y descarta los archivos de procesos que ya no existen. El token no se imprime nunca, y solo se manda a una tubería con el nombre de la puerta.
+
+- Una orden no tiene plazo total (una exportación puede tardar), pero mientras espera el cliente comprueba cada pocos segundos que la app sigue respondiendo; si calla 30 s, sale con `conexion-perdida`.
+- Los dos `Rodaje.exe` son programas de ventana: hay que lanzarlos con la salida canalizada o redirigida, como hace cualquier agente (`Rodaje.exe --cli estado | Out-String` en PowerShell). Escrito a secas en una consola, no muestra nada ni espera.
+- Solo en Windows. En otros sistemas responde `uso` con «no disponible». Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
 
 ## Protocolo de la puerta
 
