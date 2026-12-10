@@ -112,6 +112,12 @@ internal sealed partial class AgentJobs(Action<string, string>? note = null) : I
         get { lock (_lock) return _current is not null; }
     }
 
+    /// <summary>Si ya se pidió cancelar la exportación en curso (para las pruebas).</summary>
+    internal bool CancelRequested
+    {
+        get { lock (_lock) return _current?.Stop.IsCancellationRequested == true; }
+    }
+
     /// <summary>Cancela la exportación en curso sin cerrar el registro: la puerta se apagó o cambió de carpetas.</summary>
     public void CancelRunning()
     {

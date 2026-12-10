@@ -66,6 +66,9 @@ public sealed class AgentJobsTests
         string id = (string)(await h.Export())["trabajo"]!;
         await h.Inspecting.Task;
         Task<JsonObject> cancel = h.Call("trabajo.cancelar", id);
+        // La orden llega por el hilo de la interfaz: se suelta la comprobación cuando la cancelación ya está pedida.
+        for (int i = 0; i < 1000 && !h.Dispatcher.Jobs.CancelRequested; i++) await Task.Delay(10);
+        Assert.True(h.Dispatcher.Jobs.CancelRequested);
         h.Verified.Set();
         JsonObject state = await cancel;
         Assert.Equal("terminado", (string?)state["estado"]);

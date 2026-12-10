@@ -95,6 +95,8 @@ public sealed class AgentBackgroundTests
             await h.Execute("proyecto.abrir", new JsonObject { ["ruta"] = path }.ToJsonString());
         else
             Assert.True(await h.Session.OpenProjectAsync(path));
+        // La hora de escritura conocida se lee de fondo al abrir: se espera a ella antes de tocar el archivo.
+        Assert.False(await h.Session.ChangedOnDiskAsync());
         DateTime modified = File.GetLastWriteTimeUtc(path);
         File.SetLastWriteTimeUtc(path, modified.AddSeconds(5));
         string external = File.ReadAllText(path);
