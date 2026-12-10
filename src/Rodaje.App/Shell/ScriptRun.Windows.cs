@@ -22,7 +22,10 @@ internal static class ScriptRun
             string output = Path.GetFullPath(EnvironmentVariables.Read("RODAJE_GUION_SALIDA") ?? Path.Combine(root, "salida"));
             Directory.CreateDirectory(output);
             dispatcher = new AgentDispatcher(window.Session, window.Settings, new AgentPaths([media, output]),
-                action => window.DispatcherQueue.RunLater(action), AgentCatalog.Orders, new AgentAudit(root));
+                action =>
+                {
+                    if (!window.DispatcherQueue.RunLater(action)) throw new InvalidOperationException("La ventana se está cerrando.");
+                }, AgentCatalog.Orders, new AgentAudit(root));
             using var reader = File.OpenText(scriptPath);
             AgentScriptReport report = await new AgentScript(dispatcher, media, output).RunAsync(reader, step => log.WriteLine(step.ToString()));
             Program.ExitCode = report.ExitCode;
