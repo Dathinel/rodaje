@@ -146,7 +146,7 @@ Rodaje.exe --cli [--proyecto <archivo.rodaje>] --carpeta <carpeta>... --lote [--
 - **Nada se guarda solo:** el proyecto solo se escribe con `proyecto.guardar`. Los ajustes, los recientes, la cola de exportación y la recuperación de sesión del usuario no se tocan.
 - **Si el proyecto cambió en disco** desde que se abrió (otro Rodaje u otro agente lo guardó), `proyecto.guardar` sobre ese archivo devuelve `requiere-confirmacion` en vez de pisarlo.
 - **Confirmaciones:** no hay persona delante; lo que pide confirmación exige `confirmar` en esa orden.
-- **Registro:** cada orden queda en `<datos>gentesegistro.jsonl`, igual que con la app abierta.
+- **Registro:** cada orden queda en `<datos>gentesegistro.jsonl`, igual que con la app abierta. Si ese archivo no se puede escribir, no se atiende nada (`interno`, salida 3).
 - Lo normal es un `--lote`: cada arranque carga la app (unos segundos), y el proyecto no sobrevive entre arranques si no se guarda.
 - `--instancia` e `--instancias` no valen con `--proyecto` ni `--carpeta` (`uso`). Si la app de fondo no llega a arrancar, `interno` y salida 3.
 

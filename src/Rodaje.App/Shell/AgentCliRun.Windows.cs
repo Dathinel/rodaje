@@ -14,11 +14,18 @@ internal static class AgentCliRun
         {
             List<string> folders = [.. run.Options.Folders];
             if (run.Options.Project is { } project) folders.Add(Path.GetDirectoryName(project)!);
+            var audit = new AgentAudit(AppDataPaths.Root);
+            if (!audit.Write("cli.iniciar", null, false, "ok"))
+            {
+                // Como la puerta: sin registro no se atiende a ningún agente (sale «interno»).
+                throw new IOException("No se puede escribir el registro de agentes.");
+            }
+
             var dispatcher = new AgentDispatcher(window.Session, window.Settings, new AgentPaths(folders),
                 action =>
                 {
                     if (!window.DispatcherQueue.RunLater(action)) throw new InvalidOperationException("La ventana se está cerrando.");
-                }, AgentCatalog.Orders, new AgentAudit(AppDataPaths.Root));
+                }, AgentCatalog.Orders, audit);
             if (run.Options.Project is { } path)
             {
                 // La apertura correcta se audita, pero solo los errores producen una línea adicional.

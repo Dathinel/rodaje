@@ -159,7 +159,7 @@ try {
     Write-Host 'Ruta fuera: fuera-de-carpeta, salida 1; preferencias no autorizan rutas'
 
     if ((Get-FileHash -LiteralPath $ajustes).Hash -ne $antes -or (Get-Item -LiteralPath $ajustes).LastWriteTimeUtc -ne $fecha) { throw 'Se modificaron los ajustes.' }
-    $registro = @(Get-Content -LiteralPath (Join-Path $Base 'datos\agentes\registro.jsonl') | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+    $registro = @(Get-Content -LiteralPath (Join-Path $Base 'datos\agentes\registro.jsonl') | ForEach-Object { ConvertFrom-Json -InputObject $_ } | Where-Object { $_.orden -ne 'cli.iniciar' })
     # Seis ordenes del lote + apertura implicita + secuencia + rechazo.
     $esperadas = @('proyecto.nuevo', 'medios.importar', 'clip.anadir', 'clip.cortar', 'proyecto.guardar', 'exportar', 'proyecto.abrir', 'secuencia', 'proyecto.guardar')
     if (($registro.orden -join '|') -cne ($esperadas -join '|')) { throw 'El registro no contiene una linea por orden.' }

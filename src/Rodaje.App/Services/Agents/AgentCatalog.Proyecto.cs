@@ -81,7 +81,14 @@ internal static partial class AgentCatalog
             }
 
             ct.ThrowIfCancellationRequested();
-            Completed(await (sameFile && ctx.Confirmed ? ctx.Session.SaveOverAsync() : ctx.Session.SaveAsAsync(path)), "No se pudo guardar el proyecto.");
+            bool saved = await (sameFile && ctx.Confirmed ? ctx.Session.SaveOverAsync() : ctx.Session.SaveAsAsync(path));
+            if (!saved && sameFile && !ctx.Confirmed && await ctx.Session.ChangedOnDiskAsync())
+            {
+                // Cambió entre la comprobación y la escritura: la sesión no lo pisó.
+                throw new AgentException(AgentErrorCodes.NeedsConfirmation, "El proyecto cambió en disco desde que se abrió o guardó; confirma para reemplazarlo.");
+            }
+
+            Completed(saved, "No se pudo guardar el proyecto.");
             return PathInfo(ctx, ctx.Session.FilePath!);
         },
     };
