@@ -16,7 +16,7 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 
 ## Reglas comunes
 
-- Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, salvo `entrada` y `salida` de `clip.anadir`: son tiempos del origen y se conservan sin redondear. Para medios con duración, deben delimitar un tramo dentro de [0, duración]; una `salida` que exceda la duración por menos de un cuadro se recorta a ella.
+- Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, también `entrada` y `salida` de `clip.anadir`, que son tiempos del origen: deben delimitar un tramo dentro del medio, y una `salida` que al ajustarse pase de su duración por menos de un cuadro se recorta a ella.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
 - Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
 - El agente trabaja sobre el proyecto que está abierto, también si lo abrió la persona con medios de fuera de las carpetas autorizadas: puede editarlo y exportarlo (el contenido sale en el video; las rutas, no). Guardarlo como otro archivo sí exige que todos sus medios estén en carpetas autorizadas.
@@ -40,7 +40,7 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 | `proyecto.guardar` | acción | `ruta?` (obligatoria si el proyecto no tiene archivo) | `ruta`, `nombre` si la ruta está oculta |
 | `medios.importar` | acción | `rutas[]` | `medios[]` (`id`, `ruta`, `nombre` si la ruta está oculta, `duracion`), `omitidos[]` (`ruta`, `nombre` si la ruta está oculta, `motivo`) |
 | `medios.quitar` | acción, confirma | `medio` | — |
-| `clip.anadir` | edición | `medio`, `entrada?`, `salida?` (segundos del origen sin ajustar al cuadro; dentro del medio, con tolerancia menor que un cuadro en `salida`) | `creados[]` |
+| `clip.anadir` | edición | `medio`, `entrada?`, `salida?` (segundos del origen; `salida` no pasa de la duración del medio) | `creados[]` |
 | `clip.cortar` | edición | `clip`, `t` | `creados[]` (la mitad derecha) |
 | `clip.recortar` | edición | `clip`, `inicio?`, `fin?` (al menos uno) | — |
 | `clip.mover` | edición | `clip`, `t`, `pista?` | — |

@@ -115,8 +115,8 @@ public sealed partial class AgentCatalogTests
             case "clip.anadir":
                 Clip appended = h.Track.Clips[^1];
                 Assert.Equal(Time.FromSeconds(8), appended.Start);
-                Assert.Equal(Time.FromSeconds(1.01), appended.SourceIn);
-                Assert.Equal(Time.FromSeconds(3.01), appended.SourceOut);
+                Assert.Equal(Time.FromSeconds(1), appended.SourceIn);
+                Assert.Equal(Time.FromSeconds(3), appended.SourceOut);
                 break;
             case "clip.cortar":
                 Assert.Equal(Time.FromSeconds(2), h.Clip.End);

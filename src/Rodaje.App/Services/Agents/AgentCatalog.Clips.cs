@@ -8,15 +8,16 @@ namespace Rodaje.App.Services.Agents;
 internal static partial class AgentCatalog
 {
     private static AgentOrder AppendOrder() => new("clip.anadir", AgentOrderKind.Edit, "Añade un medio al final.",
-        "`medio`, `entrada?`, `salida?` (segundos del origen sin ajustar al cuadro; dentro del medio, con tolerancia menor que un cuadro en `salida`)")
+        "`medio`, `entrada?`, `salida?` (segundos del origen; `salida` no pasa de la duración del medio)")
     {
         Build = (ctx, args) =>
         {
             CheckArguments(args, "medio", "entrada", "salida");
             MediaRef media = FindMedia(ctx.Project, Text(args, "medio"));
-            Time? from = args.TryGetProperty("entrada", out _) ? SourceSeconds(args, "entrada") : null;
-            Time to = args.TryGetProperty("salida", out _) ? SourceSeconds(args, "salida")
-                : media.IsStillImage ? Time.FromSeconds(ctx.Settings.StillImageDurationSeconds) : media.Duration;
+            // Ajustados al cuadro, para que los cortes de la secuencia caigan en la rejilla; el final del medio no suele caer.
+            Time? from = OptionalSeconds(args, "entrada", ctx.Sequence);
+            Time to = OptionalSeconds(args, "salida", ctx.Sequence)
+                ?? (media.IsStillImage ? Time.FromSeconds(ctx.Settings.StillImageDurationSeconds).SnapToFrame(ctx.Sequence.FrameRate) : media.Duration);
             if (!media.IsStillImage && to > media.Duration && to - media.Duration < Time.FromFrames(1, ctx.Sequence.FrameRate))
             {
                 to = media.Duration;

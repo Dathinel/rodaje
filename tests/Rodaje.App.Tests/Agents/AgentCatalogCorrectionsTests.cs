@@ -220,7 +220,7 @@ public sealed class AgentCatalogCorrectionsTests
         AgentDispatcher agent = h.Dispatcher();
         await agent.ExecuteAsync("clip.anadir", Args(new JsonObject { ["medio"] = id, ["entrada"] = 0.013, ["salida"] = end }.ToJsonString()));
         Clip clip = Assert.Single(h.Track.Clips);
-        Assert.Equal(Time.FromSeconds(0.013), clip.SourceIn);
+        Assert.Equal(Time.FromSeconds(0.013).SnapToFrame(h.Session.Sequence.FrameRate), clip.SourceIn);
         Assert.Equal(Time.FromSeconds(2.019), clip.SourceOut);
         await agent.ExecuteAsync("deshacer");
         Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
