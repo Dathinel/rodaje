@@ -390,7 +390,7 @@ public sealed class OriginalShareTests
     {
         Assert.Equal("evil.mp4", OriginalNames.SafeFileName(@"..\..\evil.mp4", ".mp4"));
         Assert.Equal("_CON.mp4", OriginalNames.SafeFileName("CON", ".mp4"));
-        Assert.Equal("medio", OriginalNames.SafeFileName("...", ""));
+        Assert.Equal("medio.bin", OriginalNames.SafeFileName("...", ""));
         Assert.Equal("medio.mp4", OriginalNames.SafeFileName("", ".mp4"));
         Assert.Equal("clip-a.mp4", OriginalNames.SafeFileName("clip-a", ".mp4"));
 
@@ -398,6 +398,68 @@ public sealed class OriginalShareTests
         string first = OriginalNames.UniquePath(folder, "clip.mp4");
         File.WriteAllBytes(first, [0]);
         Assert.Equal(Path.Combine(Path.GetFullPath(folder), "clip (2).mp4"), OriginalNames.UniquePath(folder, "clip.mp4"));
+    }
+
+    [Theory]
+    [InlineData("toma1.url", "")]
+    [InlineData("clip.mp4.exe", "")]
+    [InlineData("a.lnk", "")]
+    [InlineData("toma\u202Egpj.exe", "")]
+    [InlineData("x.scf", "")]
+    [InlineData("toma1", ".url")]
+    [InlineData("toma1.mp4", ".lnk")]
+    [InlineData("toma\u200E.mp4\u202E", "")]
+    public void El_nombre_de_un_original_solo_acaba_en_una_extension_de_medio_o_en_bin(string name, string ext)
+    {
+        string safe = OriginalNames.SafeFileName(name, ext);
+
+        Assert.DoesNotContain(safe, c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
+        string final = Path.GetExtension(safe);
+        Assert.True(final == ".bin" || Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions.Contains(final), safe);
+    }
+
+    [Theory]
+    [InlineData("toma 1.MOV", "", "toma 1.MOV")]
+    [InlineData("clip-a", ".mp4", "clip-a.mp4")]
+    [InlineData("toma.braw", "", "toma.braw")]
+    [InlineData("foto.HEIC", "", "foto.HEIC")]
+    [InlineData("cuadro_0001", ".dng", "cuadro_0001.dng")]
+    [InlineData("placa.exr", ".exr", "placa.exr")]
+    [InlineData("pista.mka", "", "pista.mka")]
+    [InlineData("toma.r3d", "", "toma.r3d")]
+    [InlineData("toma.ari", "", "toma.ari")]
+    [InlineData("foto.NEF", "", "foto.NEF")]
+    [InlineData("toma1.url", "", "toma1.url.bin")]
+    [InlineData("toma\u202Egpj.exe", "", "tomagpj.exe.bin")]
+    public void Un_medio_conserva_su_nombre_y_lo_demas_gana_bin(string name, string ext, string expected) =>
+        Assert.Equal(expected, OriginalNames.SafeFileName(name, ext));
+
+    [Fact]
+    public void Todo_lo_que_importa_Rodaje_llega_con_su_extension()
+    {
+        foreach (string ext in Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions)
+        {
+            Assert.Equal("toma" + ext, OriginalNames.SafeFileName("toma" + ext, ""));
+        }
+    }
+
+    [SalaFact]
+    public async Task Un_original_con_nombre_de_acceso_directo_no_queda_como_acceso_directo_en_medios()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // El anfitrión decide el nombre, la extensión y el contenido: aquí, un «.url» en vez de un medio.
+        (string path, string hash) = Write(host.RoomFolder, 100_000, "toma1.url");
+        FakeSource source = new((_, _) => Task.FromResult<OriginalFile?>(Original(path)));
+        using OriginalShareHost share = new(host, source, host.RoomFolder, (_, _) => Task.FromResult(OriginalDecision.Send)) { ChunkBytes = Chunk };
+        string medios = Path.Combine(guest.RoomFolder, RoomOriginals.FolderName);
+
+        string final = await OriginalShareGuest.RequestAsync(guest, new MediaManifestEntry("m1", "toma1.url", 100_000, hash), medios, options: Quick)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(Path.Combine(Path.GetFullPath(medios), "toma1.url.bin"), final);
+        Assert.Empty(Directory.GetFiles(medios, "*.url"));
     }
 
     [Fact]
@@ -424,5 +486,72 @@ public sealed class OriginalShareTests
                 add(value);
             }
         }
+    }
+    [SalaFact]
+    public async Task Mientras_quien_hospeda_busca_el_archivo_el_invitado_oye_que_sigue_en_pie()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        (string path, string hash) = Write(host.RoomFolder, 100_000);
+        // Buscar por huella lee enteros los medios que aún no están en la caché: la primera vez tarda.
+        int finds = 0;
+        FakeSource source = new(async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref finds) == 1)
+            {
+                await Task.Delay(1500, cancellationToken);
+            }
+
+            return Original(path);
+        });
+        using OriginalShareHost share = new(host, source, host.RoomFolder,
+            (_, _) => Task.FromResult(OriginalDecision.Send))
+        { ChunkBytes = Chunk, WaitingSignal = TimeSpan.FromMilliseconds(100) };
+
+        // La espera del invitado es más corta que la búsqueda: solo las señales de vida la renuevan.
+        string final = await OriginalShareGuest.RequestAsync(guest, new MediaManifestEntry("m1", "clip-a", 100_000, hash),
+            Path.Combine(guest.RoomFolder, RoomOriginals.FolderName),
+            options: Quick with { AnswerTimeout = TimeSpan.FromMilliseconds(600) }).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(final));
+    }
+
+    [SalaFact]
+    public async Task Un_fallo_de_disco_en_un_original_no_corta_la_cola_ni_pierde_los_que_ya_llegaron()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        (string pathA, string hashA) = Write(host.RoomFolder, 100_000, "clip-a.mp4");
+        (string pathB, string hashB) = Write(host.RoomFolder, 110_000, "clip-b.mp4");
+        (string pathC, string hashC) = Write(host.RoomFolder, 120_000, "clip-c.mp4");
+        Dictionary<string, string> files = new() { [hashA] = pathA, [hashB] = pathB, [hashC] = pathC };
+        FakeSource source = new((asked, _) => Task.FromResult(files.TryGetValue(asked, out string? p) ? Original(p) : null));
+        using OriginalShareHost share = new(host, source, host.RoomFolder,
+            (_, _) => Task.FromResult(OriginalDecision.SendAll))
+        { ChunkBytes = Chunk };
+        RoomOriginals originals = new(guest, guest.RoomFolder,
+            [new MediaManifestEntry("m1", "clip-a", 100_000, hashA), new MediaManifestEntry("m2", "clip-b", 110_000, hashB), new MediaManifestEntry("m3", "clip-c", 120_000, hashC)],
+            options: Quick);
+
+        // El parcial del segundo no se puede escribir (aquí hay una carpeta en su sitio; en un equipo real, el disco lleno
+        // o un antivirus): antes la excepción de disco cortaba la cola y se perdían las rutas de los ya recibidos.
+        string blocked = Path.Combine(originals.MediaFolder, OriginalShareGuest.PartialFolder, hashB + ".parcial");
+        Directory.CreateDirectory(blocked);
+
+        IReadOnlyList<OriginalResult> results = await originals.RequestAllAsync(["m1", "m2", "m3"]).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(3, results.Count);
+        Assert.Equal(File.ReadAllBytes(pathA), File.ReadAllBytes(results[0].Path!));
+        Assert.Null(results[1].Path);
+        Assert.Contains("disco", results[1].Problem ?? "", StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(pathC), File.ReadAllBytes(results[2].Path!));
+
+        // Arreglado el disco, pedirlo otra vez funciona y no deja un «clip-b (2)».
+        Directory.Delete(blocked);
+        string again = await originals.RequestOriginalAsync("m2").WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(Path.Combine(originals.MediaFolder, "clip-b.mp4"), again);
+        Assert.Equal(File.ReadAllBytes(pathB), File.ReadAllBytes(again));
     }
 }

@@ -59,6 +59,17 @@ public sealed partial class CollabHost : IDisposable
 
     private readonly FileStream? _identityLock;
 
+    /// <summary>Cómo se calcula el SHA-256 de un medio; nulo, leyendo el archivo entero. Las pruebas cuentan las lecturas.</summary>
+    internal Func<string, CancellationToken, Task<string?>>? MediaHasher { get; init; }
+
+    private MediaManifestBuilder? _manifest;
+
+    /// <summary>
+    /// Un solo lector de los SHA-256 de los medios para todo lo que este equipo reparte (el manifiesto de la entrada, los
+    /// originales, las copias ligeras): lo que ya se leyó para uno sirve a los demás.
+    /// </summary>
+    private MediaManifestBuilder Manifest => _manifest ??= new MediaManifestBuilder(MediaHasher);
+
     public RoomService Room { get; }
 
     /// <summary>Los cabezales de los demás y las pistas reservadas, para dibujarlos en la línea de tiempo.</summary>
@@ -200,10 +211,10 @@ public sealed partial class CollabHost : IDisposable
     private RoomProxyMaker? _proxyMaker;
     private OriginalShareHost? _originalShare;
 
-    /// <summary>Las copias ligeras que el invitado puede pedir a quien hospeda; nulo en el anfitrión y fuera de la sala.</summary>
+    /// <summary>Las copias ligeras que puede pedir a quien hospeda quien no hospeda ahora; nulo en el anfitrión y fuera de la sala.</summary>
     public RoomProxies? Proxies { get; private set; }
 
-    /// <summary>Los originales que el invitado puede pedir a quien hospeda; nulo en el anfitrión y fuera de la sala.</summary>
+    /// <summary>Los originales que puede pedir a quien hospeda quien no hospeda ahora; nulo en el anfitrión y fuera de la sala.</summary>
     public RoomOriginals? Originals { get; private set; }
 
     /// <summary>
@@ -229,20 +240,54 @@ public sealed partial class CollabHost : IDisposable
         if (state.Phase is RoomPhase.Closed or RoomPhase.Ended)
         {
             StopEditing();
+            return;
         }
+
+        if (Engine is null || _session is not { } session || !state.InRoom)
+        {
+            return;
+        }
+
+        if (_servesAsHost is { } was && was != state.IsHost)
+        {
+            // «Pasar anfitrión» o tomar la sala como suplente: quien hospeda ahora atiende los pedidos y quien dejó de
+            // hospedar puede hacerlos. Antes los servicios se quedaban con el papel de la entrada.
+            DisposeRoleServices();
+            CreateRoleServices(session, state.IsHost, []);
+        }
+        else if (!state.IsHost && state.Phase == RoomPhase.Connected && _lastPhase != RoomPhase.Connected)
+        {
+            // Al volver de un corte, la pregunta por los medios nuevos pudo perderse: se repite.
+            _mediaLooked.Clear();
+            AskUnknownMedia();
+        }
+
+        _lastPhase = state.Phase;
     }
+
+    private bool? _servesAsHost;
+    private RoomPhase _lastPhase;
 
     /// <summary>
     /// Empieza la edición compartida de la sala en la que ya se está. El anfitrión (<paramref name="received"/> nulo) comparte el
     /// proyecto abierto; el invitado empieza con la copia que recibió, que ya tiene abierta. Devuelve <see langword="false"/>
     /// si mientras llegaba esa copia se perdió algún cambio retenido: entonces no empieza nada y hay que pedir otra copia
-    /// inicial, que ya trae lo perdido.
+    /// inicial, que ya trae lo perdido. En una sala que ya terminó o se cerró tampoco empieza nada y devuelve
+    /// <see langword="false"/>, pero ahí no hay copia que volver a pedir: quien llama mira antes la fase de la sala.
     /// </summary>
     public bool StartEditing(ReceivedProject? received)
     {
+        // OnRoomState solo desmonta la edición cuando la fase cambia: si ya cambió, un motor creado ahora se quedaría puesto.
         if (_session is not { } session || Engine is not null)
         {
             return true;
+        }
+
+        if (!Room.State.InRoom || Room.State.Phase is RoomPhase.Closed or RoomPhase.Ended)
+        {
+            // La sala terminó mientras llegaba la copia o se buscaban los archivos: sin sala no hay nada que empezar
+            // (el motor se quedaría enganchado deshaciendo cada cambio con «No hay ninguna sala abierta»).
+            return false;
         }
 
         var engine = new CollabEngine(
@@ -268,6 +313,19 @@ public sealed partial class CollabHost : IDisposable
             },
             (text, problem) => NotifyCollab(session, text, problem),
             () => session.IsInGesture);
+        engine.HistoryStateChanged += () =>
+        {
+            bool outer = _applyingExternal;
+            _applyingExternal = true;
+            try
+            {
+                session.RefreshCollabHistory();
+            }
+            finally
+            {
+                _applyingExternal = outer;
+            }
+        };
         engine.Desynced += reason => UiInvoke.Run<int>(_post, () =>
         {
             UiTask.Run(Room.EndWithAsync("Tu copia del proyecto dejó de coincidir con la de la sala y no se puede seguir editando así. "
@@ -277,39 +335,10 @@ public sealed partial class CollabHost : IDisposable
         if (received is null)
         {
             engine.StartAsHost();
-            if (ExportQueue is { } queue)
-            {
-                HostExports = new ExportShareHost(Room, queue, ConfirmedProjectAsync, Room.RoomFolder,
-                    work => UiInvoke.Run<int>(_post, () =>
-                    {
-                        work();
-                        return 0;
-                    }))
-                {
-                    // La aprobación abre un diálogo: va por el hilo de la interfaz como cualquier diálogo de la ventana.
-                    Approve = ask => ApproveExport is { } approve
-                        ? UiInvoke.Run(_post, () => approve(ask)).Unwrap()
-                        : Task.FromResult(false),
-                };
-            }
-            IRoomProxyMaker maker = ProxyMakerFor(session) is { } real ? real : new MissingFfmpeg();
-            _proxyShare = new ProxyShareHost(Room, maker, Room.RoomFolder);
-            string projectDirectory = ProjectDirectory(session);
-            _originalShare = new OriginalShareHost(Room, new ProjectOriginalSource(() => session.Project.Media, m => m.ResolvePath(projectDirectory)), Room.RoomFolder,
-                (ask, cancellationToken) => ApproveOriginal is { } approve
-                    ? UiInvoke.Run(_post, () => approve(ask, cancellationToken)).Unwrap()
-                    : Task.FromResult(OriginalDecision.Refuse),
-                () => OriginalCap?.Invoke());
         }
         else
         {
             engine.StartAsGuest(received.Project, received.Versions, received.Seq);
-            _share = new ProjectShareHost(Room, new SessionProjectSource(
-                session,
-                work => UiInvoke.Run(_post, work),
-                engine.CaptureForGuest), Room.RoomFolder);
-            Proxies = new RoomProxies(Room, Room.RoomFolder, received.Media);
-            Originals = new RoomOriginals(Room, Room.RoomFolder, received.Media, () => OriginalCap?.Invoke());
         }
 
         if (!_switch.TryAttach(engine))
@@ -319,13 +348,15 @@ public sealed partial class CollabHost : IDisposable
         }
 
         Engine = engine;
-        if (received is null)
-        {
-            _share = new ProjectShareHost(Room, new SessionProjectSource(
-                session,
-                work => UiInvoke.Run(_post, work),
-                engine.CaptureForGuest), Room.RoomFolder);
-        }
+        // La copia inicial la reparte cualquiera de los dos papeles: tras un traspaso, quien entró pasa a servirla.
+        _share = new ProjectShareHost(Room, new SessionProjectSource(
+            session,
+            work => UiInvoke.Run(_post, work),
+            engine.CaptureForGuest,
+            Manifest), Room.RoomFolder);
+        _lastPhase = Room.State.Phase;
+        session.ProjectEdited += OnProjectEdited;
+        CreateRoleServices(session, received is null, received?.Media ?? []);
 
         session.CollabHistory = engine;
         session.BeforeProjectReplaced = ConfirmLeaveRoomAsync;
@@ -334,17 +365,72 @@ public sealed partial class CollabHost : IDisposable
         return true;
     }
 
-    private void StopEditing()
+    /// <summary>
+    /// Si la sala ya terminó o se cerró, la deja cerrada y devuelve el motivo (vacío si no lo hay); <c>null</c> si sigue
+    /// viva. Para quien está entrando: no se empieza a editar en una sala que murió mientras miraba un diálogo.
+    /// </summary>
+    public async Task<string?> LeaveIfOverAsync()
     {
-        if (_session is { } session)
+        RoomState state = Room.State;
+        if (state.Phase is not (RoomPhase.Closed or RoomPhase.Ended))
         {
-            session.HistoryChanged -= OnHistoryChanged;
-            session.CollabHistory = null;
-            session.BeforeProjectReplaced = null;
+            return null;
         }
 
-        _share?.Dispose();
-        _share = null;
+        await Room.LeaveAsync();
+        return state.Problem ?? "";
+    }
+
+    /// <summary>
+    /// Los servicios que dependen del papel. Quien hospeda atiende «Exportar en el anfitrión», las copias ligeras, los
+    /// originales y las preguntas por medios nuevos; quien entró puede pedirlos. Se rehacen cuando el papel cambia.
+    /// </summary>
+    /// <param name="media">El manifiesto que llegó con el proyecto; vacío para quien deja de hospedar (pregunta por lo que le falte).</param>
+    private void CreateRoleServices(EditorSession session, bool host, IReadOnlyList<MediaManifestEntry> media)
+    {
+        _servesAsHost = host;
+        _mediaLooked.Clear();
+        if (!host)
+        {
+            Proxies = new RoomProxies(Room, Room.RoomFolder, media);
+            Originals = new RoomOriginals(Room, Room.RoomFolder, media, () => OriginalCap?.Invoke());
+            Room.DirectReceived += OnManifest;
+            AskUnknownMedia();
+            return;
+        }
+
+        if (ExportQueue is { } queue)
+        {
+            HostExports = new ExportShareHost(Room, queue, ConfirmedProjectAsync, Room.RoomFolder,
+                work => UiInvoke.Run<int>(_post, () =>
+                {
+                    work();
+                    return 0;
+                }))
+            {
+                // La aprobación abre un diálogo: va por el hilo de la interfaz como cualquier diálogo de la ventana.
+                Approve = ask => ApproveExport is { } approve
+                    ? UiInvoke.Run(_post, () => approve(ask)).Unwrap()
+                    : Task.FromResult(false),
+            };
+        }
+
+        IRoomProxyMaker maker = ProxyMakerFor(session) is { } real ? real : new MissingFfmpeg();
+        _proxyShare = new ProxyShareHost(Room, maker, Room.RoomFolder);
+        string projectDirectory = ProjectDirectory(session);
+        _originalShare = new OriginalShareHost(Room, new ProjectOriginalSource(() => MediaSnapshotAsync(session), m => m.ResolvePath(projectDirectory), Manifest), Room.RoomFolder,
+            (ask, cancellationToken) => ApproveOriginal is { } approve
+                ? UiInvoke.Run(_post, () => approve(ask, cancellationToken)).Unwrap()
+                : Task.FromResult(OriginalDecision.Refuse),
+            () => OriginalCap?.Invoke());
+        _manifestShare = new ManifestShareHost(Room,
+            () => UiInvoke.Run(_post, () => session.Project.Media.Select(m => m.Clone()).ToList()),
+            m => m.ResolvePath(projectDirectory), Manifest);
+    }
+
+    private void DisposeRoleServices()
+    {
+        Room.DirectReceived -= OnManifest;
         HostExports?.Dispose();
         HostExports = null;
         _proxyShare?.Dispose();
@@ -353,8 +439,115 @@ public sealed partial class CollabHost : IDisposable
         _proxyMaker = null;
         _originalShare?.Dispose();
         _originalShare = null;
+        _manifestShare?.Dispose();
+        _manifestShare = null;
         Proxies = null;
         Originals = null;
+        _servesAsHost = null;
+    }
+
+    private ManifestShareHost? _manifestShare;
+
+    // Cuándo se miró cada medio (preguntado a quien hospeda, o que este equipo sí tiene). Sin respuesta (quien hospeda
+    // aún no tenía el archivo, o el directo se perdió) o si el archivo de aquí desaparece, se vuelve a mirar pasado
+    // MediaRetry, con el siguiente cambio del proyecto.
+    private readonly Dictionary<string, long> _mediaLooked = new(StringComparer.Ordinal);
+
+    /// <summary>Cada cuánto se vuelve a mirar un medio que sigue sin poder pedirse.</summary>
+    public TimeSpan MediaRetry { get; init; } = TimeSpan.FromSeconds(30);
+
+    private void OnProjectEdited(object? sender, ProjectEditedEventArgs e) => AskUnknownMedia();
+
+    /// <summary>
+    /// Pregunta a quien hospeda por los medios que no venían en el manifiesto de la entrada y que este equipo no tiene
+    /// (los importó alguien con la sala abierta y llegaron sin archivo): con su tamaño y su huella ya se pueden pedir.
+    /// </summary>
+    private void AskUnknownMedia()
+    {
+        if (_session is not { } session || Proxies is not { } proxies || Room.State is not { IsHost: false, Phase: RoomPhase.Connected })
+        {
+            return;
+        }
+
+        string directory = ProjectDirectory(session);
+        long now = Environment.TickCount64;
+        List<string> ask = [];
+        foreach (MediaRef media in session.Project.Media)
+        {
+            if (ask.Count >= ManifestMessages.MaxIds || proxies.CanRequest(media.Id)
+                || (_mediaLooked.TryGetValue(media.Id, out long looked) && now - looked < MediaRetry.TotalMilliseconds))
+            {
+                continue;
+            }
+
+            _mediaLooked[media.Id] = now;
+            if (IsMissing(media, directory))
+            {
+                ask.Add(media.Id);
+            }
+        }
+
+        if (ask.Count > 0)
+        {
+            UiTask.Run(DirectShare.TrySendAsync(Room, ManifestMessages.MakeAsk(ask), Room.HostKey, CancellationToken.None));
+        }
+    }
+
+    private static bool IsMissing(MediaRef media, string directory)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(media.Path) || !File.Exists(media.ResolvePath(directory));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>La respuesta de quien hospeda: los medios que ahora también se pueden pedir.</summary>
+    private void OnManifest(string from, JsonElement message)
+    {
+        if (ShareMessages.Type(message) != MediaManifest.Type || Room.State.IsHost || from != Room.HostKey)
+        {
+            return;
+        }
+
+        IReadOnlyList<MediaManifestEntry> entries = MediaManifest.Parse(message);
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        // Llega por el hilo de la sala: el proyecto solo se lee en el de la interfaz.
+        _post(() =>
+        {
+            if (_session is not { } session || Proxies is not { } proxies || Originals is not { } originals)
+            {
+                return;
+            }
+
+            foreach (MediaManifestEntry entry in entries.Where(e => session.Project.FindMedia(e.MediaId) is not null))
+            {
+                proxies.Add(entry);
+                originals.Add(entry);
+            }
+        });
+    }
+
+    private void StopEditing()
+    {
+        if (_session is { } session)
+        {
+            session.HistoryChanged -= OnHistoryChanged;
+            session.ProjectEdited -= OnProjectEdited;
+            session.CollabHistory = null;
+            session.BeforeProjectReplaced = null;
+        }
+
+        _share?.Dispose();
+        _share = null;
+        DisposeRoleServices();
         _switch.Detach();
         Engine?.Dispose();
         Engine = null;
@@ -412,8 +605,15 @@ public sealed partial class CollabHost : IDisposable
         }
 
         string projectDirectory = ProjectDirectory(session);
-        return _proxyMaker = new RoomProxyMaker(ffmpeg, () => session.Project.Media, m => m.ResolvePath(projectDirectory));
+        return _proxyMaker = new RoomProxyMaker(ffmpeg, () => MediaSnapshotAsync(session), m => m.ResolvePath(projectDirectory), Manifest);
     }
+
+    /// <summary>
+    /// Los medios del proyecto para los pedidos que se atienden en hilos de trabajo: la lista viva solo se recorre en el
+    /// hilo de la interfaz (quien hospeda puede importar o quitar un medio en ese instante), así que se copia allí.
+    /// </summary>
+    internal Task<IReadOnlyList<MediaRef>> MediaSnapshotAsync(EditorSession session) =>
+        UiInvoke.Run<IReadOnlyList<MediaRef>>(_post, () => session.Project.Media.ToArray());
 
     private string ProjectDirectory(EditorSession session) =>
         session.FilePath is { Length: > 0 } file ? Path.GetDirectoryName(file)! : Room.RoomFolder;

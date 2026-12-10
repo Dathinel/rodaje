@@ -20,7 +20,8 @@ public sealed class RoomOriginals
     private readonly RoomService? _room;
     private readonly Func<long?> _maxBytes;
     private readonly OriginalGuestOptions? _options;
-    private readonly Dictionary<string, MediaManifestEntry> _entries = new(StringComparer.Ordinal);
+    // Concurrente: lo que quien hospeda da a conocer después llega por la sala mientras la biblioteca consulta.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MediaManifestEntry> _entries = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _one = new(1, 1);
     private int _pending;
 
@@ -46,6 +47,13 @@ public sealed class RoomOriginals
 
     /// <summary>Originales pedidos que aún no terminaron (el que llega y los que esperan).</summary>
     public int Pending => Volatile.Read(ref _pending);
+
+    /// <summary>Un medio que quien hospeda dio a conocer después de entrar (lo importó con la sala abierta). No pisa al que ya estaba.</summary>
+    public void Add(MediaManifestEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _entries.TryAdd(entry.MediaId, entry);
+    }
 
     /// <summary>Si este medio del proyecto de la sala se puede pedir (está en el manifiesto de quien hospeda).</summary>
     public bool CanRequest(string mediaId) => _entries.ContainsKey(mediaId);
@@ -136,6 +144,11 @@ public sealed class RoomOriginals
             {
                 progress?.SetWaiting(false);
                 return await OriginalShareGuest.RequestAsync(room, entry, MediaFolder, Adapt(progress, label), _options, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Disco lleno a mitad o un archivo bloqueado: es el fallo de este original, no de la cola entera.
+                throw new CollabException($"No se pudo guardar «{entry.Name}» en el disco de la carpeta de la sala. Comprueba que queda espacio y que el antivirus no bloquea esa carpeta, y vuelve a pedirlo: sigue por donde iba.", ex);
             }
             finally
             {
