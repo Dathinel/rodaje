@@ -467,7 +467,7 @@ public sealed partial class ExportShareHost : IDisposable
         ThrowIfGuestCancelled(tracked);
 
         using CancellationTokenSource withdrawn = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-        HostExportApproval approval = new(member.Alias, Describe(ask.FileName, settings, sequence, ask.Range)) { Withdrawn = withdrawn.Token };
+        HostExportApproval approval = new(CollabNames.Label(member, _room.State.Members), Describe(ask.FileName, settings, sequence, ask.Range)) { Withdrawn = withdrawn.Token };
         bool accepted;
         try
         {

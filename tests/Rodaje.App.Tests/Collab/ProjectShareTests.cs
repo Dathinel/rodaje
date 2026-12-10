@@ -1,4 +1,5 @@
 using System.Text;
+using Dathinel.Sala;
 using Rodaje.App.Services.Collab;
 using Rodaje.Core.Collab;
 using Rodaje.Core.Model;
@@ -51,7 +52,74 @@ public sealed class ProjectShareTests
             Assert.StartsWith(MediaPlaceholders.MediaFolder, m.Path, StringComparison.Ordinal);
         });
         Assert.Equal(SharedState.Capture(ModelSamples.ValidProject()).Hash, SharedState.Capture(received.Project).Hash);
-        Assert.Single(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido"), "*.rodaje"));
+        // Leído y comprobado, el archivo recibido ya no hace falta: no se acumula uno por cada entrada.
+        Assert.Empty(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")));
+    }
+
+    [SalaFact]
+    public async Task En_compartido_quedan_la_ultima_copia_y_la_anterior_y_al_terminar_se_borra_la_carpeta()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // Cada cambio confirmado da otra huella: aquí, el mismo proyecto con un espacio más.
+        string json = ProjectWire.ToJson(ModelSamples.ValidProject());
+        int served = 0;
+        ProjectShareHost share = new(host, new FakeSource(() => Snapshot(json + new string(' ', Interlocked.Increment(ref served) - 1))), host.RoomFolder);
+        string shared = Path.Combine(host.RoomFolder, "compartido");
+        string Hash(int spaces) => ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + new string(' ', spaces)));
+        string[] Copies() => [.. Directory.GetFiles(shared).Select(f => Path.GetFileNameWithoutExtension(f)).Order()];
+
+        for (int i = 0; i < 3; i++)
+        {
+            await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
+        // La más vieja también se retiró de la sala: pedirla por su huella ya no da nada.
+        await Assert.ThrowsAsync<CollabException>(() => guest.RequestBlobAsync(guest.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json),
+            Path.Combine(guest.RoomFolder, "recibido", "vieja.rodaje"), ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")), f => Path.GetFileName(f) == "vieja.rodaje");
+
+        share.Dispose();
+        Assert.False(Directory.Exists(shared));
+    }
+
+    [SalaFact]
+    public async Task La_copia_anterior_que_otro_miembro_aun_puede_estar_bajando_no_se_retira_y_nunca_quedan_mas_de_dos()
+    {
+        (RoomService host, RoomService luis, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService l = luis;
+        await using RoomService eva = new(CollabHarness.Env(), new RecordingHandler());
+        CollabInvitation invite = await host.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        Task joining = eva.JoinAsync(invite.Link, "Eva", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud de Eva");
+        await host.ApproveAsync(host.State.Requests[0].Key, Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // Cada petición sale con otra huella, como si el proyecto cambiara entre una y otra.
+        string json = ProjectWire.ToJson(ModelSamples.ValidProject());
+        int served = 0;
+        using ProjectShareHost share = new(host, new FakeSource(() => Snapshot(json + new string(' ', Interlocked.Increment(ref served) - 1))), host.RoomFolder);
+        string shared = Path.Combine(host.RoomFolder, "compartido");
+        string Hash(int spaces) => ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + new string(' ', spaces)));
+        string[] Copies() => [.. Directory.GetFiles(shared).Select(f => Path.GetFileNameWithoutExtension(f)).Order()];
+
+        await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        await ProjectShareGuest.ReceiveAsync(eva, eva.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+
+        // La de Luis sigue ofrecida: una descarga suya a medias (o empezada tarde) todavía termina.
+        Assert.Equal(new[] { Hash(0), Hash(1) }.Order(), Copies());
+        string again = Path.Combine(luis.RoomFolder, "recibido", "otra-vez.rodaje");
+        await luis.RequestBlobAsync(luis.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json), again, ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(json, File.ReadAllText(again));
+
+        // Con una tercera se va la más vieja: quedan la última y la anterior, nunca más de dos.
+        await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
+        await ProjectShareGuest.ReceiveAsync(eva, eva.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { Hash(2), Hash(3) }.Order(), Copies());
     }
 
     [SalaFact]

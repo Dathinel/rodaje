@@ -390,7 +390,7 @@ public sealed class OriginalShareTests
     {
         Assert.Equal("evil.mp4", OriginalNames.SafeFileName(@"..\..\evil.mp4", ".mp4"));
         Assert.Equal("_CON.mp4", OriginalNames.SafeFileName("CON", ".mp4"));
-        Assert.Equal("medio", OriginalNames.SafeFileName("...", ""));
+        Assert.Equal("medio.bin", OriginalNames.SafeFileName("...", ""));
         Assert.Equal("medio.mp4", OriginalNames.SafeFileName("", ".mp4"));
         Assert.Equal("clip-a.mp4", OriginalNames.SafeFileName("clip-a", ".mp4"));
 
@@ -398,6 +398,68 @@ public sealed class OriginalShareTests
         string first = OriginalNames.UniquePath(folder, "clip.mp4");
         File.WriteAllBytes(first, [0]);
         Assert.Equal(Path.Combine(Path.GetFullPath(folder), "clip (2).mp4"), OriginalNames.UniquePath(folder, "clip.mp4"));
+    }
+
+    [Theory]
+    [InlineData("toma1.url", "")]
+    [InlineData("clip.mp4.exe", "")]
+    [InlineData("a.lnk", "")]
+    [InlineData("toma\u202Egpj.exe", "")]
+    [InlineData("x.scf", "")]
+    [InlineData("toma1", ".url")]
+    [InlineData("toma1.mp4", ".lnk")]
+    [InlineData("toma\u200E.mp4\u202E", "")]
+    public void El_nombre_de_un_original_solo_acaba_en_una_extension_de_medio_o_en_bin(string name, string ext)
+    {
+        string safe = OriginalNames.SafeFileName(name, ext);
+
+        Assert.DoesNotContain(safe, c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
+        string final = Path.GetExtension(safe);
+        Assert.True(final == ".bin" || Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions.Contains(final), safe);
+    }
+
+    [Theory]
+    [InlineData("toma 1.MOV", "", "toma 1.MOV")]
+    [InlineData("clip-a", ".mp4", "clip-a.mp4")]
+    [InlineData("toma.braw", "", "toma.braw")]
+    [InlineData("foto.HEIC", "", "foto.HEIC")]
+    [InlineData("cuadro_0001", ".dng", "cuadro_0001.dng")]
+    [InlineData("placa.exr", ".exr", "placa.exr")]
+    [InlineData("pista.mka", "", "pista.mka")]
+    [InlineData("toma.r3d", "", "toma.r3d")]
+    [InlineData("toma.ari", "", "toma.ari")]
+    [InlineData("foto.NEF", "", "foto.NEF")]
+    [InlineData("toma1.url", "", "toma1.url.bin")]
+    [InlineData("toma\u202Egpj.exe", "", "tomagpj.exe.bin")]
+    public void Un_medio_conserva_su_nombre_y_lo_demas_gana_bin(string name, string ext, string expected) =>
+        Assert.Equal(expected, OriginalNames.SafeFileName(name, ext));
+
+    [Fact]
+    public void Todo_lo_que_importa_Rodaje_llega_con_su_extension()
+    {
+        foreach (string ext in Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions)
+        {
+            Assert.Equal("toma" + ext, OriginalNames.SafeFileName("toma" + ext, ""));
+        }
+    }
+
+    [SalaFact]
+    public async Task Un_original_con_nombre_de_acceso_directo_no_queda_como_acceso_directo_en_medios()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // El anfitrión decide el nombre, la extensión y el contenido: aquí, un «.url» en vez de un medio.
+        (string path, string hash) = Write(host.RoomFolder, 100_000, "toma1.url");
+        FakeSource source = new((_, _) => Task.FromResult<OriginalFile?>(Original(path)));
+        using OriginalShareHost share = new(host, source, host.RoomFolder, (_, _) => Task.FromResult(OriginalDecision.Send)) { ChunkBytes = Chunk };
+        string medios = Path.Combine(guest.RoomFolder, RoomOriginals.FolderName);
+
+        string final = await OriginalShareGuest.RequestAsync(guest, new MediaManifestEntry("m1", "toma1.url", 100_000, hash), medios, options: Quick)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(Path.Combine(Path.GetFullPath(medios), "toma1.url.bin"), final);
+        Assert.Empty(Directory.GetFiles(medios, "*.url"));
     }
 
     [Fact]

@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Dathinel.Sala;
 using Rodaje.App.Services.Crashes;
+using Rodaje.App.Services.Media;
 using Rodaje.App.Services.Operations;
 using Rodaje.App.Services.Packages;
 using Rodaje.Core.Model;
@@ -289,7 +291,9 @@ public sealed partial class OriginalShareHost : IDisposable
             return false;
         }
 
-        string alias = _room.State.Members.FirstOrDefault(m => m.Key == from)?.Alias ?? "Alguien";
+        // Si otra persona de la sala se llama igual, el nombre va con las cuatro palabras de quien pide.
+        IReadOnlyList<RoomMember> members = _room.State.Members;
+        string alias = members.FirstOrDefault(m => m.Key == from) is { } member ? CollabNames.Label(member, members) : "Alguien";
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(_token);
         limit.CancelAfter(ApprovalTimeout);
         Task signals = SignalWaitingAsync(from, hash, limit.Token);
@@ -848,13 +852,16 @@ public static class OriginalNames
 
     /// <summary>
     /// Un nombre de archivo sin carpetas, sin <c>..</c>, sin caracteres que Windows no admite, sin nombres reservados y con
-    /// la extensión del original si no la trae.
+    /// la extensión del original si no la trae. Si no acaba en una extensión de medio, se le añade «.bin».
     /// </summary>
     public static string SafeFileName(string name, string extension)
     {
         string ext = IsSafeExtension(extension) ? extension.ToLowerInvariant() : "";
         char[] invalid = Path.GetInvalidFileNameChars();
-        string clean = new([.. MediaManifest.DisplayName(name ?? "").Select(c => Array.IndexOf(invalid, c) >= 0 || c is '/' or '\\' or ':' ? '_' : c)]);
+        // Sin caracteres de formato: U+202E da la vuelta al texto y «toma[RLO]gpj.exe» se lee «tomaexe.jpg».
+        string clean = new([.. MediaManifest.DisplayName(name ?? "")
+            .Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format)
+            .Select(c => Array.IndexOf(invalid, c) >= 0 || c is '/' or '\\' or ':' ? '_' : c)]);
         clean = clean.Trim().Trim('.', ' ');
         if (ext.Length > 0 && clean.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
         {
@@ -876,7 +883,9 @@ public static class OriginalNames
             clean = "_" + clean;
         }
 
-        return clean + ext;
+        // El nombre y la extensión los dice el anfitrión: lo que no acabe como un medio (.url, .lnk, .exe…) queda inerte.
+        string result = clean + ext;
+        return WatchedFolderScanner.MediaExtensions.Contains(Path.GetExtension(result)) ? result : result + ".bin";
     }
 
     /// <summary>«CON», «nul.txt», «Com1.algo»: Windows lo abre como un dispositivo y no como un archivo.</summary>
