@@ -77,7 +77,7 @@ internal sealed class AgentDispatcher(
     private async Task<JsonObject> RunAsync(string name, JsonElement arguments, bool simulate, bool confirm, string? project, CancellationToken cancellationToken)
     {
         AgentOrder order = orders.FirstOrDefault(o => o.Name == name)
-            ?? throw new AgentException(AgentErrorCodes.UnknownOrder, $"No existe la orden «{name}».");
+            ?? throw new AgentException(AgentErrorCodes.UnknownOrder, $"No existe la orden «{name}». Pide «ordenes» para ver el catálogo.");
         if (arguments.ValueKind != JsonValueKind.Object)
         {
             throw new AgentException(AgentErrorCodes.Arguments, "Los argumentos tienen que ser un objeto JSON.");

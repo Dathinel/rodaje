@@ -35,6 +35,7 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 | `estado` | consulta | — | `proyecto` (`nombre` del proyecto, o del archivo si la ruta está oculta; `ruta`, `modificado`), `secuencia` (id, ancho, alto, fps, duración), `puedeDeshacer`, `puedeRehacer`, `ocupado`, `apiVersion` |
 | `secuencia` | consulta | — | `pistas[]` con `id`, `tipo`, `clips[]` (`id`, `medio`, `inicio`, `fin`, `efectos[]`) y `transiciones[]`; `medios[]` (`id`, `ruta`, `nombre` si la ruta está oculta, `duracion`) |
 | `ordenes` | consulta | — | Este catálogo: `nombre`, `clase`, `resumen`, `argumentos` |
+| `efectos` | consulta | — | Efectos y transiciones: `tipo`, `transicion` y `parametros` (`nombre`, `defecto`, `minimo`, `maximo`, `animable`; un límite abierto va como `null`) |
 | `proyecto.nuevo` | acción | `nombre?` | `proyecto` |
 | `proyecto.abrir` | acción | `ruta` | `proyecto` |
 | `proyecto.guardar` | acción | `ruta?` (obligatoria si el proyecto no tiene archivo) | `ruta`, `nombre` si la ruta está oculta |
@@ -143,6 +144,7 @@ Por la salida estándar sale **una línea JSON por orden** y nada más (los avis
 
 - Una orden no tiene plazo total (una exportación puede tardar), pero mientras espera el cliente comprueba cada pocos segundos que la app sigue respondiendo; si calla 30 s, sale con `conexion-perdida`.
 - Los dos `Rodaje.exe` son programas de ventana: hay que lanzarlos con la salida canalizada o redirigida, como hace cualquier agente (`Rodaje.exe --cli estado | Out-String` en PowerShell). Escrito a secas en una consola, no muestra nada ni espera.
+- Las rutas dentro del JSON admiten `/` (`"C:/Videos/clip.mp4"`), que ahorra duplicar barras invertidas. Si el shell estropea las comillas de `--args` (pasa en PowerShell 5.1 y en Git Bash), manda la orden por la entrada con `--lote`, una orden JSON por línea.
 - Solo en Windows. En otros sistemas responde `uso` con «no disponible». Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
 
 ### Sin Rodaje abierto
@@ -159,7 +161,7 @@ Rodaje.exe --cli [--proyecto <archivo.rodaje>] --carpeta <carpeta>... --lote [--
 - **Nada se guarda solo:** el proyecto solo se escribe con `proyecto.guardar`. Los ajustes, los recientes, la cola de exportación y la recuperación de sesión del usuario no se tocan.
 - **Si el proyecto cambió en disco** desde que se abrió (otro Rodaje u otro agente lo guardó), `proyecto.guardar` sobre ese archivo devuelve `requiere-confirmacion` en vez de pisarlo.
 - **Confirmaciones:** no hay persona delante; lo que pide confirmación exige `confirmar` en esa orden.
-- **Registro:** cada orden queda en `<datos>gentesegistro.jsonl`, igual que con la app abierta. Si ese archivo no se puede escribir, no se atiende nada (`interno`, salida 3).
+- **Registro:** cada orden queda en `<datos>\agentes\registro.jsonl`, igual que con la app abierta. Si ese archivo no se puede escribir, no se atiende nada (`interno`, salida 3).
 - Lo normal es un `--lote`: cada arranque carga la app (unos segundos), y el proyecto no sobrevive entre arranques si no se guarda.
 - `--instancia` e `--instancias` no valen con `--proyecto` ni `--carpeta` (`uso`). Si la app de fondo no llega a arrancar, `interno` y salida 3.
 

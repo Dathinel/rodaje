@@ -129,6 +129,35 @@ internal static partial class AgentCatalog
         },
     };
 
+    // JSON no tiene infinito: un límite abierto va como null.
+    private static JsonValue? Bound(double value) => double.IsFinite(value) ? JsonValue.Create(value) : null;
+
+    private static AgentOrder EffectsOrder() => new("efectos", AgentOrderKind.Query, "Lista los efectos y transiciones con sus parámetros.", "—")
+    {
+        Run = (_, args, ct) =>
+        {
+            CheckArguments(args);
+            ct.ThrowIfCancellationRequested();
+            var effects = new JsonArray();
+            foreach (Rodaje.Core.Effects.EffectDefinition effect in Rodaje.Core.Effects.EffectRegistry.All)
+            {
+                var parameters = new JsonArray();
+                foreach (Rodaje.Core.Effects.ParameterDefinition parameter in effect.Parameters)
+                {
+                    parameters.Add((JsonNode)new JsonObject
+                    {
+                        ["nombre"] = parameter.Name, ["defecto"] = parameter.DefaultValue, ["minimo"] = Bound(parameter.Minimum),
+                        ["maximo"] = Bound(parameter.Maximum), ["animable"] = parameter.Animatable,
+                    });
+                }
+
+                effects.Add((JsonNode)new JsonObject { ["tipo"] = effect.Type, ["transicion"] = effect.IsTransition, ["parametros"] = parameters });
+            }
+
+            return Task.FromResult(new JsonObject { ["efectos"] = effects });
+        },
+    };
+
     private static AgentOrder OrdersOrder() => new("ordenes", AgentOrderKind.Query, "Lista las órdenes disponibles.", "—")
     {
         Run = (_, args, ct) =>
