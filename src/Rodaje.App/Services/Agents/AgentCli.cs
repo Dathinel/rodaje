@@ -255,8 +255,8 @@ internal static class AgentCli
                 if (call.IsCompleted) break;
                 if (client.Completion.IsCompleted)
                 {
-                    await client.Completion.ConfigureAwait(false);
-                    throw new IOException("Conexión cerrada.");
+                    // Al cortarse, el cliente termina la llamada: con su respuesta si llegó antes del corte, o con el fallo.
+                    return await call.ConfigureAwait(false);
                 }
 
                 if (client.ReceivedMessages != received)
@@ -269,7 +269,15 @@ internal static class AgentCli
                     throw new TimeoutException();
                 }
 
-                foreach (Task ping in pings.Where(p => p.IsCompleted)) await ping.ConfigureAwait(false);
+                try
+                {
+                    foreach (Task ping in pings.Where(p => p.IsCompleted)) await ping.ConfigureAwait(false);
+                }
+                catch (ModuleException)
+                {
+                    continue; // La respuesta pudo llegar justo antes del corte: lo decide la vuelta siguiente.
+                }
+
                 pings.RemoveAll(p => p.IsCompleted);
                 pings.Add(client.PingAsync(stop.Token));
             }
@@ -406,7 +414,9 @@ internal static class AgentCli
                 }
 
                 using Process process = Process.GetProcessById(pid);
-                if (!process.HasExited && string.Equals(process.ProcessName, "Rodaje", StringComparison.OrdinalIgnoreCase) &&
+                // Un archivo anterior al proceso es de otro Rodaje que murió sin borrarlo y cuyo pid se reutilizó.
+                if (!process.HasExited && File.GetLastWriteTimeUtc(path) >= process.StartTime.ToUniversalTime().AddSeconds(-2) &&
+                    string.Equals(process.ProcessName, "Rodaje", StringComparison.OrdinalIgnoreCase) &&
                     data.GetProperty("tuberia").GetString() is { Length: > 0 } pipe &&
                     pipe.StartsWith(PipePrefix, StringComparison.Ordinal) &&
                     data.GetProperty("token").GetString() is { Length: > 0 } token)

@@ -304,6 +304,18 @@ public sealed class AgentCliTests : IDisposable
         AssertError(await Run(data.Path, ["--cli", "estado"]), 3, "sin-puerta");
     }
 
+    [Fact]
+    public async Task Un_archivo_de_puerta_anterior_al_proceso_no_es_instancia()
+    {
+        using TempDirectory data = new();
+        Advertise(data.Path, _identity.Id, AgentCli.PipePrefix + "vieja", "secreto");
+        File.SetLastWriteTimeUtc(Path.Combine(data.Path, "agentes", $"puerta-{_identity.Id}.json"), DateTime.UtcNow.AddDays(-1));
+
+        var result = await Run(data.Path, ["--cli", "--instancias"], token: "secreto");
+
+        Assert.Empty(result.Lines[0]["resultado"]!["instancias"]!.AsArray());
+    }
+
     private AgentGate Open(string root)
     {
         SynchronizationContext ui = SynchronizationContext.Current!;
