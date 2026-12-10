@@ -8,6 +8,9 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+### Añadido
+- **Rodaje para agentes (primera parte):** en **Preferencias → Agentes** se puede abrir una puerta para que un agente de IA maneje el Rodaje abierto con órdenes (importar, añadir, cortar, mover, transiciones, efectos, títulos, exportar), sin tocar la pantalla. Está apagada por defecto, solo acepta rutas de las carpetas que se autoricen, pregunta antes de quitar un medio o reemplazar un archivo, y lo que hace el agente queda en el historial («Agente · …»), se deshace con Ctrl+Z y se anota en un registro. Los modos de línea de órdenes y MCP llegan después. Detalle en `docs/api-agentes.md`.
+
 ## [1.0.5] - 2026-12-03
 
 ### Añadido
