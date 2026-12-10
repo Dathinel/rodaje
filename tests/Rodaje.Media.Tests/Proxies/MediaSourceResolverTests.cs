@@ -173,6 +173,57 @@ public sealed class MediaSourceResolverTests : IDisposable
         Assert.False(next.Assess(_source + ".otro", light).IsRecommended);
     }
 
+    /// <summary>
+    /// <c>lentos.txt</c> no olvidaba nada: un tirón por carga pasajera o un equipo que mejoró dejaba el medio marcado para
+    /// siempre. La marca dura <see cref="MediaSourceResolver.SlowMemory"/> desde que se perdieron cuadros.
+    /// </summary>
+    [Fact]
+    public void A_slow_mark_is_forgotten_after_a_while()
+    {
+        var light = new ProxyCandidate(1080, 1920, "h264", 8, Rational.Fps30);
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        var store = new ProxyStore(_store.Directory, clock);
+        using (var resolver = new MediaSourceResolver(store, generator: null))
+        {
+            resolver.Assess(_source, light);
+            resolver.ReportSlow(_source);
+        }
+
+        clock.Now += MediaSourceResolver.SlowMemory - TimeSpan.FromDays(1);
+        using (var still = new MediaSourceResolver(store, generator: null))
+        {
+            Assert.True(still.Assess(_source, light).IsRecommended);
+        }
+
+        clock.Now += TimeSpan.FromDays(2);
+        using (var later = new MediaSourceResolver(store, generator: null))
+        {
+            Assert.False(later.Assess(_source, light).IsRecommended);
+        }
+
+        Assert.Empty(File.ReadAllLines(Path.Combine(_store.Directory, "lentos.txt")));
+    }
+
+    /// <summary>Las líneas de la 1.0.5 (solo la ruta) siguen valiendo y empiezan a contar desde que se leen.</summary>
+    [Fact]
+    public void An_old_slow_line_without_date_counts_from_now()
+    {
+        var light = new ProxyCandidate(1080, 1920, "h264", 8, Rational.Fps30);
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        var store = new ProxyStore(_store.Directory, clock);
+        Directory.CreateDirectory(_store.Directory);
+        File.WriteAllLines(Path.Combine(_store.Directory, "lentos.txt"), [_source]);
+
+        using (var resolver = new MediaSourceResolver(store, generator: null))
+        {
+            Assert.True(resolver.Assess(_source, light).IsRecommended);
+        }
+
+        clock.Now += MediaSourceResolver.SlowMemory + TimeSpan.FromDays(1);
+        using var later = new MediaSourceResolver(store, generator: null);
+        Assert.False(later.Assess(_source, light).IsRecommended);
+    }
+
     [Fact]
     public void Assess_does_not_hide_a_ready_proxy()
     {

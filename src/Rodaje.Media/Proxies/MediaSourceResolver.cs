@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rodaje.Core.Model;
 using Rodaje.Media.Probe;
 
@@ -108,7 +109,26 @@ public sealed class MediaSourceResolver : IDisposable
         {
             if (File.Exists(SlowListPath))
             {
-                _slow.UnionWith(File.ReadLines(SlowListPath).Where(l => l.Length > 0));
+                string[] lines = File.ReadAllLines(SlowListPath);
+                DateTime now = Store.Time.GetUtcNow().UtcDateTime;
+                var kept = new List<string>();
+                foreach (string line in lines.Where(l => l.Length > 0))
+                {
+                    string[] parts = line.Split('\t', 2);
+                    // Las líneas de la 1.0.5 solo traen la ruta: cuentan desde hoy.
+                    (DateTime since, string path) = parts.Length == 2 && DateTime.TryParseExact(parts[0], SlowDateFormat,
+                        CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime d)
+                        ? (d, parts[1]) : (now, line);
+                    if (now - since < SlowMemory && _slow.Add(path))
+                    {
+                        kept.Add(SlowLine(since, path));
+                    }
+                }
+
+                if (!kept.SequenceEqual(lines))
+                {
+                    File.WriteAllLines(SlowListPath, kept);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -118,8 +138,19 @@ public sealed class MediaSourceResolver : IDisposable
 
     public event EventHandler<ProxyStatusChangedEventArgs>? StatusChanged;
 
-    /// <summary>Originales que este equipo no reprodujo a tiempo (<see cref="ReportSlow"/>), uno por línea; se recuerda entre sesiones.</summary>
+    /// <summary>Cuánto se recuerda que un original fue lento en este equipo (un tirón pasajero o un equipo mejor no lo marcan para siempre).</summary>
+    public static readonly TimeSpan SlowMemory = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Originales que este equipo no reprodujo a tiempo (<see cref="ReportSlow"/>), uno por línea con la fecha delante
+    /// («aaaa-mm-dd», tabulador, ruta); se recuerda entre sesiones durante <see cref="SlowMemory"/>.
+    /// </summary>
     private string SlowListPath => Path.Combine(Store.Directory, "lentos.txt");
+
+    private const string SlowDateFormat = "yyyy-MM-dd";
+
+    private static string SlowLine(DateTime since, string path) =>
+        since.ToString(SlowDateFormat, CultureInfo.InvariantCulture) + "\t" + path;
 
     public ProxyStore Store { get; }
 
@@ -243,7 +274,7 @@ public sealed class MediaSourceResolver : IDisposable
         try
         {
             Directory.CreateDirectory(Store.Directory);
-            File.AppendAllLines(SlowListPath, [source]);
+            File.AppendAllLines(SlowListPath, [SlowLine(Store.Time.GetUtcNow().UtcDateTime, source)]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
