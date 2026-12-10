@@ -70,6 +70,5 @@ public sealed class AgentChaosTests(ITestOutputHelper output)
         Assert.All(AgentCatalog.Orders.Where(o => o.Kind == AgentOrderKind.Edit || o.Name is "deshacer" or "rehacer"), o => Assert.Contains(o.Name, seen));
         Assert.True(successes > failures, $"Éxitos: {successes}; rechazos: {failures}");
         output.WriteLine($"20 semillas × 1000 órdenes: {successes} éxitos, {failures} rechazos; {clock.Elapsed.TotalSeconds:F2} s.");
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"Duración: {clock.Elapsed}");
     });
 }

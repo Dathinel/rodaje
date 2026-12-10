@@ -15,6 +15,93 @@ namespace Rodaje.App.Tests.Agents;
 
 public sealed class AgentCatalogCorrectionsTests
 {
+    [Fact]
+    public void Transicion_SoloDuracion_ConservaTipoCurvaYAlineacion() => UiThread.Run(async () =>
+    {
+        using var h = new Harness(populated: true);
+        string type = EffectRegistry.All.First(e => e.IsTransition && e.Type != BuiltInTransitions.Crossfade && !BuiltInTransitions.IsAudio(e.Type)).Type;
+        h.Settings.Transitions.Reference = type;
+        h.Settings.Transitions.Curve = Interpolation.EaseIn;
+        h.Settings.Transitions.Alignment = TransitionAlignment.Before;
+        AgentDispatcher agent = h.Dispatcher();
+        await agent.ExecuteAsync("transicion.poner", Args("""{"clip":"clip-a","duracion":0.5}"""));
+        TransitionInstance original = Assert.Single(h.Track.Transitions).Clone();
+        Assert.Equal(type, original.Type);
+        Assert.Equal(Interpolation.EaseIn, original.Curve);
+        Assert.Equal(TransitionAlignment.Before, original.Alignment);
+        string before = ProjectSerializer.Serialize(h.Session.Project);
+        h.Settings.Transitions.Reference = BuiltInTransitions.Crossfade;
+        h.Settings.Transitions.Curve = null;
+        h.Settings.Transitions.Alignment = TransitionAlignment.Center;
+
+        JsonObject result = await agent.ExecuteAsync("transicion.poner", Args("""{"clip":"clip-a","duracion":1}"""));
+        TransitionInstance changed = Assert.Single(h.Track.Transitions);
+        Assert.Equal(original.Id, (string?)Assert.Single(result["creados"]!.AsArray()));
+        Assert.Equal(Time.FromSeconds(1), changed.Duration);
+        changed = changed.Clone();
+        changed.Duration = original.Duration;
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(original), System.Text.Json.JsonSerializer.Serialize(changed));
+        await agent.ExecuteAsync("deshacer");
+        Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
+    });
+
+    [Fact]
+    public void Anadir_TramoMenorQueUnCuadro_RechazaSinCambios() => UiThread.Run(async () =>
+    {
+        using var h = new Harness(populated: true);
+        string before = ProjectSerializer.Serialize(h.Session.Project);
+        ICommand[] undo = [.. h.Session.History.UndoCommands];
+        ICommand[] redo = [.. h.Session.History.RedoCommands];
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Execute("clip.anadir",
+            """{"medio":"media-test","entrada":1,"salida":1.01}"""));
+        Assert.Equal(AgentErrorCodes.Arguments, error.Code);
+        Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
+        Assert.Equal(undo, h.Session.History.UndoCommands);
+        Assert.Equal(redo, h.Session.History.RedoCommands);
+    });
+
+    [Fact]
+    public void Exportar_SalidaIgualADuracionFueraDeCuadro_SuperaValidacion() => UiThread.Run(async () =>
+    {
+        using var h = new Harness(populated: true);
+        h.Track.Clips[^1].SourceOut += Time.FromSeconds(0.019);
+        AgentDispatcher agent = h.Dispatcher();
+        double duration = (double)(await agent.ExecuteAsync("estado"))["secuencia"]!["duracion"]!;
+        Assert.Equal(8.019, duration, precision: 6);
+        string path = h.Directory.File("existente.mp4");
+        await File.WriteAllTextAsync(path, "original");
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => agent.ExecuteAsync("exportar",
+            Args(new JsonObject { ["ruta"] = path, ["salida"] = duration }.ToJsonString())));
+        Assert.Equal(AgentErrorCodes.NeedsConfirmation, error.Code);
+        Assert.Equal("original", await File.ReadAllTextAsync(path));
+    });
+
+    [Fact]
+    public void Guardar_MedioFueraDeCarpeta_RechazaCopiaPeroPermiteArchivoAbierto() => UiThread.Run(async () =>
+    {
+        using var h = new Harness(populated: true);
+        string output = System.IO.Directory.CreateDirectory(h.Directory.File("autorizada")).FullName;
+        string opened = Path.Combine(output, "abierto.rodaje");
+        string copy = Path.Combine(output, "copia.rodaje");
+        Assert.True(await h.Session.SaveAsAsync(opened));
+        AgentDispatcher agent = h.Dispatcher(new AgentPaths([output]));
+        string before = ProjectSerializer.Serialize(h.Session.Project);
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => agent.ExecuteAsync("proyecto.guardar",
+            Args(new JsonObject { ["ruta"] = copy }.ToJsonString())));
+        Assert.Equal(AgentErrorCodes.OutsideFolder, error.Code);
+        Assert.False(File.Exists(copy));
+        Assert.DoesNotContain(h.MediaPath, error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(opened, h.Session.FilePath);
+        Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
+
+        Assert.True(h.Session.Execute(Edits.AddMarker(h.Session.SequenceId, Time.FromSeconds(1), ids: h.Ids)));
+        await agent.ExecuteAsync("proyecto.guardar", Args(new JsonObject { ["ruta"] = opened }.ToJsonString()));
+        Assert.False(h.Session.IsDirty);
+        Project saved = ProjectSerializer.Load(opened);
+        Assert.Single(saved.Sequences[0].Markers);
+        Assert.Equal(h.MediaPath, Path.GetFullPath(Assert.Single(saved.Media).Path, output));
+    });
+
     private sealed class FailedProber : IMediaProber
     {
         public MediaProbeResult Probe(string path) => new(path, null, @"Falta FFmpeg en C:\privado\herramientas.");

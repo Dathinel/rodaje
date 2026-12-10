@@ -175,6 +175,66 @@ public sealed class AgentSecurityTests
     });
 
     [Fact]
+    public void Accion_ConPasoDeLaPersonaDuranteLaEspera_NoSeApropiaDelHistorial() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AgentOrder action = new("accion-con-espera", AgentOrderKind.Action, "", "")
+        {
+            Run = async (ctx, _, _) =>
+            {
+                Assert.True(ctx.Session.Execute(Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3), ids: ctx.Session.Ids)));
+                waiting.SetResult();
+                await resume.Task;
+                return new JsonObject();
+            },
+        };
+        var agent = new AgentDispatcher(session, new AppSettings(), new AgentPaths([]), PostHere(), [.. Orders, action]);
+        Task<JsonObject> call = agent.ExecuteAsync(action.Name);
+        await waiting.Task;
+        try
+        {
+            Assert.False(call.IsCompleted);
+            Assert.True(session.Execute(Edits.AddMarker(session.SequenceId, Time.FromSeconds(7), ids: session.Ids)));
+        }
+        finally
+        {
+            resume.SetResult();
+            await call;
+        }
+
+        ICommand person = session.History.UndoCommands[^1];
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => agent.ExecuteAsync("deshacer")));
+        Assert.Equal(2, session.History.Count);
+        Assert.Same(person, session.History.UndoCommands[^1]);
+        Assert.Equal([Time.FromSeconds(3), Time.FromSeconds(7)], session.Sequence.Markers.Select(m => m.Time));
+        Assert.Equal(0, session.History.RedoCount);
+    });
+
+    [Fact]
+    public void Accion_ConHistorialLleno_ConservaLaPropiedadDelPasoYLoDeshace() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        Assert.Equal(500, session.History.Limit);
+        for (int i = 0; i < 500; i++)
+        {
+            Assert.True(session.Execute(Edits.AddMarker(session.SequenceId, Time.FromSeconds(i + 10), ids: session.Ids)));
+        }
+
+        Assert.Equal(500, session.History.Count);
+        var before = session.Sequence.Markers.Select(m => m.Time).ToArray();
+        AgentDispatcher agent = Dispatcher(session);
+        await agent.ExecuteAsync("accion-con-paso");
+        Assert.Equal(500, session.History.Count);
+        Assert.Equal(501, session.Sequence.Markers.Count);
+        await agent.ExecuteAsync("deshacer");
+        Assert.Equal(before, session.Sequence.Markers.Select(m => m.Time));
+        Assert.Equal(499, session.History.Count);
+        Assert.Equal(1, session.History.RedoCount);
+    });
+
+    [Fact]
     public void Borrar_pide_confirmacion_a_la_persona_o_en_la_llamada() => UiThread.Run(async () =>
     {
         EditorSession session = NewSession();

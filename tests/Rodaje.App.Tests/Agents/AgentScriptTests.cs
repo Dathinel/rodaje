@@ -11,6 +11,36 @@ namespace Rodaje.App.Tests.Agents;
 
 public sealed class AgentScriptTests
 {
+    [Fact]
+    public void Titulo_TextoConDolarYEspacios_LlegaLiteral() => UiThread.Run(async () =>
+    {
+        using var h = new AgentCatalogTests.Harness();
+        using var reader = new StringReader("""{"orden":"titulo.insertar","args":{"texto":"$5 de descuento","t":0,"duracion":1}}""");
+        AgentScriptReport report = await new AgentScript(h.Dispatcher(), h.Directory.Path, h.Directory.Path).RunAsync(reader);
+        Assert.Equal(0, report.ExitCode);
+        Assert.True(Assert.Single(report.Steps).Passed);
+        Clip title = Assert.Single(h.Session.Sequence.AllTracks.SelectMany(t => t.Clips));
+        Assert.Equal("$5 de descuento", title.Generator!.Text);
+        Assert.Equal(1, h.Session.History.Count);
+    });
+
+    [Theory]
+    [InlineData("{\"orden\":\"titulo.insertar\",\"args\":{\"texto\":\"Hola\",\"t\":0,\"duracion\":1},\"como\":\"titulo\",\"simular\":true}", "«como» no vale con «simular»")]
+    [InlineData("{\"orden\":\"titulo.insertar\",\"args\":{\"texto\":\"$noexiste\",\"t\":0,\"duracion\":1}}", "No existe el alias «$noexiste»")]
+    public void GuionInvalido_ComoConSimularOAliasAusente_FallaSinCambios(string line, string message) => UiThread.Run(async () =>
+    {
+        using var h = new AgentCatalogTests.Harness();
+        string before = Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project);
+        using var reader = new StringReader(line);
+        AgentScriptReport report = await new AgentScript(h.Dispatcher(), h.Directory.Path, h.Directory.Path).RunAsync(reader);
+        Assert.Equal(1, report.ExitCode);
+        AgentScriptStep step = Assert.Single(report.Steps);
+        Assert.Equal(AgentErrorCodes.Arguments, step.Code);
+        Assert.Contains(message, step.Message, StringComparison.Ordinal);
+        Assert.Equal(before, Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project));
+        Assert.False(h.Session.CanUndo);
+    });
+
     private static readonly IReadOnlyList<AgentOrder> Orders =
     [
         new("importar", AgentOrderKind.Action, "", "")

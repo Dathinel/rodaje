@@ -67,6 +67,7 @@ public sealed class AgentExportTests
         string output = System.IO.Directory.CreateDirectory(h.Directory.File("salidas")).FullName;
         string path = Path.Combine(output, "exportado.mov");
         var allowed = new AgentPaths([output]);
+        Assert.Equal(AgentErrorCodes.OutsideFolder, Assert.Throws<AgentException>(() => allowed.Authorize(photo.Path)).Code);
         h.Paths.Resolve = allowed.Authorize;
         string before = ProjectSerializer.Serialize(h.Session.Project);
         JsonObject result = await h.Execute("exportar", new JsonObject
@@ -76,6 +77,8 @@ public sealed class AgentExportTests
         Assert.True(File.Exists(path));
         Assert.True(result["cuadros"]!.GetValue<long>() > 0);
         Assert.Equal(path, (string?)result["ruta"]);
+        Assert.DoesNotContain(photo.Path, result.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(project, result.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(project, h.Paths.Seen);
         Assert.DoesNotContain(photo.Path, h.Paths.Seen);
         Assert.All(h.Paths.Seen, p => Assert.Equal(path, p));
