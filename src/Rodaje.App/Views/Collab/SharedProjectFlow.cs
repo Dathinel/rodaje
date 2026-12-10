@@ -136,13 +136,6 @@ internal static class SharedProjectFlow
                 return;
             }
 
-            if (!started && !room.State.InRoom)
-            {
-                // Te sacaron o se perdió la conexión mientras buscabas tus archivos: no se pide otra copia, no es un cambio perdido.
-                services.Session.Notify(NotificationSeverity.Warning, "La sala terminó antes de que entraras", $"Tu copia del proyecto está en «{file}»; puedes seguir trabajando en ella por tu cuenta.");
-                return;
-            }
-
             if (started)
             {
                 int lost = received.Project.Media.Count - found.Count;
