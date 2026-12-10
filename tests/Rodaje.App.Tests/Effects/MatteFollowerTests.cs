@@ -151,6 +151,30 @@ public sealed class MatteFollowerTests : IDisposable
         Assert.Empty(_refreshed);
     });
 
+    /// <summary>
+    /// Abrir un proyecto con un clip que sobrepasa su video gris lanzaba solo el cálculo de IA. Lo que ya faltaba al abrir
+    /// espera a que el clip cambie (o a que se vuelva a usar «Quitar fondo»), como cualquier otro tramo.
+    /// </summary>
+    [Fact]
+    public void Abrir_el_proyecto_no_calcula_lo_que_ya_faltaba_y_cambiar_el_clip_si() => UiThread.Run(async () =>
+    {
+        (EditorSession session, MatteFollower follower, string clipId, _) = await ClipWithMatteAsync();
+        _moduleWorks = false;
+        Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.Out, Time.FromSeconds(2))));
+        await follower.Idle;
+        Assert.True(await session.SaveAsAsync(_dir.File("proyecto.rodaje")));
+        _asked.Clear();
+        _moduleWorks = true;
+
+        Assert.True(await session.OpenProjectAsync(_dir.File("proyecto.rodaje")));
+        await follower.Idle;
+        Assert.Empty(_asked);
+
+        Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.Out, Time.FromSeconds(1))));
+        await follower.Idle;
+        Assert.Equal((180L, 90), (Assert.Single(_asked).First, _asked[0].Count));
+    });
+
     [Fact]
     public void El_primer_hueco_salta_lo_que_cubren_el_principal_y_los_tramos()
     {

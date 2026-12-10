@@ -19,9 +19,10 @@ namespace Rodaje.App.Views.Vision;
 internal sealed record MatteGap(string Matte, string MediaPath, string MediaName, Rational FrameRate, long First, int Count, bool HighQuality, string Output);
 
 /// <summary>
-/// Mantiene al día «Quitar fondo» cuando el clip cambia: tras cada edición (y al abrir el proyecto) mira si algún clip
-/// muestra origen que su video gris no cubre (se alargó un borde, se deslizó el contenido) y calcula solo ese tramo, de
-/// fondo. El tramo queda en un archivo junto al principal (<see cref="MatteSegments"/>) y el proyecto no cambia: lo ya
+/// Mantiene al día «Quitar fondo» cuando el clip cambia: tras cada edición mira si algún clip muestra origen que su
+/// video gris no cubre (se alargó un borde, se deslizó el contenido) y calcula solo ese tramo, de fondo. Lo que ya
+/// faltaba al abrir el proyecto no se calcula solo: espera a que ese clip cambie o a que se vuelva a usar «Quitar
+/// fondo». El tramo queda en un archivo junto al principal (<see cref="MatteSegments"/>) y el proyecto no cambia: lo ya
 /// cubierto se sigue viendo recortado mientras tanto, y deshacer y rehacer no pierden ni repiten nada.
 /// </summary>
 internal sealed class MatteFollower
@@ -32,10 +33,12 @@ internal sealed class MatteFollower
     private readonly Func<string, (long Frames, int Side)?> _probe;
     private readonly Dictionary<string, (long Frames, int Side)?> _probed = new(StringComparer.OrdinalIgnoreCase);
 
-    // Tramos que no se pudieron calcular (sin módulo, cancelado, error): no se reintentan hasta abrir otro proyecto.
+    // Tramos que no se pudieron calcular (sin módulo, cancelado, error) o que ya faltaban al abrir: no se piden hasta
+    // abrir otro proyecto (si el clip cambia, el tramo que falta es otro).
     private readonly HashSet<string> _givenUp = new(StringComparer.OrdinalIgnoreCase);
     private bool _running;
     private bool _again;
+    private bool _opened;
 
     /// <param name="extend">Calcula el tramo y deja su archivo; <c>false</c> si no se puede (por ejemplo, sin el módulo).</param>
     /// <param name="extended">El video gris de esta ruta ganó un tramo: hay que volver a leerlo.</param>
@@ -53,6 +56,7 @@ internal sealed class MatteFollower
         session.ProjectOpened += (_, _) =>
         {
             _givenUp.Clear();
+            _opened = true;
             Check();
         };
     }
@@ -86,13 +90,28 @@ internal sealed class MatteFollower
             do
             {
                 _again = false;
+                // Al abrir se anotan los huecos del proyecto tal como se abrió (sin las ediciones que lleguen mientras).
+                List<Candidate>? asOpened = _opened ? Candidates() : null;
+                _opened = false;
                 while (true)
                 {
-                    List<Candidate> candidates = Candidates();
+                    // Se abrió otro proyecto mientras se calculaba: la siguiente vuelta lo anota sin calcular.
+                    if (asOpened is null && _opened)
+                    {
+                        break;
+                    }
+
+                    List<Candidate> candidates = asOpened ?? Candidates();
                     MatteGap? gap = candidates.Count == 0 ? null : await Task.Run(() => FirstGap(candidates));
                     if (gap is null)
                     {
                         break;
+                    }
+
+                    if (asOpened is not null)
+                    {
+                        _givenUp.Add(gap.Output);
+                        continue;
                     }
 
                     bool done = false;
