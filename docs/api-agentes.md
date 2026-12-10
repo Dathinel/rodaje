@@ -9,7 +9,7 @@ Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan 
 | Forma | Para qué |
 |---|---|
 | `Rodaje.exe --guion archivo.jsonl` | Pruebas: corre un guion de fondo y sale. Exige `RODAJE_DATOS`. |
-| `Rodaje.exe --cli` | **Todavía no existe.** Una orden o un lote, con salida JSON. Con un Rodaje abierto y la puerta activa, los cambios se ven en vivo. |
+| `Rodaje.exe --cli` | Una orden o un lote, con salida JSON. Con un Rodaje abierto y la puerta activa, los cambios se ven en vivo. |
 | `Rodaje.exe --mcp` | **Todavía no existe.** Servidor MCP por stdio. |
 
 La puerta de la app abierta es una tubería con nombre que solo existe si se activa en Preferencias. Está apagada por defecto.
@@ -95,6 +95,42 @@ Un guion es un archivo JSONL: una orden por línea, en orden. Líneas vacías y 
 - `"falla": "codigo"` en una línea dice que esa orden debe fallar con ese código.
 - `"espera": {…}` comprueba el estado: `clips`, `duracion`, `pistas`, `transiciones`, `efectos`.
 - El guion termina con código 0 si todas las líneas hicieron lo esperado, 1 si alguna no, 2 si saltó una excepción. Al acabar escribe `guion.txt` (una línea por paso) y `estado-final.json` (la respuesta de `secuencia` con los ids normalizados por orden de aparición) en `RODAJE_DATOS`.
+
+## `--cli`
+
+Manda órdenes a un Rodaje abierto que tenga la puerta activa. No abre ventana ni usa la GPU, y sale al terminar.
+
+```
+Rodaje.exe --cli <orden> [--args <json>] [--simular] [--confirmar] [--instancia <pid>]
+Rodaje.exe --cli --lote [--seguir] [--instancia <pid>]
+Rodaje.exe --cli --instancias
+```
+
+- `<orden>` es un nombre del catálogo (`estado`, `clip.cortar`…). `--args` lleva un objeto JSON; sin él, `{}`.
+- `--lote` lee de la entrada estándar una orden por línea, con la forma de un paso de guion sin `como`, `falla` ni `espera`: `{"orden": "…", "args": {…}, "simular": false, "confirmar": false}`. Las líneas vacías se saltan. Se detiene en el primer error, salvo con `--seguir`.
+- `--instancias` lista los Rodaje abiertos con la puerta activa: `{"ok": true, "resultado": {"instancias": [{"pid": 1234, "apiVersion": 1}]}}`.
+- Si hay un solo Rodaje con la puerta activa, se usa ese. Si hay varios, hay que elegir con `--instancia`.
+
+Por la salida estándar sale **una línea JSON por orden** y nada más (los avisos van a la salida de errores):
+
+```
+{"ok": true, "resultado": {…}}
+{"ok": false, "error": {"codigo": "no-se-pudo", "mensaje": "…"}}
+```
+
+| Salida | Significa |
+|---|---|
+| 0 | Todas las órdenes salieron bien. |
+| 1 | Alguna orden falló; el código está en su línea. |
+| 2 | Mal uso: argumentos de `--cli` o JSON de entrada inválidos, o una orden de más de 1 MiB (`codigo`: `uso`). En un lote es el error de esa línea. |
+| 3 | No hay ningún Rodaje con la puerta activa o no se pudo conectar (`sin-puerta`: no se hizo nada); o la conexión se cortó o la app dejó de responder con una orden en curso (`conexion-perdida`: **no se sabe si se aplicó**; consulta `estado` antes de repetirla). También un fallo del propio cliente (`interno`). |
+| 4 | Hay varios y falta `--instancia`, o esa instancia no existe (`elige-instancia`). |
+
+`--cli` busca la puerta en `<datos>\agentes\puerta-<pid>.json` (respeta `RODAJE_DATOS`) y descarta los archivos de procesos que ya no existen. El token no se imprime nunca, y solo se manda a una tubería con el nombre de la puerta.
+
+- Una orden no tiene plazo total (una exportación puede tardar), pero mientras espera el cliente comprueba cada pocos segundos que la app sigue respondiendo; si calla 30 s, sale con `conexion-perdida`.
+- Los dos `Rodaje.exe` son programas de ventana: hay que lanzarlos con la salida canalizada o redirigida, como hace cualquier agente (`Rodaje.exe --cli estado | Out-String` en PowerShell). Escrito a secas en una consola, no muestra nada ni espera.
+- Solo en Windows. En otros sistemas responde `uso` con «no disponible». Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
 
 ## Protocolo de la puerta
 
