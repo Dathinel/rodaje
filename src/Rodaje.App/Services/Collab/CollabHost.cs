@@ -268,6 +268,19 @@ public sealed partial class CollabHost : IDisposable
             },
             (text, problem) => NotifyCollab(session, text, problem),
             () => session.IsInGesture);
+        engine.HistoryStateChanged += () =>
+        {
+            bool outer = _applyingExternal;
+            _applyingExternal = true;
+            try
+            {
+                session.RefreshCollabHistory();
+            }
+            finally
+            {
+                _applyingExternal = outer;
+            }
+        };
         engine.Desynced += reason => UiInvoke.Run<int>(_post, () =>
         {
             UiTask.Run(Room.EndWithAsync("Tu copia del proyecto dejó de coincidir con la de la sala y no se puede seguir editando así. "

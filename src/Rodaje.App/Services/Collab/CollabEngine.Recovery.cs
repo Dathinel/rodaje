@@ -19,7 +19,15 @@ public sealed partial class CollabEngine
     private readonly List<string> _recoveryHosts = [];
     internal const int MaxSeparatedPerAuthor = 256;
     internal const int MaxSeparatedBytes = 64 * 1024 * 1024;
+    // Con los separados (la mitad del registro como mucho) deja sitio a los pendientes y a los que no entraron.
+    internal const int MaxBranch = CollabJournal.MaxEntries / 4;
+    internal const int MaxLiveTrail = 1024;
+    // Bajo _m. Los estados por los que pasó lo vivo en esta sala (sus huellas), para reconocer tras un cierre inesperado un archivo guardado antes.
+    private readonly Queue<string> _liveTrail = new();
+    private string? _liveTrailLast;
     private long _separatedBytes;
+    // Bajo _m. Durante la separación se soltó algún paso propio confirmado por el tope de _branch.
+    private bool _branchTrimmed;
     private long? _separation;
     private bool _superseded;
     private int _recovering;
@@ -42,13 +50,29 @@ public sealed partial class CollabEngine
         List<JournalEntry> entries = [.. _pending.Where(p => !p.Confirmed).Select(p => new JournalEntry("pending", p.Patch)),
             .. Unsettled.Items.Select(i => new JournalEntry("unsettled", i.Patch, Reason: i.Reason)),
             .. _branch.Where(e => e.Patch.Author == _room.State.MyKey), .. _separated];
-        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts);
+        // Lo vivo tal como queda tras este paso (lo confirmado con lo propio sin respuesta encima), sin esperar a la interfaz.
+        string? liveHash = _baseline is null ? null : Projected().Hash;
+        if (liveHash is not null && liveHash != _liveTrailLast && Volatile.Read(ref _disposed) == 0)
+        {
+            _liveTrail.Enqueue(_liveTrailLast = liveHash);
+            if (_liveTrail.Count > MaxLiveTrail) _liveTrail.Dequeue();
+        }
+        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, liveHash, _liveTrail.ToArray());
         bool saved = SaveJournal?.Invoke(state) ?? _journal!.Save(state);
         if (!saved && !_persistenceFailed)
             _ = _ui(() => _notice("No se pudo guardar el registro de la sala. Conserva el proyecto abierto y comprueba el espacio y los permisos de su carpeta antes de cerrar.", true));
         _persistenceFailed = !saved;
         if (!saved && Interlocked.Exchange(ref _persistRetryScheduled, 1) == 0) UiTask.Run(RetryPersistAsync());
         return saved;
+    }
+
+    // Bajo _m. Lo confirmado con los pasos propios sin respuesta encima: lo vivo en cuanto la interfaz se pone al día.
+    private SharedState Projected()
+    {
+        Project target = _mirror.Clone();
+        ElementVersions versions = _mirrorVersions.Clone();
+        foreach (Pending p in _pending) _ = PatchApply.TryApply(target, versions, p.Patch);
+        return SharedState.Capture(target);
     }
 
     // Un guardado que falló se reintenta solo con pausas crecientes: Windows retiene el archivo un instante (antivirus,
@@ -97,7 +121,9 @@ public sealed partial class CollabEngine
                     _journalBlocked = true;
                     return;
                 }
-                if ((_room.State.IsHost || saved.Seq == _seq) && SharedState.Capture(snapshot.Project!).Hash == SharedState.Capture(_mirror).Hash)
+                // El registro es de esta misma copia: lo que guardó como confirmado ya está dentro de lo confirmado de ahora.
+                bool sameCopy = (_room.State.IsHost || saved.Seq == _seq) && SharedState.Capture(snapshot.Project!).Hash == SharedState.Capture(_mirror).Hash;
+                if (sameCopy)
                     foreach (string id in saved.Accepted) RememberAccepted(id);
                 _separation = saved.Separation is { } separation ? Math.Min(separation, _seq) : null;
                 foreach (JournalEntry entry in saved.Entries)
@@ -111,7 +137,8 @@ public sealed partial class CollabEngine
                     if (entry.Kind == "unsettled") Unsettled.Add(patch, entry.Reason);
                     else if (entry.Kind == "branch")
                     {
-                        if (!IsReflected(patch))
+                        // En la misma copia, que el elemento se haya vuelto a editar no significa que el paso se perdiera.
+                        if (!sameCopy && !IsReflected(patch))
                             Unsettled.Add(patch, "Este cambio quedó confirmado en otra copia de la sala y no está en la copia actual. Puedes conservarlo como uno nuevo o descartarlo.");
                         else _branch.Add(entry with { Patch = patch, Seq = Math.Min(entry.Seq, _seq) });
                     }
@@ -198,6 +225,8 @@ public sealed partial class CollabEngine
         {
             _superseded = true;
             branch = [.. _branch.Where(e => e.Seq > (_separation ?? _seq))];
+            if (_branchTrimmed)
+                _ = _ui(() => _notice("Durante el corte se confirmaron más cambios tuyos de los que se guardan. Los más antiguos no están en «Cambios que no entraron». Conserva una copia del proyecto anterior para recuperarlos.", true));
             foreach (JournalEntry entry in branch.Where(e => e.Patch.Author == _room.State.MyKey))
                 Unsettled.Add(entry.Patch, "Otra copia de la sala quedó al mando durante el corte. Este cambio quedó en la copia anterior. Vuelve a entrar y elige conservarlo como uno nuevo o descartarlo.");
             foreach (Pending pending in _pending.Where(p => !p.Confirmed))
@@ -206,6 +235,7 @@ public sealed partial class CollabEngine
                 AddSeparated(entry.Patch);
             _pending.Clear();
             _branch.Clear();
+            _branchTrimmed = false;
             if (!Persist()) _notice("No se pudo guardar «Cambios que no entraron». Conserva el proyecto abierto y comprueba el espacio y los permisos antes de cerrar.", true);
         }
         _ = _ui(() => UnsettledChanged?.Invoke());
@@ -420,7 +450,7 @@ public sealed partial class CollabEngine
             Pending? pending = _pending.FirstOrDefault(p => p.Patch.Id == patch.Id);
             if (pending is null) return;
             _pending.Remove(pending);
-            _presence.Done(pending.Keys);
+            Done(pending);
             Persist();
         }
         // Una carga repetida se confirma sin volver a aplicar el efecto sobre lo vivo.
@@ -450,7 +480,7 @@ public sealed partial class CollabEngine
                     if (!ResetToConfirmed()) return;
                     foreach (Pending pending in _pending.ToArray())
                     {
-                        if (IsReflected(pending.Patch)) { _pending.Remove(pending); _presence.Done(pending.Keys); continue; }
+                        if (IsReflected(pending.Patch)) { _pending.Remove(pending); Done(pending); continue; }
                         // Conserva el parche exacto y su id: no se rebasa silenciosamente una edición antigua.
                         if (!PatchApply.TryApply(_live, _liveVersions, pending.Patch).IsAccepted)
                         {
