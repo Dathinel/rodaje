@@ -37,8 +37,6 @@ internal sealed partial class PreferencesView : UserControl
         {
             if (_model is not null && Tabs.SelectedIndex >= 0) s_lastTab = Tabs.SelectedIndex;
         };
-        // La pestaña recordada puede quedar fuera de la tira visible; se lleva a la vista al abrir.
-        Tabs.Loaded += (_, _) => (Tabs.SelectedItem as UIElement)?.StartBringIntoView();
         StillImageDurationBox.NumberFormatter = new TypedNumberFormatter(1);
         AutosaveMinutesBox.NumberFormatter = new TypedNumberFormatter(0);
         RenderCacheCapBox.NumberFormatter = new TypedNumberFormatter(1);
