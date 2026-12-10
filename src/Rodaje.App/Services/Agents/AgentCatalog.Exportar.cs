@@ -164,9 +164,9 @@ internal static partial class AgentCatalog
                     if (job.Failure is { } failure) throw failure;
                     throw new AgentException(AgentErrorCodes.NotPossible, "No se pudo terminar la exportación.");
                 }
-                ExportReport report = await Task.Run(() => inspect is not null ? inspect(job.Request.OutputPath, ct)
-                    : ExportVerifier.For(FfmpegExecutable.Locate()).Inspect(job.Request.OutputPath, ct), ct).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
+                // El archivo ya está entero: cancelar ahora llega tarde, y el estado debe decir lo que hay en disco.
+                ExportReport report = await Task.Run(() => inspect is not null ? inspect(job.Request.OutputPath, CancellationToken.None)
+                    : ExportVerifier.For(FfmpegExecutable.Locate()).Inspect(job.Request.OutputPath, CancellationToken.None), CancellationToken.None).ConfigureAwait(false);
                 return new JsonObject { ["cuadros"] = report.Video?.FrameCount ?? 0, ["duracion"] = report.DurationSeconds };
             }
             finally { Dispose(); }

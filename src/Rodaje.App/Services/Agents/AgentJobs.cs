@@ -49,7 +49,6 @@ internal sealed partial class AgentJobs(Action<string, string>? note = null) : I
             try
             {
                 result = await work(lease.Token).ConfigureAwait(false);
-                lease.Token.ThrowIfCancellationRequested();
             }
             catch (OperationCanceledException) { state = "cancelado"; }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -61,7 +60,6 @@ internal sealed partial class AgentJobs(Action<string, string>? note = null) : I
             {
                 lock (_lock)
                 {
-                    if (lease.Token.IsCancellationRequested) state = "cancelado";
                     entry.Fraction = state == "terminado" ? 1 : entry.Progress!();
                     entry.Progress = null; // No conservar el exportador ni su copia del proyecto.
                     entry.State = state;
@@ -106,6 +104,18 @@ internal sealed partial class AgentJobs(Action<string, string>? note = null) : I
         }
         await lease.Completion.Task.ConfigureAwait(false);
         return State(id);
+    }
+
+    /// <summary>Si hay una exportación en curso (para avisar antes de cerrar la ventana).</summary>
+    public bool IsRunning
+    {
+        get { lock (_lock) return _current is not null; }
+    }
+
+    /// <summary>Cancela la exportación en curso sin cerrar el registro: la puerta se apagó o cambió de carpetas.</summary>
+    public void CancelRunning()
+    {
+        lock (_lock) _current?.Stop.Cancel();
     }
 
     public Task WaitAsync()

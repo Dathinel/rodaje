@@ -108,6 +108,8 @@ internal sealed class AgentGate : IAsyncDisposable
         {
         }
 
+        // Un trabajo lanzado por esta puerta no sigue escribiendo cuando se apaga o cambian sus carpetas.
+        _dispatcher.Jobs.CancelRunning();
         await _discovery.DisposeAsync().ConfigureAwait(false);
         _stop.Dispose();
         _slots.Dispose();

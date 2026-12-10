@@ -59,6 +59,32 @@ public sealed class AgentJobsTests
         Assert.Equal(2, h.Ends().Length);
     });
 
+    [Fact]
+    public void Cancelar_ConElArchivoYaEscrito_LoDejaTerminado() => UiThread.Run(async () =>
+    {
+        using var h = new JobsHarness();
+        string id = (string)(await h.Export())["trabajo"]!;
+        await h.Inspecting.Task;
+        Task<JsonObject> cancel = h.Call("trabajo.cancelar", id);
+        h.Verified.Set();
+        JsonObject state = await cancel;
+        Assert.Equal("terminado", (string?)state["estado"]);
+        Assert.True(state.ContainsKey("cuadros"));
+    });
+
+    [Fact]
+    public void ApagarLaPuerta_CancelaElTrabajo_YDejaExportarDespues() => UiThread.Run(async () =>
+    {
+        using var h = new JobsHarness(slow: true);
+        string id = (string)(await h.Export())["trabajo"]!;
+        Assert.Equal(1, AgentDispatcher.ActiveJobs(h.Editor.Session));
+        h.Dispatcher.Jobs.CancelRunning();
+        await h.Dispatcher.Jobs.WaitAsync();
+        Assert.Equal("cancelado", (string?)(await h.Call("trabajo.estado", id))["estado"]);
+        Assert.Equal(0, AgentDispatcher.ActiveJobs(h.Editor.Session));
+        await h.Export();
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -233,6 +259,7 @@ public sealed class AgentJobsTests
 
         public void Dispose()
         {
+            Verified.Set(); // La comprobación ya no se cancela: sin esto el cierre esperaría para siempre.
             Dispatcher.Jobs.CloseAsync().GetAwaiter().GetResult();
             Verified.Dispose();
             Editor.Dispose();

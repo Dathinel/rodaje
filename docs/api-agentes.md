@@ -68,7 +68,7 @@ Toda orden de edición devuelve además `descripcion` (el texto del historial).
 
 Solo se admite una exportación en curso: otra llamada a `exportar`, con o sin espera, devuelve `ocupado`. `trabajo.cancelar {id}` cancela el trabajo en curso y devuelve su estado; si ya acabó, `no-se-pudo`. Un id inexistente u olvidado devuelve `argumentos`, como los demás ids del catálogo. Cada final deja una línea `trabajo.fin` con id, estado y ruta depurada en el registro.
 
-Sin app abierta, el proceso espera al trabajo antes de salir, sin añadir líneas a stdout. Con la app abierta, cerrar la ventana cancela el trabajo en curso. Los ids y los resultados viven solo durante ese proceso.
+Sin app abierta, el proceso espera al trabajo antes de salir, sin añadir líneas a stdout. Con la app abierta, cerrar la ventana (que avisa antes), apagar la puerta o cambiar sus carpetas cancela el trabajo en curso; que el cliente se desconecte, no. Una cancelación que llega con el archivo ya escrito no lo deshace: el trabajo queda `terminado`. Los ids y los resultados viven solo durante ese proceso.
 
 ## Errores
 

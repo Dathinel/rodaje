@@ -29,6 +29,8 @@ internal sealed class AgentDispatcher(
     public Views.Export.IExportRunner? ExportRunner { get; init; }
     public Func<string, CancellationToken, Rodaje.Media.Export.ExportReport>? InspectExport { get; init; }
 
+    public static int ActiveJobs(EditorSession session) => SessionJobs.TryGetValue(session, out AgentJobs? jobs) && jobs.IsRunning ? 1 : 0;
+
     public static Task CloseJobsAsync(EditorSession session) => SessionJobs.TryGetValue(session, out AgentJobs? jobs)
         ? jobs.CloseAsync() : Task.CompletedTask;
 
