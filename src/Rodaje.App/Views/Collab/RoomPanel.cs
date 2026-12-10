@@ -15,8 +15,8 @@ namespace Rodaje.App.Views.Collab;
 
 /// <summary>
 /// El panel de la sala (el contenido del menú que cuelga del botón «Sala»): las solicitudes de entrada con su tarjeta de
-/// aprobación, quién está y qué puede hacer, los últimos avisos y salir. Se vuelve a pintar entero cada vez que cambia el
-/// estado; son pocas filas.
+/// aprobación, quién está y qué puede hacer, los últimos avisos y salir. Se vuelve a pintar entero cuando cambia lo que
+/// enseña (son pocas filas), pero nunca con un menú «…» abierto, y el foco del teclado vuelve al mismo botón.
 /// </summary>
 internal sealed class RoomPanel
 {
@@ -35,6 +35,9 @@ internal sealed class RoomPanel
     private CollabEngine? _recoveryEngine;
     private bool _showUnsettled;
     private string _recoveryProblem = "";
+    private readonly RoomPanelRenderGate _gate = new();
+    // Los botones del último pintado por su etiqueta («editar:<clave>»): para devolver el foco al que lo tenía.
+    private readonly Dictionary<string, Button> _tagged = new(StringComparer.Ordinal);
 
     public bool HasUnsettled => _recoveryEngine?.Unsettled.Items.Count > 0;
     public event Action? RecoveryChanged;
@@ -71,6 +74,11 @@ internal sealed class RoomPanel
     {
         _timer?.Stop();
         _timer = null;
+        // El panel se cerró: ningún menú suyo sigue abierto. Si quedó algo por pintar, se pinta ya.
+        if (_gate.Reset())
+        {
+            Render(Room.State);
+        }
     }
 
     private async Task RefreshDiagnosticsAsync()
@@ -131,9 +139,48 @@ internal sealed class RoomPanel
 
     public void Render(RoomState state)
     {
+        // Repintar destruye los botones: cerraba el menú «…» a medio elegir y quitaba el foco del teclado con cada aviso.
+        if (!_gate.ShouldRender(RoomPanelView.Signature(state, _notices, _recoveryEngine?.Unsettled.Items ?? [], _showUnsettled, _recoveryProblem, _collab.DefaultRole)))
+        {
+            return;
+        }
+
+        (string Tag, FocusState How)? focused = Focused();
+        _tagged.Clear();
         _root.Children.Clear();
         _diagnosisText = null;
         _copyDiagnosis = null;
+        Build(state);
+        if (focused is { } had && _tagged.TryGetValue(had.Tag, out Button? again))
+        {
+            // Recién creado todavía no admite el foco: se le da al cargarse, igual que lo tenía (teclado o ratón).
+            again.Loaded += (_, _) => again.Focus(had.How);
+        }
+    }
+
+    /// <summary>El botón del panel que tiene el foco (su etiqueta y cómo lo tiene); <c>null</c> si el foco está en otra parte.</summary>
+    private (string Tag, FocusState How)? Focused()
+    {
+        if (_root.XamlRoot is not { } xamlRoot || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(xamlRoot) is not Button { Tag: string tag } button)
+        {
+            return null;
+        }
+
+        return _tagged.TryGetValue(tag, out Button? known) && ReferenceEquals(known, button) && button.FocusState != FocusState.Unfocused
+            ? (tag, button.FocusState)
+            : null;
+    }
+
+    /// <summary>Apunta el botón con su etiqueta estable (la misma en cada pintado) para poder devolverle el foco.</summary>
+    private Button Tagged(Button button, string tag)
+    {
+        button.Tag = tag;
+        _tagged[tag] = button;
+        return button;
+    }
+
+    private void Build(RoomState state)
+    {
         RenderUnsettled();
         if (state.Phase == RoomPhase.Closed)
         {
@@ -151,7 +198,7 @@ internal sealed class RoomPanel
             _root.Children.Add(InviteDialog.Hint(hostNotice));
             if (RoomRecoveryView.CanTakeHost(state, state.StandbyKey))
             {
-                var takeHost = new Button { Content = "Tomar el anfitrión" };
+                var takeHost = Tagged(new Button { Content = "Tomar el anfitrión" }, "tomar");
                 takeHost.Click += (_, _) => UiTask.Run(() => RunAsync(Room.TakeHostAsync()));
                 _root.Children.Add(takeHost);
             }
@@ -191,7 +238,7 @@ internal sealed class RoomPanel
             _root.Children.Add(Text("Conexión", FontWeights.SemiBold));
             _diagnosisText = InviteDialog.Hint(_diagnosis.Length > 0 ? _diagnosis : "Midiendo la conexión…");
             _root.Children.Add(_diagnosisText);
-            var copyDiagnosis = new Button { Content = "Copiar diagnóstico", IsEnabled = _diagnosis.Length > 0 };
+            var copyDiagnosis = Tagged(new Button { Content = "Copiar diagnóstico", IsEnabled = _diagnosis.Length > 0 }, "copiar");
             _copyDiagnosis = copyDiagnosis;
             copyDiagnosis.Click += (_, _) =>
             {
@@ -207,20 +254,20 @@ internal sealed class RoomPanel
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (state.IsHost && state.Phase == RoomPhase.Hosting)
         {
-            var invite = new Button { Content = "Invitar a otras personas…" };
+            var invite = Tagged(new Button { Content = "Invitar a otras personas…" }, "invitar");
             invite.Click += (_, _) => UiTask.Run(_invite());
             actions.Children.Add(invite);
         }
 
         if (state.Phase != RoomPhase.Ended)
         {
-            var leave = new Button { Content = state.IsHost ? "Cerrar la sala para todos" : "Salir de la sala" };
+            var leave = Tagged(new Button { Content = state.IsHost ? "Cerrar la sala para todos" : "Salir de la sala" }, "salir");
             leave.Click += (_, _) => UiTask.Run(LeaveAsync(state.IsHost));
             actions.Children.Add(leave);
         }
         else
         {
-            var done = new Button { Content = "Entendido" };
+            var done = Tagged(new Button { Content = "Entendido" }, "entendido");
             done.Click += (_, _) => UiTask.Run(Room.LeaveAsync());
             actions.Children.Add(done);
         }
@@ -248,9 +295,13 @@ internal sealed class RoomPanel
             card.Children.Add(InviteDialog.Hint($"Hay {pending} personas esperando."));
         }
 
-        var edit = new Button { Content = "Dejar entrar para editar" };
-        var view = new Button { Content = "Dejar entrar solo para mirar" };
-        var reject = new Button { Content = "Rechazar" };
+        var edit = Tagged(new Button { Content = "Dejar entrar para editar" }, "editar:" + request.Key);
+        var view = Tagged(new Button { Content = "Dejar entrar solo para mirar" }, "mirar:" + request.Key);
+        var reject = Tagged(new Button { Content = "Rechazar" }, "rechazar:" + request.Key);
+        // Con varias tarjetas, el nombre accesible dice a quién se deja entrar.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, RoomPanelView.ApproveEditName(request.Alias));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, RoomPanelView.ApproveViewName(request.Alias));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reject, RoomPanelView.RejectName(request.Alias));
         (_collab.DefaultRole == Rol.Editar ? edit : view).Style = ThemeResources.Style("AccentButtonStyle");
         edit.Click += (_, _) => Act(Room.ApproveAsync(request.Key, Rol.Editar));
         view.Click += (_, _) => Act(Room.ApproveAsync(request.Key, Rol.Mirar));
@@ -289,9 +340,18 @@ internal sealed class RoomPanel
         grid.Children.Add(text);
         if (state.IsHost && !member.IsMe && state.Phase == RoomPhase.Hosting)
         {
-            var more = new Button { Content = "…", Padding = new Thickness(8, 2, 8, 2) };
+            var more = Tagged(new Button { Content = "…", Padding = new Thickness(8, 2, 8, 2) }, "mas:" + member.Key);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, $"Opciones de {member.Alias}");
             var menu = new MenuFlyout();
+            // Con el menú abierto el panel no se repinta (lo cerraría a medio elegir): lo que llegue se pinta al cerrarlo.
+            menu.Opened += (_, _) => _gate.Hold();
+            menu.Closed += (_, _) =>
+            {
+                if (_gate.Release())
+                {
+                    Render(Room.State);
+                }
+            };
             var role = new MenuFlyoutItem { Text = member.Role == Rol.Editar ? "Cambiar a solo mirar" : "Cambiar a puede editar" };
             role.Click += (_, _) => Act(Room.SetRoleAsync(member.Key, member.Role == Rol.Editar ? Rol.Mirar : Rol.Editar));
             var kick = new MenuFlyoutItem { Text = "Expulsar de la sala…" };
@@ -340,7 +400,7 @@ internal sealed class RoomPanel
             return;
         }
 
-        var show = new Button { Content = RoomRecoveryView.UnsettledCount(items.Count) };
+        var show = Tagged(new Button { Content = RoomRecoveryView.UnsettledCount(items.Count) }, "no-entraron");
         show.Click += (_, _) =>
         {
             _showUnsettled = !_showUnsettled;
@@ -355,7 +415,8 @@ internal sealed class RoomPanel
             var card = new StackPanel { Spacing = 8 };
             card.Children.Add(Text(item.Description, FontWeights.SemiBold));
             card.Children.Add(InviteDialog.Hint(item.Reason));
-            var keep = new Button { Content = "Conservar como nuevo" };
+            var keep = Tagged(new Button { Content = "Conservar como nuevo" }, "conservar:" + item.Id);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(keep, RoomPanelView.KeepName(item.Description));
             keep.Click += (_, _) => UiTask.Run(() =>
             {
                 bool kept = ReferenceEquals(engine, _collab.Engine) && engine.KeepUnsettled(item.Id);
@@ -363,7 +424,8 @@ internal sealed class RoomPanel
                 Render(Room.State);
                 return Task.CompletedTask;
             });
-            var discard = new Button { Content = "Descartar" };
+            var discard = Tagged(new Button { Content = "Descartar" }, "descartar:" + item.Id);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(discard, RoomPanelView.DiscardName(item.Description));
             discard.Click += (_, _) => UiTask.Run(() => DiscardUnsettledAsync(engine, item));
             card.Children.Add(keep);
             card.Children.Add(discard);
