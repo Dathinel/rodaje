@@ -46,7 +46,7 @@
                                 AutomationProperties.Name="Guardar como preset"
                                 ToolTipService.ToolTip="Guardar los filtros de imagen del clip como preset propio (queda en «Mis filtros» y se puede publicar en un paquete)" />
                     </Grid>
-                    <ListView x:Name="List" Visibility="Collapsed" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="220"
+                    <ListView x:Name="List" KeyDown="OnListKeyDown" Visibility="Collapsed" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="220"
                               CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnDragItemsCompleted"
                               SelectionChanged="OnListSelectionChanged">
                         <ListView.ItemContainerStyle>
@@ -108,7 +108,7 @@
                                                   AutomationProperties.Name="Comparar sin este efecto" />
                                     <Button Grid.Column="5" Style="{StaticResource ToolButtonStyle}" Width="24" Height="24" Content="&#xE711;"
                                             FontSize="{StaticResource IconSmallFontSize}" Tag="{x:Bind EffectId}" Click="OnRemoveClick"
-                                            ToolTipService.ToolTip="Quitar" AutomationProperties.Name="Quitar" />
+                                            ToolTipService.ToolTip="Quitar (Supr)" AutomationProperties.Name="Quitar" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

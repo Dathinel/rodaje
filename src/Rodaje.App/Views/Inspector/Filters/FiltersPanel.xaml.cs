@@ -3,6 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Effects;
@@ -418,6 +419,7 @@ internal sealed partial class FiltersPanel : UserControl, IEditorView
             note = ("Está desactivado: los cambios se guardan pero no se ven. " + note).Trim();
         }
 
+        note = KeyframeHint.Prepend(note, inside, keyframes > 0);
         DetailsNote.Text = note;
         DetailsNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowLut(effect);
@@ -635,6 +637,19 @@ internal sealed partial class FiltersPanel : UserControl, IEditorView
         }
     }
 
+    private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Delete || e.Handled || List.SelectedItem is not FilterItem item
+            || FocusManager.GetFocusedElement(XamlRoot) is TextBox or RichEditBox or PasswordBox)
+        {
+            return;
+        }
+
+        string id = item.EffectId;
+        e.Handled = true;
+        DispatcherQueue.RunAfterEvent(() => Remove(id));
+    }
+
     private void OnListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updating || List.SelectedItem is not FilterItem item || item.EffectId == _effectId)
@@ -681,20 +696,30 @@ internal sealed partial class FiltersPanel : UserControl, IEditorView
         }
     }
 
-    private void OnRemoveClick(object sender, RoutedEventArgs e) => DispatcherQueue.RunAfterEvent(() => Remove(sender));
-
-    private void Remove(object sender)
+    private void OnRemoveClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string effectId })
+        if (sender is FrameworkElement { Tag: string id })
         {
-            if (Targets().Count > 1 && _services is not null && SameFilter(effectId) is { Count: > 0 } toRemove)
-            {
-                _services.Session.Execute(Edits.RemoveEffectFromClips(_services.Session.SequenceId, toRemove.ConvertAll(t => (t.Clip.Id, t.EffectId))));
-                Refresh();
-                return;
-            }
+            DispatcherQueue.RunAfterEvent(() => Remove(id));
+        }
+    }
 
+    private void Remove(string effectId)
+    {
+        int index = Items.ToList().FindIndex(i => i.EffectId == effectId);
+        if (Targets().Count > 1 && _services is not null && SameFilter(effectId) is { Count: > 0 } toRemove)
+        {
+            _services.Session.Execute(Edits.RemoveEffectFromClips(_services.Session.SequenceId, toRemove.ConvertAll(t => (t.Clip.Id, t.EffectId))));
+            Refresh();
+        }
+        else
+        {
             Run((sequence, clip) => Edits.RemoveEffect(sequence, clip, effectId));
+        }
+
+        if (index >= 0 && Items.Count > 0)
+        {
+            List.SelectedIndex = Math.Min(index, Items.Count - 1);
         }
     }
 

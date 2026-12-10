@@ -2,6 +2,10 @@
 
 Efectos, color, máscaras, croma y recorte. Todo se calcula en la GPU, se ve al instante en el visor y se anima con keyframes. La exportación compone siempre a resolución completa.
 
+El clic derecho sobre la imagen del visor abre captura, exportación de fotograma, pantalla completa, otra pantalla, zonas seguras, antes y después, monitores y zoom. Durante la edición de máscaras, seguimiento, recorte, zonas o texto, el visor deja el gesto a esa edición. En pantalla completa, mueve el ratón para mostrar la barra: incluye fotograma anterior y siguiente, captura y salir. Esc también sale.
+
+El zoom elegido («Ajustar», «50 %» o «100 %») se recuerda al volver a abrir Rodaje. «100 %» muestra los píxeles del proyecto a tamaño real: una imagen 4K puede no caber en el visor; elige «Ajustar» para verla entera. «Monitores de imagen», «Antes y después» y «Zonas seguras» también están en **Ver** y admiten una tecla propia en **Atajos de teclado**; vienen sin tecla de fábrica.
+
 ## Dónde está cada cosa
 
 - **Propiedades** (panel derecho): la transformación del clip en secciones plegables: «Posición y tamaño» (X, Y, escala, ancho, alto, rotación y voltear), «Ancla e inclinación», «Opacidad y mezcla» (opacidad y modo de mezcla), «Desenfoque de movimiento», «Animaciones», «Gráfica» y «Audio». Ver [Transformar y animar](#transformar-y-animar). Transformar y el Modo de mezcla se editan exclusivamente aquí; no se duplican en la pila de Filtros.
@@ -11,6 +15,8 @@ Efectos, color, máscaras, croma y recorte. Todo se calcula en la GPU, se ve al 
 - Biblioteca › **Efectos** (viñeta, desenfoque, nitidez, recortar, croma, estabilizar…) y **Filtros** (Color y LUT, Ruedas de color, Curvas y los looks de los paquetes): doble clic o arrastrar al clip los aplica.
 
 Cada parámetro va en una fila: etiqueta, deslizador, valor con unidad, rombo de keyframe y restablecer. Por debajo de 340 px de ancho el deslizador baja a una segunda línea. **Arrastra la etiqueta** a los lados para cambiar el valor (Mayús: fino; Ctrl: grueso); doble clic en ella lo restablece.
+
+Con una fila elegida en Filtros, Máscaras o Seguimiento, **Supr** la quita y **Ctrl+Z** la recupera. En Máscaras y Seguimiento, clic derecho sobre la fila abre el mismo menú que «⋯». Los campos de texto conservan Supr para editar lo escrito. Si un parámetro animado queda gris porque el cursor está fuera del clip, la nota del panel indica que debes llevarlo dentro.
 
 **La pila de filtros.** Arrastra una fila por su asa para cambiar el orden (se aplican de arriba abajo). El ojo apaga el filtro; **A/B** lo apaga solo en el visor para comparar, sin tocar el proyecto ni la exportación. Los puntos a la derecha dicen cuánto pesa en la GPU (la ayuda da los milisegundos por cuadro en tu resolución).
 

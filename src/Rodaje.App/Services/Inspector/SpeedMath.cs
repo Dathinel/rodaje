@@ -115,7 +115,12 @@ public static class SpeedMath
 
     /// <summary>Lee «1,5×», «1.5», «x2» o «150 %»; fuera de 0,1×–100× se lleva al borde. Nulo si no es un número positivo.</summary>
     public static Rational? ParseRate(string? text)
+        => ParseRate(text, out _);
+
+    /// <summary>Indica también si el número escrito se llevó al límite permitido.</summary>
+    public static Rational? ParseRate(string? text, out bool clamped)
     {
+        clamped = false;
         if (text is null)
         {
             return null;
@@ -129,7 +134,9 @@ public static class SpeedMath
             return null;
         }
 
-        value = Math.Clamp(percent ? value / 100 : value, 0.1, 100);
+        value = percent ? value / 100 : value;
+        clamped = value is < 0.1 or > 100;
+        value = Math.Clamp(value, 0.1, 100);
         return new Rational((long)Math.Round(value * 10_000), 10_000);
     }
 

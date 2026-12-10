@@ -21,7 +21,7 @@ namespace Rodaje.App.Views.Voice;
 /// </summary>
 internal static class VoiceDialog
 {
-    private static VoiceSettings _last = new("");
+    private static string _lastText = "";
 
     public static async Task ShowAsync(EditorServices services, LongActionScope? scope = null)
     {
@@ -39,7 +39,7 @@ internal static class VoiceDialog
         }
 
         (Core.Model.Clip Clip, VoiceSettings Settings)? existing = session.SelectedGeneratedVoice();
-        VoiceSettings start = existing?.Settings ?? (_last with { Text = session.SelectedClipText() ?? _last.Text });
+        VoiceSettings start = existing?.Settings ?? services.Settings.Current.Voice.ToSettings(session.SelectedClipText() ?? _lastText);
 
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
         var text = new TextBox
@@ -276,7 +276,9 @@ internal static class VoiceDialog
             return;
         }
 
-        _last = done.Settings;
+        services.Settings.Current.Voice.CopyFrom(done.Settings);
+        _lastText = done.Settings.Text;
+        services.Settings.SaveIfChanged();
         string folder = GeneratedMedia.Folder(session.FilePath, services.Settings.Current.GeneratedMediaFolder);
         string wav;
         try

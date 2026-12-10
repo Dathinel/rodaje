@@ -36,6 +36,8 @@ internal sealed partial class PlayerView
         _overlayTimer.Interval = TimeSpan.FromMilliseconds(250);
         _overlayTimer.Tick += (_, _) => UpdateOverlay();
         ViewerArea.AddHandler(PointerMovedEvent, new PointerEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
+        FullScreenControls.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
+        FullScreenControls.AddHandler(KeyDownEvent, new KeyEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
         FullScreenControls.PointerEntered += (_, _) => _overlay.Hovered = true;
         FullScreenControls.PointerExited += (_, _) => _overlay.Hovered = false;
         services.Session.TransportChanged += (_, _) =>

@@ -71,11 +71,9 @@
                     </DropDownButton.Flyout>
                 </DropDownButton>
                 <ToggleButton x:Name="CompareButton" Style="{StaticResource ToolToggleButtonStyle}" Content="&#xE89F;"
-                              FontFamily="{StaticResource IconFontFamily}" Click="OnCompareClick" AutomationProperties.Name="Antes y después"
-                              ToolTipService.ToolTip="Antes y después: divide la imagen con una cortina; a la izquierda se ve sin color, LUT, ruedas ni curvas (solo vista previa)" />
+                              FontFamily="{StaticResource IconFontFamily}" Click="OnCompareClick" AutomationProperties.Name="Antes y después" />
                 <ToggleButton x:Name="ScopesButton" Style="{StaticResource ToolToggleButtonStyle}" Content="&#xE9D2;"
-                              FontFamily="{StaticResource IconFontFamily}" Click="OnScopesClick" AutomationProperties.Name="Monitores de imagen"
-                              ToolTipService.ToolTip="Monitores de imagen: forma de onda, desfile RGB, vectorscopio e histograma" />
+                              FontFamily="{StaticResource IconFontFamily}" Click="OnScopesClick" AutomationProperties.Name="Monitores de imagen" />
                 <Button x:Name="CaptureButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE722;" Click="OnCaptureClick"
                         AutomationProperties.Name="Capturar fotograma" />
                 <Button x:Name="FullScreenButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE740;" Click="OnFullScreenClick" />
@@ -94,7 +92,7 @@
                 rectángulo (ViewerGeometry), en píxeles físicos enteros. El render pinta la imagen sobre el gris del visor;
                 el contorno marca su forma real y el aviso del visor vacío va dentro de ella.
             -->
-            <Grid x:Name="Stage" Margin="8">
+            <Grid x:Name="Stage" Margin="8" ContextRequested="OnViewerContextRequested">
                 <SwapChainPanel x:Name="VideoPanel" x:FieldModifier="internal" DoubleTapped="OnVideoDoubleTapped"
                                 PointerPressed="OnVideoPointerPressed" PointerMoved="OnVideoPointerMoved"
                                 PointerReleased="OnVideoPointerReleased" PointerCaptureLost="OnVideoPointerCaptureLost" />
@@ -180,10 +178,22 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="OverlayPlayButton" Style="{StaticResource AccentButtonStyle}" Width="40" Height="30" MinHeight="0" Padding="0"
-                        FontFamily="{StaticResource IconFontFamily}" FontSize="{StaticResource IconFontSize}" Click="OnPlay"
-                        AutomationProperties.Name="Reproducir o pausar" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="OverlayPreviousButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE892;" Click="OnPreviousFrame"
+                            AutomationProperties.Name="Fotograma anterior" />
+                    <Button x:Name="OverlayPlayButton" Style="{StaticResource AccentButtonStyle}" Width="40" Height="30" MinHeight="0" Padding="0"
+                            FontFamily="{StaticResource IconFontFamily}" FontSize="{StaticResource IconFontSize}" Click="OnPlay"
+                            AutomationProperties.Name="Reproducir o pausar" />
+                    <Button x:Name="OverlayNextButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE893;" Click="OnNextFrame"
+                            AutomationProperties.Name="Fotograma siguiente" />
+                </StackPanel>
+                <Button x:Name="OverlayCaptureButton" Grid.Column="4" Style="{StaticResource ToolButtonStyle}" Content="&#xE722;" Click="OnCaptureClick"
+                        AutomationProperties.Name="Capturar fotograma" />
+                <Button x:Name="OverlayExitButton" Grid.Column="5" Style="{StaticResource ToolButtonStyle}" Content="&#xE73F;" Click="OnFullScreenClick"
+                        AutomationProperties.Name="Salir de pantalla completa" />
                 <TextBlock x:Name="OverlayPosition" Grid.Column="1" Style="{StaticResource TimecodeTextStyle}" VerticalAlignment="Center"
                            Foreground="{StaticResource AccentBrush}" />
                 <Slider x:Name="OverlaySeek" Grid.Column="2" Minimum="0" Maximum="1" StepFrequency="0.0001" VerticalAlignment="Center"

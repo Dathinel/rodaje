@@ -400,7 +400,7 @@ internal sealed partial class DynamicsPanel : UserControl, IEditorView
 
         if (editor.Owner?.Kind == DynamicsOwnerKind.Clip && !editor.KeyframeTime().Inside && keyframes > 0)
         {
-            parts.Add("El cursor está fuera del clip: lleva el cursor dentro para ajustar sus keyframes.");
+            parts.Add(KeyframeHint.OutsideClip);
         }
 
         if (editor.Sidechain is { Length: > 0 } key && sequence.FindTrack(key) is { Muted: true })

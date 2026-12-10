@@ -47,7 +47,7 @@
             <StackPanel>
                 <inspector:InspectorSection x:Name="ListSection" Key="seguimiento-lista" Title="Seguimientos del clip">
                     <StackPanel>
-                        <ListView x:Name="List" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="200" SelectionChanged="OnListSelectionChanged">
+                        <ListView x:Name="List" KeyDown="OnListKeyDown" ContextRequested="OnListContextRequested" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="200" SelectionChanged="OnListSelectionChanged">
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem">
                                     <Setter Property="Padding" Value="8,0,4,0" />
@@ -58,7 +58,7 @@
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="local:TrackItem">
-                                    <Grid ColumnSpacing="8">
+                                    <Grid ColumnSpacing="8" Background="Transparent" Tag="{x:Bind EffectId}" ContextRequested="OnItemContextRequested">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />

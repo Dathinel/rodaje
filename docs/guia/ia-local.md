@@ -56,6 +56,10 @@ Mientras una acción corre, su botón gira con el porcentaje y la barra de aviso
 
 **Texto a voz.** Escribe o pega el texto («[pausa 1]» mete un silencio de 1 s) o usa «Usar el texto del clip seleccionado». Idioma (español de España o de Latinoamérica, portugués de Brasil, inglés de EE. UU. o del Reino Unido), voz (34, marcadas «(mujer)» u «(hombre)»), velocidad (0,5× a 2×), tono (±6 semitonos), pausa entre frases y en comas; «Escuchar» antes de «Insertar en el cursor». Deja un WAV en la carpeta de medios generados y un clip «Voz: …» en la primera pista de audio libre o en una nueva «Voz». Con el clip de voz seleccionado, el mismo diálogo ofrece «Regenerar».
 
+Rodaje recuerda entre sesiones el idioma usado para transcribir, el destino de traducción y los ajustes de la voz (idioma, voz, velocidad, tono y pausas). El guion no se guarda en las preferencias. Si una voz ya no está disponible, se elige la primera disponible; al regenerar un clip se usan los ajustes de ese clip.
+
+«Quitar fondo» recuerda la calidad aceptada y «Reencuadre automático», el sujeto y la suavidad aceptados durante la sesión. Cancelar no cambia esas preferencias; al cerrar Rodaje vuelven a los valores de fábrica.
+
 **Reducir ruido.** Selecciona el clip; escucha «A: original» / «B: limpio», elige «Cuánto ruido se quita» (hasta 48 dB) y dónde se guarda el archivo limpio. Crea «<nombre> (sin ruido)» en la biblioteca y el clip pasa a usarlo; el original queda intacto. Límite: una hora.
 
 **Bajar música bajo la voz** (ducking). Ver [Audio](audio.md#bajar-música-bajo-la-voz-ducking). Con «Audio con IA» instalado detecta la voz con Silero; sin él, por la energía del audio.

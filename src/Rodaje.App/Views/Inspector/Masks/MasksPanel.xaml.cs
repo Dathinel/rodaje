@@ -353,6 +353,8 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
         _edgeRows!.Build(BuiltInEffects.Mask, edge, context);
         var editingTargets = EditingTargets();
         int keyframes = _boxRows.Show(clip, mask.Id, editingTargets) + _edgeRows.Show(clip, mask.Id, editingTargets);
+        ShapeNote.Text = KeyframeHint.Prepend(ShapeNote.Text, _editor.IsPlayheadInside(clip), keyframes > 0 || MaskGeometry.IsShapeAnimated(mask));
+        ShapeNote.Visibility = ShapeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShapeSection.KeyframeSummary = keyframes == 0 ? "" : KeyframeDialog.Count(keyframes);
         ShowWeight(spec.Shape, points, session.SelectedMaskVertices);
         ShowShapeKeys(clip, mask, vertices, at);
@@ -416,6 +418,7 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
             1 => "1 keyframe de forma",
             _ => $"{count} keyframes de forma",
         };
+        KeysText.Text = KeyframeHint.Prepend(KeysText.Text, KeyButton.IsEnabled, count > 0);
         AnimationSection.Summary = count == 0 ? "fija" : KeyframeDialog.Count(count);
     }
 
@@ -519,6 +522,19 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
         return Edits.AddVertexMask(SequenceId, clip.Id, MaskShape.Bezier, x, y, width, height, vertices, "Sujeto como Bézier");
     }
 
+    private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Delete || e.Handled || List.SelectedItem is not MaskItem item
+            || FocusManager.GetFocusedElement(XamlRoot) is TextBox or RichEditBox or PasswordBox)
+        {
+            return;
+        }
+
+        string id = item.EffectId;
+        e.Handled = true;
+        DispatcherQueue.RunAfterEvent(() => Remove(id));
+    }
+
     private void OnListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updating || List.SelectedItem is not MaskItem item || item.EffectId == _maskId)
@@ -551,11 +567,39 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
 
     private void OnItemMenuClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string id } button || CurrentClip() is not { } clip || clip.Effects.Find(m => m.Id == id) is not { } mask)
+        if (sender is FrameworkElement { Tag: string id } anchor)
+        {
+            ShowItemMenu(anchor, id);
+        }
+    }
+
+    private void OnListContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (!args.Handled && !args.TryGetPosition(List, out _) && List.SelectedItem is MaskItem item
+            && List.ContainerFromItem(item) is FrameworkElement anchor)
+        {
+            args.Handled = true;
+            ShowItemMenu(anchor, item.EffectId);
+        }
+    }
+
+    private void OnItemContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (!args.Handled && sender is FrameworkElement { Tag: string id } anchor)
+        {
+            args.Handled = true;
+            ShowItemMenu(anchor, id);
+        }
+    }
+
+    private void ShowItemMenu(FrameworkElement anchor, string id)
+    {
+        if (CurrentClip() is not { } clip || clip.Effects.Find(m => m.Id == id) is not { } mask)
         {
             return;
         }
 
+        List.SelectedItem = Items.FirstOrDefault(i => i.EffectId == id);
         var menu = new MenuFlyout();
         void Item(string text, Action action, bool enabled = true)
         {
@@ -565,7 +609,7 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
             menu.Items.Add(item);
         }
 
-        Item("Renombrar…", () => Rename(button, clip, mask));
+        Item("Renombrar…", () => Rename(anchor, clip, mask));
         var colors = new MenuFlyoutSubItem { Text = "Color" };
         foreach ((string name, string value) in ColorNames)
         {
@@ -596,8 +640,18 @@ internal sealed partial class MasksPanel : UserControl, IEditorView
         Item("Subir", () => Run(Edits.MoveEffect(SequenceId, clip.Id, id, clip.Effects.IndexOf(masks[order - 1]))), order > 0);
         Item("Bajar", () => Run(Edits.MoveEffect(SequenceId, clip.Id, id, clip.Effects.IndexOf(masks[order + 1]))), order < masks.Count - 1);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Quitar", () => RunOnSameMask(id, (clipId, maskId) => Edits.RemoveEffect(SequenceId, clipId, maskId)));
-        menu.ShowAt(button);
+        Item("Quitar (Supr)", () => Remove(id));
+        menu.ShowAt(anchor);
+    }
+
+    private void Remove(string id)
+    {
+        int index = Items.ToList().FindIndex(i => i.EffectId == id);
+        RunOnSameMask(id, (clipId, maskId) => Edits.RemoveEffect(SequenceId, clipId, maskId));
+        if (index >= 0 && Items.Count > 0)
+        {
+            List.SelectedIndex = Math.Min(index, Items.Count - 1);
+        }
     }
 
     private void Rename(FrameworkElement anchor, Clip clip, EffectInstance mask)

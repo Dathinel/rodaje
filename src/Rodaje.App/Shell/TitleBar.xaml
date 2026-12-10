@@ -151,6 +151,9 @@
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Mezclador" Tag="view.mixer" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Pantalla completa" Tag="view.playerFullScreen" Click="OnActionClick" />
+                <MenuFlyoutItem AutomationProperties.Name="Monitores de imagen" Text="Monitores de imagen" Tag="view.scopes" Click="OnActionClick" />
+                <MenuFlyoutItem AutomationProperties.Name="Antes y después" Text="Antes y después" Tag="view.compare" Click="OnActionClick" />
+                <MenuFlyoutItem AutomationProperties.Name="Zonas seguras" Text="Zonas seguras" Tag="view.safeAreas" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Visor en otra pantalla" Tag="view.secondScreen" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Acercar" Tag="timeline.zoomIn" Click="OnActionClick" />
