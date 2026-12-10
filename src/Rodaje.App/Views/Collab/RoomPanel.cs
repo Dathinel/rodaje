@@ -159,7 +159,7 @@ internal sealed class RoomPanel
 
         foreach (RoomRequest request in state.Requests)
         {
-            _root.Children.Add(RequestCard(request, state.Requests.Count));
+            _root.Children.Add(RequestCard(request, state.Requests.Count, CollabNames.AliasTaken(request.Alias, request.Key, state.Members)));
         }
 
         if (state.Members.Count > 0)
@@ -237,11 +237,16 @@ internal sealed class RoomPanel
         _ => "Abriendo la sala…",
     };
 
-    private Border RequestCard(RoomRequest request, int pending)
+    private Border RequestCard(RoomRequest request, int pending, bool aliasTaken)
     {
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(Text($"{request.Alias} quiere entrar", FontWeights.SemiBold, ThemeResources.Size("TitleFontSize")));
         card.Children.Add(Text("Palabras de comprobación: " + request.Phrase, FontWeights.SemiBold));
+        if (aliasTaken)
+        {
+            card.Children.Add(Text($"Ya hay alguien en la sala que se llama {request.Alias}, con otras palabras de comprobación. Puede ser otra persona: compara las palabras antes de aceptar.", FontWeights.SemiBold));
+        }
+
         card.Children.Add(InviteDialog.Hint("Acepta solo si conoces a esta persona y las palabras de comprobación coinciden con las que ella ve."));
         if (pending > 1)
         {

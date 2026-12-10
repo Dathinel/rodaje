@@ -275,7 +275,9 @@ public sealed partial class OriginalShareHost : IDisposable
             return false;
         }
 
-        string alias = _room.State.Members.FirstOrDefault(m => m.Key == from)?.Alias ?? "Alguien";
+        // Si otra persona de la sala se llama igual, el nombre va con las cuatro palabras de quien pide.
+        IReadOnlyList<RoomMember> members = _room.State.Members;
+        string alias = members.FirstOrDefault(m => m.Key == from) is { } member ? CollabNames.Label(member, members) : "Alguien";
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(_token);
         limit.CancelAfter(ApprovalTimeout);
         Task signals = SignalWaitingAsync(from, hash, limit.Token);

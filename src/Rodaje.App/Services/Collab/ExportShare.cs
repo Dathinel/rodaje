@@ -461,7 +461,7 @@ public sealed partial class ExportShareHost : IDisposable
 
         ThrowIfGuestCancelled(tracked);
 
-        HostExportApproval approval = new(member.Alias, Describe(ask.FileName, settings, sequence, ask.Range));
+        HostExportApproval approval = new(CollabNames.Label(member, _room.State.Members), Describe(ask.FileName, settings, sequence, ask.Range));
         if (Approve is not { } approve || !await approve(approval).ConfigureAwait(false))
         {
             throw new AskException("rechazada", "Quien hospeda la sala no aceptó la exportación.");
