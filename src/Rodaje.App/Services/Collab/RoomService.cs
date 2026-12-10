@@ -519,6 +519,7 @@ public sealed class RoomService : IAsyncDisposable
                 Notify($"{who} canceló su solicitud o se desconectó antes de que decidieras.", false);
             }
         });
+        s.IntentoVetado += r => OnSala(s, () => Notify(CollabMessages.VetoedRetry(r.Alias), false));
         s.MiembroEntra += m => OnSala(s, () =>
         {
             Publish(Refreshed);

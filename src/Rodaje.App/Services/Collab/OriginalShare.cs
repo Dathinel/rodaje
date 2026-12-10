@@ -209,7 +209,23 @@ public sealed partial class OriginalShareHost : IDisposable
                 return;
             }
 
-            OriginalFile? file = await FindAsync(hash).ConfigureAwait(false);
+            OriginalFile? file;
+            using (CancellationTokenSource searching = CancellationTokenSource.CreateLinkedTokenSource(_token))
+            {
+                // Buscar por huella lee enteros los medios que no estén ya leídos: mientras, el invitado oye que el
+                // pedido sigue en pie (su espera se reinicia con cada aviso).
+                Task signals = SignalWaitingAsync(from, hash, searching.Token);
+                try
+                {
+                    file = await FindAsync(hash).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await searching.CancelAsync().ConfigureAwait(false);
+                    await signals.ConfigureAwait(false);
+                }
+            }
+
             if (file is null)
             {
                 await Fail(from, hash, "Quien hospeda la sala no tiene ese archivo en su equipo, así que no puede mandar el original.").ConfigureAwait(false);
@@ -892,7 +908,7 @@ public static class OriginalNames
 /// (con la caché por ruta, tamaño y fecha de <see cref="MediaManifestBuilder"/>). Una búsqueda cada vez.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "SemaphoreSlim sin AvailableWaitHandle no reserva nada que liberar.")]
-public sealed class ProjectOriginalSource(Func<IReadOnlyList<MediaRef>> media, Func<MediaRef, string> resolvePath, MediaManifestBuilder? builder = null) : IOriginalSource
+public sealed class ProjectOriginalSource(Func<Task<IReadOnlyList<MediaRef>>> media, Func<MediaRef, string> resolvePath, MediaManifestBuilder? builder = null) : IOriginalSource
 {
     private readonly MediaManifestBuilder _builder = builder ?? new MediaManifestBuilder();
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -902,7 +918,7 @@ public sealed class ProjectOriginalSource(Func<IReadOnlyList<MediaRef>> media, F
         await _one.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (await _builder.FindMediaByHashAsync(media(), resolvePath, mediaHash, cancellationToken).ConfigureAwait(false) is not { } found)
+            if (await _builder.FindMediaByHashAsync(await media().ConfigureAwait(false), resolvePath, mediaHash, cancellationToken).ConfigureAwait(false) is not { } found)
             {
                 return null;
             }

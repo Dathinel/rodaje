@@ -197,4 +197,59 @@ public sealed class ProjectShareTests
         Assert.DoesNotContain("..", placeholder, StringComparison.Ordinal);
         Assert.Equal(MediaPlaceholders.MediaFolder + Path.DirectorySeparatorChar + "Windowsxy", placeholder);
     }
+    [SalaFact]
+    public async Task Quien_espera_turno_para_recibir_el_proyecto_oye_que_su_pedido_sigue_vivo()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        await using RoomService second = new(CollabHarness.Env());
+        CollabInvitation again = await host.CreateInviteAsync(TimeSpan.FromMinutes(5));
+        Task joining = second.JoinAsync(again.Link, "Eva", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud de Eva");
+        await host.ApproveAsync(host.State.Requests[0].Key, Dathinel.Sala.Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // El turno de Luis tarda (calcular el manifiesto de un proyecto grande pasa del minuto de espera de Eva).
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int captures = 0;
+        var source = new FakeSource(async () =>
+        {
+            Interlocked.Increment(ref captures);
+            await gate.Task;
+            return Snapshot();
+        });
+        using ProjectShareHost share = new(host, source, host.RoomFolder) { QueueSignal = TimeSpan.FromMilliseconds(200) };
+        int signs = 0;
+        second.DirectReceived += (_, m) =>
+        {
+            if (ShareMessages.Type(m) == ShareMessages.Preparing)
+            {
+                Interlocked.Increment(ref signs);
+            }
+        };
+
+        await guest.SendDirectAsync(ShareMessages.Make(ShareMessages.Ask), guest.HostKey);
+        await CollabHarness.Until(() => Volatile.Read(ref captures) == 1, "la copia de Luis en marcha");
+        List<ShareProgress> seen = [];
+        Task<ReceivedProject> waiting = ProjectShareGuest.ReceiveAsync(second, second.RoomFolder, new SyncProgress<ShareProgress>(seen.Add));
+        await CollabHarness.Until(() => Volatile.Read(ref signs) >= 2, "las señales de vida de quien espera turno");
+        Assert.Equal(1, Volatile.Read(ref captures));
+        await CollabHarness.Until(() =>
+        {
+            lock (seen)
+            {
+                return seen.Any(p => p.Text.Contains("en la cola", StringComparison.Ordinal));
+            }
+        }, "el aviso de que espera turno");
+        lock (seen)
+        {
+            // Aún no se prepara nada suyo: antes veía «preparando tus archivos (0 de 1)» con 0 %.
+            Assert.DoesNotContain(seen, p => p.Text.Contains("preparando tus archivos", StringComparison.Ordinal));
+            Assert.All(seen, p => Assert.Null(p.Fraction));
+        }
+
+        gate.TrySetResult();
+        Assert.Equal(7, (await waiting.WaitAsync(TimeSpan.FromSeconds(30))).Seq);
+    }
 }

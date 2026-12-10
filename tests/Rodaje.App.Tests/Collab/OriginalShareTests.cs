@@ -425,4 +425,71 @@ public sealed class OriginalShareTests
             }
         }
     }
+    [SalaFact]
+    public async Task Mientras_quien_hospeda_busca_el_archivo_el_invitado_oye_que_sigue_en_pie()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        (string path, string hash) = Write(host.RoomFolder, 100_000);
+        // Buscar por huella lee enteros los medios que aún no están en la caché: la primera vez tarda.
+        int finds = 0;
+        FakeSource source = new(async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref finds) == 1)
+            {
+                await Task.Delay(1500, cancellationToken);
+            }
+
+            return Original(path);
+        });
+        using OriginalShareHost share = new(host, source, host.RoomFolder,
+            (_, _) => Task.FromResult(OriginalDecision.Send))
+        { ChunkBytes = Chunk, WaitingSignal = TimeSpan.FromMilliseconds(100) };
+
+        // La espera del invitado es más corta que la búsqueda: solo las señales de vida la renuevan.
+        string final = await OriginalShareGuest.RequestAsync(guest, new MediaManifestEntry("m1", "clip-a", 100_000, hash),
+            Path.Combine(guest.RoomFolder, RoomOriginals.FolderName),
+            options: Quick with { AnswerTimeout = TimeSpan.FromMilliseconds(600) }).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(final));
+    }
+
+    [SalaFact]
+    public async Task Un_fallo_de_disco_en_un_original_no_corta_la_cola_ni_pierde_los_que_ya_llegaron()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        (string pathA, string hashA) = Write(host.RoomFolder, 100_000, "clip-a.mp4");
+        (string pathB, string hashB) = Write(host.RoomFolder, 110_000, "clip-b.mp4");
+        (string pathC, string hashC) = Write(host.RoomFolder, 120_000, "clip-c.mp4");
+        Dictionary<string, string> files = new() { [hashA] = pathA, [hashB] = pathB, [hashC] = pathC };
+        FakeSource source = new((asked, _) => Task.FromResult(files.TryGetValue(asked, out string? p) ? Original(p) : null));
+        using OriginalShareHost share = new(host, source, host.RoomFolder,
+            (_, _) => Task.FromResult(OriginalDecision.SendAll))
+        { ChunkBytes = Chunk };
+        RoomOriginals originals = new(guest, guest.RoomFolder,
+            [new MediaManifestEntry("m1", "clip-a", 100_000, hashA), new MediaManifestEntry("m2", "clip-b", 110_000, hashB), new MediaManifestEntry("m3", "clip-c", 120_000, hashC)],
+            options: Quick);
+
+        // El parcial del segundo no se puede escribir (aquí hay una carpeta en su sitio; en un equipo real, el disco lleno
+        // o un antivirus): antes la excepción de disco cortaba la cola y se perdían las rutas de los ya recibidos.
+        string blocked = Path.Combine(originals.MediaFolder, OriginalShareGuest.PartialFolder, hashB + ".parcial");
+        Directory.CreateDirectory(blocked);
+
+        IReadOnlyList<OriginalResult> results = await originals.RequestAllAsync(["m1", "m2", "m3"]).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(3, results.Count);
+        Assert.Equal(File.ReadAllBytes(pathA), File.ReadAllBytes(results[0].Path!));
+        Assert.Null(results[1].Path);
+        Assert.Contains("disco", results[1].Problem ?? "", StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(pathC), File.ReadAllBytes(results[2].Path!));
+
+        // Arreglado el disco, pedirlo otra vez funciona y no deja un «clip-b (2)».
+        Directory.Delete(blocked);
+        string again = await originals.RequestOriginalAsync("m2").WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(Path.Combine(originals.MediaFolder, "clip-b.mp4"), again);
+        Assert.Equal(File.ReadAllBytes(pathB), File.ReadAllBytes(again));
+    }
 }

@@ -18,7 +18,8 @@ public sealed class RoomProxies
 
     private readonly RoomService? _room;
     private readonly string _roomFolder;
-    private readonly Dictionary<string, MediaManifestEntry> _entries = new(StringComparer.Ordinal);
+    // Concurrente: lo que quien hospeda da a conocer después llega por la sala mientras la biblioteca consulta.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MediaManifestEntry> _entries = new(StringComparer.Ordinal);
 
     /// <param name="room">La sala por la que pedir; nula solo en pruebas (entonces <see cref="RequestAsync"/> lanza).</param>
     /// <param name="media">El manifiesto de medios del anfitrión, recibido junto al proyecto.</param>
@@ -32,6 +33,13 @@ public sealed class RoomProxies
         {
             _entries.TryAdd(entry.MediaId, entry);
         }
+    }
+
+    /// <summary>Un medio que quien hospeda dio a conocer después de entrar (lo importó con la sala abierta). No pisa al que ya estaba.</summary>
+    public void Add(MediaManifestEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _entries.TryAdd(entry.MediaId, entry);
     }
 
     /// <summary>Si este medio del proyecto de la sala se puede pedir como copia ligera (está en el manifiesto).</summary>
