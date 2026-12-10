@@ -44,6 +44,11 @@ internal static partial class SelfTestRun
 
         DocWord[] before = [.. panel.Model.Document.Words];
         Time duration = session.Sequence.Duration;
+        // El ripple del texto corre solo la pista del clip: otra pista más larga (los subtítulos del proyecto de la máquina
+        // limpia hostil) deja igual la duración de la secuencia, así que se mide el final de la pista.
+        string trackId = session.MainTrack!.Id;
+        Time TrackEnd() => session.Sequence.GetTrack(trackId).End;
+        Time trackEnd = TrackEnd();
         panel.SelectWordAsClick(1);
         panel.UpdateLayout();
         await Task.Delay(100);
@@ -55,7 +60,7 @@ internal static partial class SelfTestRun
         session.SelectTranscriptWords(panel.Model);
         if (!session.SelectedClipIds.Contains(before[1].ClipId))
             throw new InvalidOperationException("Seleccionar texto no seleccionó su clip.");
-        if (!session.ExecuteTranscript(panel.Model.DeleteSelection(true)) || session.Sequence.Duration >= duration
+        if (!session.ExecuteTranscript(panel.Model.DeleteSelection(true)) || TrackEnd() >= trackEnd
             || !panel.Model.Document.Words.Select(w => w.Text).SequenceEqual(before.Where((_, i) => i != 1).Select(w => w.Text)))
             throw new InvalidOperationException("Borrar texto no quitó exactamente una palabra con ripple.");
 
@@ -64,7 +69,7 @@ internal static partial class SelfTestRun
         if (!panel.HasVisibleRemovedWords)
             throw new InvalidOperationException("Mostrar lo quitado no dibujó la palabra descartada.");
         RemovedTranscriptSpan removed = panel.Model.RemovedWords.Single();
-        if (!session.ExecuteTranscript(panel.Model.Recover(removed)) || session.Sequence.Duration != duration
+        if (!session.ExecuteTranscript(panel.Model.Recover(removed)) || TrackEnd() != trackEnd || session.Sequence.Duration != duration
             || !panel.Model.Document.Words.Select(w => w.Text).SequenceEqual(before.Select(w => w.Text)))
             throw new InvalidOperationException("Recuperar no restauró el texto y la duración.");
         session.Undo();
