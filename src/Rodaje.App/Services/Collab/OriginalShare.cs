@@ -830,19 +830,6 @@ public static class OriginalNames
     private static readonly string[] Reserved =
         ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
 
-    /// <summary>
-    /// Medios que Rodaje abre (o que una cámara entrega) y que la lista de la importación no trae: imágenes de la biblioteca,
-    /// CinemaDNG y RAW de cine. Ninguna es un ejecutable ni un acceso directo.
-    /// </summary>
-    private static readonly HashSet<string> MoreMedia = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".heic", ".heif", ".avif", ".jxl", ".tga", ".dpx", ".exr", ".dng", ".braw", ".r3d", ".mka", ".ogv", ".3g2",
-    };
-
-    /// <summary>La extensión con la que un original recibido puede quedar en el disco tal cual; lo demás gana «.bin».</summary>
-    public static bool IsMediaExtension(string extension) =>
-        WatchedFolderScanner.MediaExtensions.Contains(extension) || MoreMedia.Contains(extension);
-
     /// <summary>«.mp4», «.mov», «.braw»: un punto y de 1 a 10 letras o números ASCII.</summary>
     public static bool IsSafeExtension(string? ext) =>
         ext is { Length: >= 2 and <= 11 } && ext[0] == '.' && ext.Skip(1).All(char.IsAsciiLetterOrDigit);
@@ -882,7 +869,7 @@ public static class OriginalNames
 
         // El nombre y la extensión los dice el anfitrión: lo que no acabe como un medio (.url, .lnk, .exe…) queda inerte.
         string result = clean + ext;
-        return IsMediaExtension(Path.GetExtension(result)) ? result : result + ".bin";
+        return WatchedFolderScanner.MediaExtensions.Contains(Path.GetExtension(result)) ? result : result + ".bin";
     }
 
     /// <summary>«CON», «nul.txt», «Com1.algo»: Windows lo abre como un dispositivo y no como un archivo.</summary>

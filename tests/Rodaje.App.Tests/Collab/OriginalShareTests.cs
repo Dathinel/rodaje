@@ -415,7 +415,7 @@ public sealed class OriginalShareTests
 
         Assert.DoesNotContain(safe, c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
         string final = Path.GetExtension(safe);
-        Assert.True(final == ".bin" || OriginalNames.IsMediaExtension(final), safe);
+        Assert.True(final == ".bin" || Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions.Contains(final), safe);
     }
 
     [Theory]
@@ -427,10 +427,21 @@ public sealed class OriginalShareTests
     [InlineData("placa.exr", ".exr", "placa.exr")]
     [InlineData("pista.mka", "", "pista.mka")]
     [InlineData("toma.r3d", "", "toma.r3d")]
+    [InlineData("toma.ari", "", "toma.ari")]
+    [InlineData("foto.NEF", "", "foto.NEF")]
     [InlineData("toma1.url", "", "toma1.url.bin")]
     [InlineData("toma\u202Egpj.exe", "", "tomagpj.exe.bin")]
     public void Un_medio_conserva_su_nombre_y_lo_demas_gana_bin(string name, string ext, string expected) =>
         Assert.Equal(expected, OriginalNames.SafeFileName(name, ext));
+
+    [Fact]
+    public void Todo_lo_que_importa_Rodaje_llega_con_su_extension()
+    {
+        foreach (string ext in Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions)
+        {
+            Assert.Equal("toma" + ext, OriginalNames.SafeFileName("toma" + ext, ""));
+        }
+    }
 
     [SalaFact]
     public async Task Un_original_con_nombre_de_acceso_directo_no_queda_como_acceso_directo_en_medios()
