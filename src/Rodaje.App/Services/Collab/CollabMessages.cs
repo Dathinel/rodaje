@@ -21,7 +21,7 @@ public static class CollabMessages
     /// <summary>El texto de un fallo de Sala. Los de versión y rechazo los redacta Sala o el anfitrión; aquí se completan.</summary>
     public static string For(SalaException ex) => ex.Codigo switch
     {
-        "rechazado" => "Quien hospeda la sala no te dejó entrar. Si fue un descuido, avísale por mensaje y vuelve a intentarlo con la misma invitación.",
+        "rechazado" => "Quien hospeda la sala no te dejó entrar. Si fue un descuido, avísale por mensaje para que te invite otra vez. Si te sacó de la sala, no podrás volver a entrar en ella hasta que la cierre y abra otra.",
         "version" => string.IsNullOrWhiteSpace(ex.Message)
             ? "Tu versión de Rodaje y la de quien te invitó son distintas. Actualiza la que sea más vieja desde la página de Rodaje y vuelve a probar."
             : ex.Message,
@@ -64,6 +64,10 @@ public static class CollabMessages
     }
 
     public static string Joined(string alias) => $"{alias} entró en la sala.";
+
+    /// <summary>Alguien expulsado intentó volver: quien hospeda no veía nada y creía que no lo había intentado.</summary>
+    public static string VetoedRetry(string alias) =>
+        $"{alias} intentó volver a entrar. Como le expulsaste, no puede entrar en esta sala ni con otra invitación; si quieres que vuelva, cierra la sala y abre otra.";
 
     public static string Left(string alias, string reason) => reason switch
     {

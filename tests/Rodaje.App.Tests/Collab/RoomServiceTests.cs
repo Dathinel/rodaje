@@ -362,4 +362,25 @@ public sealed class RoomServiceTests
         Assert.Contains("componente", ex.Message, StringComparison.Ordinal);
         Assert.Equal(RoomPhase.Closed, svc.State.Phase);
     }
+    [SalaFact]
+    public async Task Un_expulsado_no_vuelve_con_otra_invitacion_y_quien_hospeda_se_entera()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        await host.KickAsync(host.State.Members.Single(m => !m.IsMe).Key);
+        await CollabHarness.Until(() => guest.State.Phase == RoomPhase.Ended, "la expulsión");
+        ConcurrentQueue<RoomNotice> notices = new();
+        host.Noticed += notices.Enqueue;
+
+        // El veto es de la sala, no de la invitación: antes no salía nada en quien hospeda y el expulsado leía
+        // «vuelve a intentarlo con la misma invitación».
+        CollabInvitation again = await host.CreateInviteAsync(TimeSpan.FromMinutes(5));
+        CollabException ex = await Assert.ThrowsAsync<CollabException>(() => guest.JoinAsync(again.Link, "Luis", CollabHarness.TempFolder()));
+
+        Assert.DoesNotContain("misma invitación", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("misma invitación", CollabMessages.For(new SalaException("rechazado", "")), StringComparison.Ordinal);
+        await CollabHarness.Until(() => notices.Any(n => n.Text.Contains("Luis intentó volver", StringComparison.Ordinal)), "el aviso del intento a quien hospeda");
+        Assert.Empty(host.State.Requests);
+    }
 }
