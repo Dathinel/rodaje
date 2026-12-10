@@ -8,6 +8,9 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+### Seguridad
+- **Paquetes:** al instalar, cada archivo del paquete se comprueba contra el tamaño y el CRC que declara el zip; si no coinciden, el paquete se rechaza y no queda nada instalado. Antes dependía de que el lector de .NET fallara, y las versiones nuevas del runtime cortan la entrada en silencio.
+
 ## [1.0.5] - 2026-12-03
 
 ### Añadido

@@ -591,7 +591,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using Stream source = entry.Open();
             using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            CopyLimited(source, target, entry.Length, cancellationToken);
+            CopyLimited(source, target, entry.Length, entry.Crc32, cancellationToken);
             written.Add(path);
         }
 
@@ -724,11 +724,16 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
             : "";
     }
 
-    /// <summary>Copia sin pasar del tamaño declarado: un zip que miente sobre el tamaño no llena el disco.</summary>
-    private static void CopyLimited(Stream source, Stream target, long declared, CancellationToken cancellationToken)
+    /// <summary>
+    /// Copia sin pasar del tamaño declarado (un zip que miente sobre el tamaño no llena el disco) y exige que lo copiado sea
+    /// lo que el zip dice: mismo tamaño y mismo CRC. El lector de .NET no lo comprueba, y según la versión corta en silencio
+    /// la entrada al tamaño declarado.
+    /// </summary>
+    private static void CopyLimited(Stream source, Stream target, long declared, uint declaredCrc, CancellationToken cancellationToken)
     {
         byte[] buffer = new byte[81920];
         long copied = 0;
+        uint crc = uint.MaxValue;
         int read;
         while ((read = source.Read(buffer)) > 0)
         {
@@ -739,8 +744,38 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
                 throw new PackageInstallException("Una entrada del paquete es más grande de lo que declara.");
             }
 
+            for (int i = 0; i < read; i++)
+            {
+                crc = s_crcTable[(byte)(crc ^ buffer[i])] ^ (crc >> 8);
+            }
+
             target.Write(buffer, 0, read);
         }
+
+        if (copied != declared || ~crc != declaredCrc)
+        {
+            throw new PackageInstallException("Una entrada del paquete no coincide con lo que declara.");
+        }
+    }
+
+    // CRC-32 del zip (polinomio 0xEDB88320); a mano para no sumar una dependencia por quince líneas.
+    private static readonly uint[] s_crcTable = BuildCrcTable();
+
+    private static uint[] BuildCrcTable()
+    {
+        uint[] table = new uint[256];
+        for (uint n = 0; n < 256; n++)
+        {
+            uint c = n;
+            for (int k = 0; k < 8; k++)
+            {
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+
+            table[n] = c;
+        }
+
+        return table;
     }
 
     private static bool TryDelete(string directory)
