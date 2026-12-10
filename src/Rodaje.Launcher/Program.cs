@@ -15,7 +15,7 @@ internal static unsafe partial class Program
     private static int Main(string[] args)
     {
         bool wait = args.Any(a => a.Equals("--cli", StringComparison.OrdinalIgnoreCase) ||
-            a.Equals("--guion", StringComparison.OrdinalIgnoreCase) || a.Equals("--mcp", StringComparison.OrdinalIgnoreCase));
+            a.Equals("--guion", StringComparison.OrdinalIgnoreCase));
         string folder = Path.Combine(AppContext.BaseDirectory, AppFolder);
         string exe = Path.Combine(folder, "Rodaje.exe");
         if (!File.Exists(exe))

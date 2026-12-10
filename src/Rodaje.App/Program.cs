@@ -43,12 +43,19 @@ internal static partial class Program
     {
         if (args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
         {
-            using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-            using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
-            using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
-            Console.SetOut(error);
-            Console.SetError(error);
-            return AgentCli.RunAsync(args, input, output, error).GetAwaiter().GetResult();
+            try
+            {
+                using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+                using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+                using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
+                Console.SetOut(error);
+                Console.SetError(error);
+                return AgentCli.RunAsync(args, input, output, error).GetAwaiter().GetResult();
+            }
+            catch (Exception)
+            {
+                return AgentCli.InternalFailure(Console.Out, Console.Error);
+            }
         }
 
         return RunApplication(args);

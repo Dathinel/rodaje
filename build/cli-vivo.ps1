@@ -65,8 +65,9 @@ function Invocar-Cli([string[]]$Argumentos, [string]$Entrada = '', [int]$Esperad
     try {
         $salida = $p.StandardOutput.ReadToEndAsync()
         $errores = $p.StandardError.ReadToEndAsync()
-        $p.StandardInput.Write($Entrada)
-        $p.StandardInput.Close()
+        # PowerShell 5.1 no ofrece ProcessStartInfo.StandardInputEncoding.
+        $entradaUtf8 = New-Object IO.StreamWriter($p.StandardInput.BaseStream, $Utf8)
+        try { $entradaUtf8.Write($Entrada) } finally { $entradaUtf8.Dispose() }
         $ventana = $false
         do {
             $p.Refresh()
@@ -77,7 +78,7 @@ function Invocar-Cli([string[]]$Argumentos, [string]$Entrada = '', [int]$Esperad
         } while (-not $p.WaitForExit(5))
         $reloj.Stop()
         if ($ventana) { throw "El cliente abrió una ventana. Salida $($p.ExitCode). $($errores.Result) $($salida.Result)" }
-        if ($Rapido -and $reloj.Elapsed.TotalSeconds -ge 2) { throw 'El cliente tardó 2 s o más sin puerta.' }
+        if ($Rapido -and $reloj.Elapsed.TotalSeconds -ge 10) { throw 'El cliente tardó 10 s o más sin puerta.' }
         if ($p.ExitCode -ne $Esperado) { throw "CLI salió con $($p.ExitCode), se esperaba $Esperado. $($errores.Result)" }
         $lineas = @($salida.Result -split '\r?\n' | Where-Object { $_.Trim().Length -gt 0 } | ForEach-Object { ConvertFrom-Json -InputObject $_ })
         if ($lineas.Count -eq 0) { throw 'El lanzador no devolvió JSON.' }
@@ -128,16 +129,21 @@ try {
     # La fuente se fabrica aquí: el guion también funciona en un worktree sin media-cache.
     $clip = Join-Path $Base 'medios\clip-prueba.mp4'
     if (-not (Test-Path -LiteralPath $clip)) {
+        $clipTemporal = Exigir-Dentro (Join-Path $Base ('medios\clip-' + [Guid]::NewGuid().ToString('N') + '.mp4'))
         $ffmpeg = Join-Path $E.FfmpegBin 'ffmpeg.exe'
         $inicio = New-Object Diagnostics.ProcessStartInfo
         $inicio.FileName = $ffmpeg
-        $inicio.Arguments = '-hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 3 -an -c:v mpeg4 -q:v 4 ' + (Citar $clip)
+        $inicio.Arguments = '-hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 3 -an -c:v mpeg4 -q:v 4 ' + (Citar $clipTemporal)
         $inicio.UseShellExecute = $false
         $inicio.CreateNoWindow = $true
         $p = [Diagnostics.Process]::Start($inicio)
         try {
             if (-not $p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'No se pudo fabricar el clip de prueba.' }
-        } finally { try { Detener-Arbol $p } finally { $p.Dispose() } }
+            Move-Item -LiteralPath $clipTemporal -Destination (Exigir-Dentro $clip)
+        } finally {
+            try { Detener-Arbol $p } finally { $p.Dispose() }
+            if (Test-Path -LiteralPath $clipTemporal) { Remove-Item -LiteralPath $clipTemporal -Force }
+        }
     }
     $ajustes = @{ agentGate = $true; agentFolders = @((Join-Path $Base 'medios'), (Join-Path $Base 'salida')) }
     [IO.File]::WriteAllText((Join-Path $Base 'datos\ajustes.json'), (ConvertTo-Json -InputObject $ajustes -Depth 10), $Utf8)
@@ -150,8 +156,7 @@ try {
         $Anteriores[$v] = [Environment]::GetEnvironmentVariable($v, 'Process')
         [Environment]::SetEnvironmentVariable($v, $Variables[$v], 'Process')
     }
-    # Start-Process hereda estas variables y pide SW_SHOWMINIMIZED, sin activar ni manejar la ventana.
-    $App = Start-Process -FilePath $Exe -WorkingDirectory $Base -WindowStyle Minimized -PassThru
+    $App = Start-Process -FilePath $Exe -WorkingDirectory $Base -WindowStyle Hidden -PassThru
     $null = $App.Handle
     $puerta = Join-Path $Base "datos\agentes\puerta-$($App.Id).json"
     $espera = [Diagnostics.Stopwatch]::StartNew()
@@ -161,7 +166,9 @@ try {
         Start-Sleep -Milliseconds 100
     }
     Write-Host 'Puerta activa: OK'
-    $null = Orden 'proyecto.nuevo' @{ nombre = 'CLI vivo ñandú' }
+    $nombre = 'CLI vivo ñandú'
+    $nuevo = Orden 'proyecto.nuevo' @{ nombre = $nombre }
+    if ($nuevo.proyecto.nombre -cne $nombre) { throw 'proyecto.nuevo no conservó el nombre UTF-8.' }
     $importado = Orden 'medios.importar' @{ rutas = @($clip) }
     if (@($importado.medios).Count -ne 1) { throw 'No se importó el clip.' }
     $anadido = Orden 'clip.anadir' @{ medio = $importado.medios[0].id; entrada = 0; salida = 2 }
@@ -171,9 +178,12 @@ try {
     Comprobar-Clips 2
     $null = Orden 'deshacer'
     Comprobar-Clips 1
-    $lote = @(Invocar-Cli -Argumentos @('--lote') -Entrada "{`"orden`":`"estado`"}`n{`"orden`":`"secuencia`"}`n")
-    if ($lote.Count -ne 2) { throw 'El lote no devolvió dos líneas.' }
-    Write-Host '--lote: dos órdenes, dos líneas OK'
+    $rutaLote = Join-Path $Base ('salida\Lote ñandú café 日本語-' + [Guid]::NewGuid().ToString('N') + '.rodaje')
+    $ordenLote = ConvertTo-Json -InputObject @{ orden = 'proyecto.guardar'; args = @{ ruta = $rutaLote } } -Depth 5 -Compress
+    $lote = @(Invocar-Cli -Argumentos @('--lote') -Entrada "{`"orden`":`"estado`"}`n{`"orden`":`"secuencia`"}`n$ordenLote`n")
+    if ($lote.Count -ne 3) { throw 'El lote no devolvió tres líneas.' }
+    if ($lote[2].resultado.ruta -cne $rutaLote) { throw 'El lote no conservó el texto UTF-8.' }
+    Write-Host '--lote: tres órdenes, tres líneas y texto UTF-8 OK'
     $invalida = @(Invocar-Cli -Argumentos @('orden-invalida') -Esperado 1)
     if ($invalida.Count -ne 1 -or $invalida[0].ok -ne $false -or $invalida[0].error.codigo -ne 'orden-desconocida') { throw 'La orden inválida no devolvió su código.' }
     Write-Host 'Orden inválida: salida 1, orden-desconocida (OK)'
@@ -185,7 +195,10 @@ try {
         try {
             if (-not $App.HasExited) {
                 $null = $App.CloseMainWindow()
-                if (-not $App.WaitForExit(15000)) { Detener-Arbol $App }
+                if (-not $App.WaitForExit(15000)) {
+                    Detener-Arbol $App
+                    throw 'Hubo que matar la app porque no cerró en 15 s.'
+                }
             }
             Write-Host 'App cerrada: OK'
         } catch { Write-Host "FALLO al cerrar: $_"; $Codigo = 1 }

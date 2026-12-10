@@ -19,7 +19,7 @@ namespace Rodaje.App.Services.Agents;
 /// </summary>
 internal sealed class AgentGate : IAsyncDisposable
 {
-    public const string PipePrefix = "Rodaje.Agentes.";
+    public const string PipePrefix = AgentCli.PipePrefix;
     private const int MaxConnections = 8;
 
     // Tras negar una llamada, lo justo para que salga la respuesta antes de cortar.
