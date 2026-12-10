@@ -1,6 +1,6 @@
 # API para agentes (v1)
 
-Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan por los mismos comandos con deshacer que usa la interfaz: lo que hace un agente se ve en el historial («Agente · …») y se deshace con Ctrl+Z. La decisión es [D-068](decisiones.md); la conexión para cada agente se explica en `guia/agentes.md`.
+Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan por los mismos comandos con deshacer que usa la interfaz: lo que hace un agente se ve en el historial («Agente · …») y se deshace con Ctrl+Z. La decisión es [D-068](decisiones.md); la guía de conexión para cada agente (`guia/agentes.md`) llega con `--mcp`.
 
 `apiVersion`: **1**. Una orden nueva o un argumento opcional nuevo no cambian la versión; quitar o cambiar el sentido de algo, sí.
 
@@ -9,8 +9,8 @@ Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan 
 | Forma | Para qué |
 |---|---|
 | `Rodaje.exe --guion archivo.jsonl` | Pruebas: corre un guion de fondo y sale. Exige `RODAJE_DATOS`. |
-| `Rodaje.exe --cli` | Una orden o un lote, con salida JSON. Con un Rodaje abierto y la puerta activa, los cambios se ven en vivo. |
-| `Rodaje.exe --mcp` | Servidor MCP por stdio. |
+| `Rodaje.exe --cli` | **Todavía no existe.** Una orden o un lote, con salida JSON. Con un Rodaje abierto y la puerta activa, los cambios se ven en vivo. |
+| `Rodaje.exe --mcp` | **Todavía no existe.** Servidor MCP por stdio. |
 
 La puerta de la app abierta es una tubería con nombre que solo existe si se activa en Preferencias. Está apagada por defecto.
 
@@ -18,7 +18,7 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 
 - Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, también `entrada` y `salida` de `clip.anadir`, que son tiempos del origen: deben delimitar un tramo dentro del medio, y una `salida` que al ajustarse pase de su duración por menos de un cuadro se recorta a ella.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
-- Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias, o `--carpeta` de fondo); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
+- Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias; de fondo, las de `--carpeta` cuando existan `--cli` y `--mcp`); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
 - El agente trabaja sobre el proyecto que está abierto, también si lo abrió la persona con medios de fuera de las carpetas autorizadas: puede editarlo y exportarlo (el contenido sale en el video; las rutas, no). Guardarlo como otro archivo sí exige que todos sus medios estén en carpetas autorizadas.
 - `simular: true` aplica la orden sobre una copia del proyecto y devuelve `descripcion` y el número de clips y la duración `antes` y `despues`, sin tocar nada ni dar ids. Solo vale para las órdenes de edición.
 - Las ediciones aparecen en el historial como «Agente · …». Las acciones que dejan un paso (importar, quitar un medio) aparecen con su nombre de siempre, pero `deshacer` también las alcanza.
@@ -106,3 +106,16 @@ La puerta usa el marco del [protocolo de módulos](protocolo-modulos.md) con los
 | `ordenes` | — | El catálogo. |
 | `consultar` | `que`, `args?` | Una consulta. |
 | `ejecutar` | `orden`, `args?`, `simular?`, `confirmar?` | Una edición o una acción. |
+
+## Órdenes previstas
+
+Salen de pasar un proyecto real de 245 clips a otro editor por su API (9-dic). No existen todavía; entran con las demás familias de órdenes:
+
+- `clip.anadir` con `pista` y `t`; `pista.anadir` y `pista.cambiar`.
+- `efecto.parametros` (varios valores, todo o nada, el error nombra el parámetro), `efecto.quitar` y quitar un keyframe.
+- `clip.fundidos`, `clip.volumen`, `titulo.cambiar`, `marcador.poner` y `marcador.quitar`.
+- `proyecto.nuevo` con `ancho`, `alto`, `fps` y `muestreo`.
+- `secuencia` con los efectos y sus parámetros.
+- `cuadro.exportar {t, ruta}`, para comprobar un resultado sin renderizar.
+- Exportar e importar OTIO con la tabla de ids.
+- Análisis largos (estabilizar) como trabajo con estado y cancelación, igual que `exportar` de fondo.
