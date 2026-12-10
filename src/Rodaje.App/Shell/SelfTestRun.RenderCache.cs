@@ -15,7 +15,7 @@ internal static partial class SelfTestRun
     {
         EditorSession session = window.Session;
         RenderCacheHost cache = window.RenderCache;
-        long frames = session.Sequence.Duration.ToFrames(session.Sequence.FrameRate);
+        long frames = RenderCacheScan.FrameCount(session.Sequence);
         if (frames < 4 || session.IsSourceActive)
         {
             return;
