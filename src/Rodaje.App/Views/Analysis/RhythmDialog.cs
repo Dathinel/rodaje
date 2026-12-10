@@ -93,7 +93,7 @@ internal static class RhythmDialog
 
         List<Time> beats = [.. result.Beats.Select(b => ClipAudioMap.ToTimeline(clip, b))];
         int step = 1 << Math.Max(0, every.SelectedIndex);
-        _last = Current();
+        _last = Current() with { Fit = others.Count > 0 ? fit.IsChecked == true : _last.Fit }; // Con la casilla oculta no se olvida lo elegido.
         session.BeginGesture("Ritmo");
         try
         {
