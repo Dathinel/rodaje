@@ -415,12 +415,18 @@ public sealed class OriginalShareTests
 
         Assert.DoesNotContain(safe, c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
         string final = Path.GetExtension(safe);
-        Assert.True(final == ".bin" || Rodaje.App.Services.Media.WatchedFolderScanner.MediaExtensions.Contains(final), safe);
+        Assert.True(final == ".bin" || OriginalNames.IsMediaExtension(final), safe);
     }
 
     [Theory]
     [InlineData("toma 1.MOV", "", "toma 1.MOV")]
     [InlineData("clip-a", ".mp4", "clip-a.mp4")]
+    [InlineData("toma.braw", "", "toma.braw")]
+    [InlineData("foto.HEIC", "", "foto.HEIC")]
+    [InlineData("cuadro_0001", ".dng", "cuadro_0001.dng")]
+    [InlineData("placa.exr", ".exr", "placa.exr")]
+    [InlineData("pista.mka", "", "pista.mka")]
+    [InlineData("toma.r3d", "", "toma.r3d")]
     [InlineData("toma1.url", "", "toma1.url.bin")]
     [InlineData("toma\u202Egpj.exe", "", "tomagpj.exe.bin")]
     public void Un_medio_conserva_su_nombre_y_lo_demas_gana_bin(string name, string ext, string expected) =>
