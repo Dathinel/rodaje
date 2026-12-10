@@ -26,7 +26,8 @@ internal static class ProxyMessages
     public const string Ready = "proxy";
     public const string Failed = "proxy-error";
     public const string Preparing = "proxy-preparando";
-    public const long MaxProxyBytes = 8L << 30;
+    /// <summary>El tope de un blob de Sala (<c>MAX_BLOB</c> en externo/sala/red/src/blobs.rs): la copia ligera viaja en uno solo.</summary>
+    public const long MaxProxyBytes = 4L << 30;
 }
 
 /// <summary>
@@ -48,6 +49,7 @@ public sealed partial class ProxyShareHost : IDisposable
     // Leído una vez: los avisos sueltos pueden llegar después de Dispose, cuando _stop ya no da su token.
     private readonly CancellationToken _token;
     private readonly Dictionary<string, RoomProxy> _made = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _tooBig = new(StringComparer.Ordinal);
     private int _queued;
 
     /// <param name="diagnostic">Cómo leer el diagnóstico de la sala (el de <see cref="RoomService"/> salvo en las pruebas).</param>
@@ -61,6 +63,12 @@ public sealed partial class ProxyShareHost : IDisposable
         _token = _stop.Token;
         room.DirectReceived += OnDirect;
     }
+
+    /// <summary>
+    /// Cada cuánto oye el invitado que su pedido sigue vivo mientras espera turno o el medio se busca y se codifica
+    /// (su espera, <see cref="ProjectShareGuest.AnswerTimeout"/>, se reinicia con cada aviso).
+    /// </summary>
+    public TimeSpan AliveSignal { get; init; } = TimeSpan.FromSeconds(15);
 
     public void Dispose()
     {
@@ -119,7 +127,50 @@ public sealed partial class ProxyShareHost : IDisposable
         return diagnostic.Red.SoloRele || diagnostic.Pares.FirstOrDefault(p => p.Clave == peer)?.Camino != Camino.Directo;
     }
 
+    /// <summary>Lo que oye el invitado cuando la copia ligera no cabe en un blob de la sala.</summary>
+    public const string TooBig = "La copia ligera de este medio pesa más de 4 GB y no se puede enviar por la sala. Pide el original a quien hospeda.";
+
     private async Task ServeAsync(string to, string mediaHash)
+    {
+        // Mientras el pedido espera turno, se busca el medio (leer archivos enteros) o el codificador no avanza, el
+        // invitado oye que sigue vivo: sin estas señales su espera caducaba con el anfitrión trabajando.
+        Alive alive = new();
+        using CancellationTokenSource signalling = CancellationTokenSource.CreateLinkedTokenSource(_token);
+        Task signals = SignalAliveAsync(to, mediaHash, alive, signalling.Token);
+        try
+        {
+            await ServeCoreAsync(to, mediaHash, alive).ConfigureAwait(false);
+        }
+        finally
+        {
+            await signalling.CancelAsync().ConfigureAwait(false);
+            await signals.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>El último avance que se le contó al invitado, para repetirlo en las señales de vida.</summary>
+    private sealed class Alive
+    {
+        public double Fraction;
+    }
+
+    private async Task SignalAliveAsync(string to, string mediaHash, Alive alive, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(AliveSignal, cancellationToken).ConfigureAwait(false);
+                await TellAsync(to, mediaHash, Volatile.Read(ref alive.Fraction)).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Se contestó o se cerró la sala.
+        }
+    }
+
+    private async Task ServeCoreAsync(string to, string mediaHash, Alive alive)
     {
         try
         {
@@ -139,9 +190,17 @@ public sealed partial class ProxyShareHost : IDisposable
         try
         {
             RoomProxy? proxy;
+            bool tooBig;
             lock (_made)
             {
                 _made.TryGetValue(mediaHash, out proxy);
+                tooBig = _tooBig.Contains(mediaHash);
+            }
+
+            if (tooBig)
+            {
+                await Fail(to, mediaHash, TooBig).ConfigureAwait(false);
+                return;
             }
 
             if (proxy is null || !File.Exists(proxy.Path))
@@ -149,7 +208,7 @@ public sealed partial class ProxyShareHost : IDisposable
                 Directory.CreateDirectory(_folder);
                 try
                 {
-                    proxy = await _maker.MakeAsync(mediaHash, _folder, new Throttled(this, to, mediaHash), _stop.Token).ConfigureAwait(false);
+                    proxy = await _maker.MakeAsync(mediaHash, _folder, new Throttled(this, to, mediaHash, alive), _stop.Token).ConfigureAwait(false);
                 }
                 catch (CollabException ex)
                 {
@@ -164,9 +223,23 @@ public sealed partial class ProxyShareHost : IDisposable
                     return;
                 }
 
-                if (!DirectShare.IsInside(_folder, proxy.Path) || proxy.Size is <= 0 or > ProxyMessages.MaxProxyBytes || !MediaManifest.IsHash(proxy.Sha256))
+                if (!DirectShare.IsInside(_folder, proxy.Path) || proxy.Size <= 0 || !MediaManifest.IsHash(proxy.Sha256))
                 {
                     await Fail(to, mediaHash, "No se pudo preparar la copia ligera.").ConfigureAwait(false);
+                    return;
+                }
+
+                if (proxy.Size > ProxyMessages.MaxProxyBytes)
+                {
+                    // No cabe en un blob de Sala y ofrecerlo fallaría siempre: se dice por qué, se recuerda para no
+                    // codificarlo otra vez y se libera el disco.
+                    lock (_made)
+                    {
+                        _tooBig.Add(mediaHash);
+                    }
+
+                    TryDelete(proxy.Path);
+                    await Fail(to, mediaHash, TooBig).ConfigureAwait(false);
                     return;
                 }
 
@@ -197,12 +270,25 @@ public sealed partial class ProxyShareHost : IDisposable
         }
     }
 
-    private sealed class Throttled(ProxyShareHost host, string to, string mediaHash) : IProgress<double>
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Se queda en la carpeta de la sala; no estorba.
+        }
+    }
+
+    private sealed class Throttled(ProxyShareHost host, string to, string mediaHash, Alive alive) : IProgress<double>
     {
         private long _last;
 
         public void Report(double value)
         {
+            Volatile.Write(ref alive.Fraction, Math.Clamp(value, 0, 1));
             long now = Environment.TickCount64;
             if (now - Interlocked.Read(ref _last) < 500 && value < 1)
             {

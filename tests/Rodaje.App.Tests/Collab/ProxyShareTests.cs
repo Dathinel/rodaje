@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Dathinel.Sala;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Collab;
@@ -292,5 +294,78 @@ public sealed class ProxyShareTests
                 add(value);
             }
         }
+    }
+    [Fact]
+    public void El_tope_de_la_copia_ligera_es_el_de_un_blob_de_Sala() =>
+        // MAX_BLOB de externo/sala/red/src/blobs.rs: lo que pese más no se puede ofrecer.
+        Assert.Equal(4L << 30, ProxyMessages.MaxProxyBytes);
+
+    [SalaFact]
+    public async Task Una_copia_ligera_que_no_cabe_en_un_blob_se_explica_y_no_se_vuelve_a_generar()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        string? made = null;
+        FakeMaker maker = new((_, folder) =>
+        {
+            RoomProxy proxy = Write(folder, 1000);
+            made = proxy.Path;
+            return proxy with { Size = (4L << 30) + 1 };
+        });
+        using ProxyShareHost share = new(host, maker, host.RoomFolder);
+
+        for (int i = 0; i < 2; i++)
+        {
+            CollabException ex = await Assert.ThrowsAsync<CollabException>(() =>
+                ProxyShareGuest.RequestAsync(guest, MediaHash, Path.Combine(guest.RoomFolder, "x.mp4")).WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.Contains("más de 4 GB", ex.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1, maker.Calls);
+        Assert.False(File.Exists(made));
+    }
+
+    private sealed class GatedMaker(Task gate) : IRoomProxyMaker
+    {
+        public int Calls;
+
+        public async Task<RoomProxy?> MakeAsync(string mediaHash, string folder, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            await gate.WaitAsync(cancellationToken);
+            return null;
+        }
+    }
+
+    [SalaFact]
+    public async Task Mientras_el_medio_se_busca_o_se_espera_turno_el_invitado_recibe_senales_de_vida()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // Buscar el medio por huella lee archivos enteros antes del primer avance del codificador: aquí no avanza nunca.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        GatedMaker maker = new(gate.Task);
+        using ProxyShareHost share = new(host, maker, host.RoomFolder) { AliveSignal = TimeSpan.FromMilliseconds(200) };
+        string queued = new('b', 64);
+        ConcurrentDictionary<string, int> signs = new(StringComparer.Ordinal);
+        guest.DirectReceived += (_, m) =>
+        {
+            if (ShareMessages.Type(m) == ProxyMessages.Preparing && m.TryGetProperty("sha256", out JsonElement hash))
+            {
+                signs.AddOrUpdate(hash.GetString() ?? "", 1, (_, n) => n + 1);
+            }
+        };
+
+        await guest.SendDirectAsync(ShareMessages.Make(ProxyMessages.Ask, w => w.WriteString("sha256", MediaHash)), guest.HostKey);
+        await CollabHarness.Until(() => Volatile.Read(ref maker.Calls) == 1, "el primer pedido en marcha");
+        await guest.SendDirectAsync(ShareMessages.Make(ProxyMessages.Ask, w => w.WriteString("sha256", queued)), guest.HostKey);
+
+        // Sin estas señales, la espera de 60 s del invitado caducaba con el anfitrión trabajando.
+        await CollabHarness.Until(() => signs.GetValueOrDefault(MediaHash) >= 2, "señales de vida mientras se busca el medio");
+        await CollabHarness.Until(() => signs.GetValueOrDefault(queued) >= 2, "señales de vida de quien espera turno");
+        Assert.Equal(1, Volatile.Read(ref maker.Calls));
+        gate.TrySetResult();
     }
 }
