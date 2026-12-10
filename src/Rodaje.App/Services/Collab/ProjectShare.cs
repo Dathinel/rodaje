@@ -67,6 +67,12 @@ public sealed partial class ProjectShareHost : IDisposable
     private readonly Lock _gate = new();
     private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
 
+    /// <summary>La última copia mandada a cada miembro y cuándo: puede estar bajándola todavía. Solo se toca con <c>_one</c> tomado.</summary>
+    private readonly Dictionary<string, (string Hash, long At)> _sent = new(StringComparer.Ordinal);
+
+    // shortcut: el invitado no avisa al terminar de bajar; una descarga de más de media hora se corta si otro pide el proyecto. Si pasa, que confirme la recepción.
+    private static readonly TimeSpan DownloadGrace = TimeSpan.FromMinutes(30);
+
     public ProjectShareHost(RoomService room, ICollabProjectSource source, string roomFolder)
     {
         _room = room;
@@ -91,12 +97,23 @@ public sealed partial class ProjectShareHost : IDisposable
         }
     }
 
-    /// <summary>Retira y borra las copias anteriores: cada cambio confirmado da otra huella y solo hace falta la última.</summary>
-    private async Task DropOlderAsync(string keep)
+    /// <summary>
+    /// Retira y borra las copias anteriores: cada cambio confirmado da otra huella. Se quedan la nueva y la última de cada
+    /// otro miembro conectado que aún puede estar bajándola (una por miembro como mucho).
+    /// </summary>
+    private async Task DropOlderAsync(string to, string keep)
     {
+        long now = Environment.TickCount64;
+        HashSet<string> online = [.. _room.State.Members.Where(m => m.Online).Select(m => m.Key)];
+        foreach (string gone in _sent.Where(s => s.Key == to || !online.Contains(s.Key) || now - s.Value.At > DownloadGrace.TotalMilliseconds).Select(s => s.Key).ToList())
+        {
+            _sent.Remove(gone);
+        }
+
+        HashSet<string> inUse = new(_sent.Values.Select(s => s.Hash), StringComparer.OrdinalIgnoreCase);
         foreach (string old in Directory.GetFiles(_folder, "*.rodaje"))
         {
-            if (string.Equals(old, keep, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(old, keep, StringComparison.OrdinalIgnoreCase) || inUse.Contains(Path.GetFileNameWithoutExtension(old)))
             {
                 continue;
             }
@@ -182,7 +199,7 @@ public sealed partial class ProjectShareHost : IDisposable
             string hash = ShareMessages.Sha256(snapshot.Json);
             Directory.CreateDirectory(_folder);
             string file = Path.Combine(_folder, hash + ".rodaje");
-            await DropOlderAsync(file).ConfigureAwait(false);
+            await DropOlderAsync(to, file).ConfigureAwait(false);
             if (!File.Exists(file))
             {
                 await File.WriteAllBytesAsync(file, snapshot.Json, _stop.Token).ConfigureAwait(false);
@@ -208,6 +225,7 @@ public sealed partial class ProjectShareHost : IDisposable
 
                 w.WriteEndArray();
             }), to, _stop.Token).ConfigureAwait(false);
+            _sent[to] = (hash, Environment.TickCount64);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
