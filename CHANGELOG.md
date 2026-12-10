@@ -6,6 +6,12 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ---
 
+## [Sin publicar]
+
+### Corregido
+
+- Tras cerrar «Ir a tiempo», el foco vuelve a la línea de tiempo: las flechas saltan entre cortes en vez de abrir el menú Archivo.
+
 ## [1.0.6] - 2026-12-10
 
 ### Añadido
