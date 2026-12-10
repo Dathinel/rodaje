@@ -13,7 +13,7 @@ internal static class ExplorerCommands
         {
             using var process = SystemAccess.Start(ExplorerLocation.StartInfo(path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
         {
             session.Notify(NotificationSeverity.Warning, "No se pudo abrir la carpeta", ex.Message);
         }

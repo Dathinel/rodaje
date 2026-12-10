@@ -946,8 +946,9 @@ internal sealed partial class MainWindow : Window, IShellHost
         {
             _settings.Current.AddRecentProject(path);
             _settings.Current.LastProjectFolder = Path.GetDirectoryName(path);
-            TitleBar.RefreshRecentProjects(_settings.Current);
         }
+
+        TitleBar.RefreshRecentProjects(_settings.Current); // También sin archivo: «Mostrar en el Explorador» deja de enseñar la ruta anterior.
     }
 
     private void SaveShortcuts()

@@ -39,10 +39,8 @@ internal static class VoiceDialog
         }
 
         (Core.Model.Clip Clip, VoiceSettings Settings)? existing = session.SelectedGeneratedVoice();
-        VoiceSettings start = existing?.Settings ?? (_last ?? services.Settings.Current.Voice.ToSettings("")) with
-        {
-            Text = session.SelectedClipText() ?? _last?.Text ?? "",
-        };
+        // Del último uso solo se recuerda el texto: voz, idioma y velocidad siguen a Preferencias.
+        VoiceSettings start = existing?.Settings ?? services.Settings.Current.Voice.ToSettings(session.SelectedClipText() ?? _last?.Text ?? "");
 
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
         var text = new TextBox

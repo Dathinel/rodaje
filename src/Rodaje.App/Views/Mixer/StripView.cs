@@ -29,6 +29,9 @@ internal interface IStripHost
 
     void FaderCompleted(MixerStrip strip, string parameter);
 
+    /// <summary>Corta la fusión de cambios sueltos del historial.</summary>
+    void BreakMerge();
+
     void ToggleMute(MixerStrip strip);
 
     void ToggleSolo(MixerStrip strip, bool exclusive);
@@ -307,9 +310,12 @@ internal sealed partial class StripView : UserControl
                 flyout.Hide();
                 DispatcherQueue.RunAfterEvent(() =>
                 {
+                    // Lo escrito es un paso propio: no se funde con una muesca anterior ni con la siguiente.
+                    _host.BreakMerge();
                     _host.FaderStarted(Strip, BuiltInEffects.AudioParameters.GainDb, nudge: true);
                     _host.FaderChanging(Strip, BuiltInEffects.AudioParameters.GainDb, value);
                     _host.FaderCompleted(Strip, BuiltInEffects.AudioParameters.GainDb);
+                    _host.BreakMerge();
                 });
                 args.Handled = true;
             }

@@ -6,12 +6,15 @@ internal sealed class ExportDiskSpace(Func<string, long?>? read = null)
     private string? _root;
     private long? _free;
     private int _version;
+    private long _readAt;
 
     public async Task<bool> UpdateAsync(string path)
     {
         string? root = RootOf(path);
-        if (string.Equals(root, _root, StringComparison.OrdinalIgnoreCase)) return false;
+        // El espacio libre cambia (otras exportaciones, archivos borrados): la lectura caduca a los 5 s.
+        if (string.Equals(root, _root, StringComparison.OrdinalIgnoreCase) && (root is null || Environment.TickCount64 - _readAt < 5000)) return false;
         _root = root;
+        _readAt = Environment.TickCount64;
         _free = null;
         int version = ++_version;
         long? free = null;
