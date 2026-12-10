@@ -73,6 +73,18 @@ public sealed class RenderCacheHostTests : IDisposable
 
         Assert.Equal(720, strip[^1].End);
         Assert.Equal(strip[^1].End, RenderCacheScan.FrameCount(sequence));
+
+        // SelfTestRun no se compila en las pruebas: se mira que su espera use esta misma cuenta y no la que redondea hacia abajo.
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Rodaje.slnx")))
+        {
+            root = Path.GetDirectoryName(root);
+        }
+
+        Assert.NotNull(root);
+        string selfTest = File.ReadAllText(Path.Combine(root, "src", "Rodaje.App", "Shell", "SelfTestRun.RenderCache.cs"));
+        Assert.Contains("RenderCacheScan.FrameCount(session.Sequence)", selfTest, StringComparison.Ordinal);
+        Assert.DoesNotContain("Duration.ToFrames", selfTest, StringComparison.Ordinal);
     }
 
     [Fact]
