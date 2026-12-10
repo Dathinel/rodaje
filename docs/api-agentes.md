@@ -132,6 +132,24 @@ Por la salida estándar sale **una línea JSON por orden** y nada más (los avis
 - Los dos `Rodaje.exe` son programas de ventana: hay que lanzarlos con la salida canalizada o redirigida, como hace cualquier agente (`Rodaje.exe --cli estado | Out-String` en PowerShell). Escrito a secas en una consola, no muestra nada ni espera.
 - Solo en Windows. En otros sistemas responde `uso` con «no disponible». Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
 
+### Sin Rodaje abierto
+
+Con `--proyecto` o `--carpeta`, `--cli` no busca ningún Rodaje abierto: arranca la app de fondo (sin ventana a la vista, como `--autoprueba`), atiende las órdenes en ese mismo proceso y sale. No abre ninguna tubería ni depende del interruptor de Preferencias.
+
+```
+Rodaje.exe --cli --proyecto <archivo.rodaje> [--carpeta <carpeta>]... <orden> [--args <json>] [--simular] [--confirmar]
+Rodaje.exe --cli [--proyecto <archivo.rodaje>] --carpeta <carpeta>... --lote [--seguir]
+```
+
+- `--proyecto` abre ese proyecto antes de la primera orden. Si no se puede abrir, sale una sola línea con el error y no se ejecuta nada (salida 1). Sin `--proyecto` se parte de un proyecto vacío.
+- **Carpetas autorizadas:** la del proyecto y cada `--carpeta` (se puede repetir). Las de Preferencias no cuentan aquí. Todo archivo que entra o sale debe caer en una de ellas.
+- **Nada se guarda solo:** el proyecto solo se escribe con `proyecto.guardar`. Los ajustes, los recientes, la cola de exportación y la recuperación de sesión del usuario no se tocan.
+- **Si el proyecto cambió en disco** desde que se abrió (otro Rodaje u otro agente lo guardó), `proyecto.guardar` sobre ese archivo devuelve `requiere-confirmacion` en vez de pisarlo.
+- **Confirmaciones:** no hay persona delante; lo que pide confirmación exige `confirmar` en esa orden.
+- **Registro:** cada orden queda en `<datos>gentesegistro.jsonl`, igual que con la app abierta.
+- Lo normal es un `--lote`: cada arranque carga la app (unos segundos), y el proyecto no sobrevive entre arranques si no se guarda.
+- `--instancia` e `--instancias` no valen con `--proyecto` ni `--carpeta` (`uso`). Si la app de fondo no llega a arrancar, `interno` y salida 3.
+
 ## Protocolo de la puerta
 
 La puerta usa el marco del [protocolo de módulos](protocolo-modulos.md) con los papeles invertidos: la app atiende y el agente llama. El nombre de la tubería y el token están en `<datos>\agentes\puerta-<pid>.json`, que solo puede leer el usuario y se borra al cerrar.
