@@ -248,6 +248,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         }
 
         SetToolTip(PreviousFrameButton, "Fotograma anterior", ActionIds.PreviousFrame);
+        SetToolTip(PositionButton, "Ir a tiempo…", ActionIds.GoToTime);
         SetToolTip(PlayButton, "Reproducir o pausar", ActionIds.TogglePlay);
         SetToolTip(NextFrameButton, "Fotograma siguiente", ActionIds.NextFrame);
         SetToolTip(CaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
@@ -260,6 +261,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         string keys = _shortcuts!.Registry.GetKeyText(actionId);
         ToolTipService.SetToolTip(element, keys.Length == 0 ? label : $"{label} ({keys})");
     }
+
+    private void OnGoToTimeClick(object sender, RoutedEventArgs e) => _shortcuts?.Invoke(ActionIds.GoToTime);
 
     private void ShowError(string message)
     {

@@ -18,6 +18,8 @@ public sealed record SkippedMedia(string Path, string Reason);
 public sealed record ImportResult(IReadOnlyList<string> MediaIds, IReadOnlyList<SkippedMedia> Skipped)
 {
     public static readonly ImportResult Empty = new([], []);
+
+    public List<string> NewMediaIds(IReadOnlySet<string> previous) => [.. MediaIds.Distinct(StringComparer.Ordinal).Where(id => !previous.Contains(id))];
 }
 
 public sealed partial class EditorSession
@@ -384,7 +386,39 @@ public sealed partial class EditorSession
     {
         VerifyAccess();
         IReadOnlyList<string> files = await _dialogs.PickMediaFilesAsync();
-        return files.Count == 0 ? ImportResult.Empty : await ImportMediaAsync(files);
+        return files.Count == 0 ? ImportResult.Empty : await ImportUserMediaAsync(files);
+    }
+
+    /// <summary>Importación desde el selector o al soltar; el portapapeles y los agentes no reciben este aviso.</summary>
+    public async Task<ImportResult> ImportUserMediaAsync(IEnumerable<string> paths)
+    {
+        VerifyAccess();
+        HashSet<string> previous = Project.Media.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        bool notified = false;
+        void OnNotice(object? sender, EditorNotification notice) => notified = true;
+        Notified += OnNotice;
+        ImportResult result;
+        try
+        {
+            result = await ImportMediaAsync(paths);
+        }
+        finally
+        {
+            Notified -= OnNotice;
+        }
+
+        int added = result.NewMediaIds(previous).Count;
+        int existing = result.MediaIds.Distinct(StringComparer.Ordinal).Count(previous.Contains);
+        if (!notified && result.Skipped.Count == 0 && existing > 0)
+        {
+            string title = added == 0 ? (existing == 1 ? "Ya estaba en la biblioteca" : "Ya estaban en la biblioteca")
+                : $"{added} {(added == 1 ? "nuevo" : "nuevos")}, {existing} ya {(existing == 1 ? "estaba" : "estaban")}";
+            Notify(NotificationSeverity.Informational, title,
+                existing == 1 ? "1 medio ya estaba en el proyecto. Puedes encontrarlo en «Todos los medios», quitando los filtros."
+                    : $"{existing} medios ya estaban en el proyecto. Puedes encontrarlos en «Todos los medios», quitando los filtros.");
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -196,8 +196,11 @@
         </Grid>
 
         <Grid x:Name="Transport" Grid.Row="2" Padding="12,0" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,0">
-            <TextBlock Text="{x:Bind Session.PositionText, Mode=OneWay, FallbackValue='0:00.000'}" Style="{StaticResource TimecodeTextStyle}"
-                       FontSize="{StaticResource TitleFontSize}" Foreground="{StaticResource AccentBrush}" />
+            <Button x:Name="PositionButton" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Background="Transparent" BorderThickness="0"
+                    Click="OnGoToTimeClick" AutomationProperties.Name="Ir a tiempo…">
+                <TextBlock Text="{x:Bind Session.PositionText, Mode=OneWay, FallbackValue='0:00.000'}" Style="{StaticResource TimecodeTextStyle}"
+                           FontSize="{StaticResource TitleFontSize}" Foreground="{StaticResource AccentBrush}" />
+            </Button>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                 <Button x:Name="PreviousFrameButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE892;" Click="OnPreviousFrame" />
                 <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Width="40" Height="30" MinHeight="0" Padding="0"

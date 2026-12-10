@@ -68,6 +68,9 @@ public sealed partial class AppSettings
     /// <summary>Ancho de la biblioteca (con el riel de íconos), en píxeles independientes del DPI.</summary>
     public double LibraryWidth { get; set; } = DefaultLibraryWidth;
 
+    /// <summary>Lista con datos en lugar de cuadrícula; los ajustes antiguos conservan la cuadrícula.</summary>
+    public bool LibraryDetails { get; set; }
+
     public double InspectorWidth { get; set; } = DefaultInspectorWidth;
 
     /// <summary>Alto de la línea de tiempo como parte del alto de la ventana (<see cref="TimelineProportion"/>).</summary>

@@ -282,12 +282,12 @@
                                TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="Cámara" />
                 </Grid>
 
-                <GridView x:Name="MediaGrid" Grid.Row="4" Padding="8" SelectionMode="Extended" IsDoubleTapEnabled="True"
+                <GridView x:Name="MediaGrid" Grid.Row="4" Padding="8" SelectionMode="Extended" IsDoubleTapEnabled="True" KeyDown="OnMediaKeyDown"
                           CanDragItems="True" DragItemsStarting="OnMediaDragStarting" DoubleTapped="OnMediaDoubleTapped"
                           ContextRequested="OnMediaContextRequested" ContainerContentChanging="OnMediaContainerChanging" Loaded="OnMediaGridLoaded"
                           ItemsSource="{x:Bind Media}" ItemTemplate="{StaticResource MediaTileTemplate}" />
 
-                <ListView x:Name="MediaList" Grid.Row="4" Padding="0,0,0,8" SelectionMode="Extended" IsDoubleTapEnabled="True" Visibility="Collapsed"
+                <ListView x:Name="MediaList" Grid.Row="4" Padding="0,0,0,8" SelectionMode="Extended" IsDoubleTapEnabled="True" Visibility="Collapsed" KeyDown="OnMediaKeyDown"
                           CanDragItems="True" DragItemsStarting="OnMediaDragStarting" DoubleTapped="OnMediaDoubleTapped"
                           ContextRequested="OnMediaContextRequested"
                           ItemsSource="{x:Bind Media}" ItemTemplate="{StaticResource MediaRowTemplate}" />
@@ -303,7 +303,7 @@
                            TextWrapping="Wrap" TextTrimming="None" Visibility="Collapsed" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
                     <StackPanel>
-                        <GridView x:Name="AudioGrid" Padding="8" SelectionMode="Single" IsDoubleTapEnabled="True"
+                        <GridView x:Name="AudioGrid" Padding="8" SelectionMode="Single" IsDoubleTapEnabled="True" KeyDown="OnMediaKeyDown"
                                   CanDragItems="True" DragItemsStarting="OnMediaDragStarting" DoubleTapped="OnMediaDoubleTapped"
                                   ContextRequested="OnMediaContextRequested" ScrollViewer.VerticalScrollMode="Disabled"
                                   ScrollViewer.VerticalScrollBarVisibility="Disabled"

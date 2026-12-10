@@ -486,6 +486,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
         PreviewQuality quality = _settings.Current.PreviewQuality;
         view.Apply();
+        Library.ApplyViewSettings();
         if (_settings.Current.PreviewQuality != quality)
         {
             _services.SetPreviewQuality(_settings.Current.PreviewQuality);
@@ -716,6 +717,22 @@ internal sealed partial class MainWindow : Window, IShellHost
                 Session.CancelGesture();
                 return true;
             }
+
+            if (DialogGate.IsOpen)
+            {
+                return false;
+            }
+
+            DependencyObject? focused = Root.XamlRoot is { } root ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject : null;
+            for (; focused is not null; focused = VisualTreeHelper.GetParent(focused))
+            {
+                if (focused is TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox or IFocusedShortcutTarget)
+                {
+                    return false;
+                }
+            }
+
+            return Session.EscapeTimeline();
         }
 
         return false;

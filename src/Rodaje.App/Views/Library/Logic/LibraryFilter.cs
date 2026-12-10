@@ -214,6 +214,21 @@ public static class LibraryFilter
         return media.Count(m => organization.FolderOf(m.Id) == folderId);
     }
 
+    public static string? DeleteFolderNotice(IReadOnlyCollection<MediaRef> media, LibraryOrganization organization, string folderId)
+    {
+        int direct = CountIn(media, organization, folderId);
+        int children = organization.Children(folderId).Count;
+        if (direct == 0 && children == 0)
+        {
+            return null;
+        }
+
+        int total = media.Count(m => organization.PathTo(organization.FolderOf(m.Id)).Any(f => f.Id == folderId));
+        return $"La carpeta contiene {total} {(total == 1 ? "medio" : "medios")}, incluidas sus subcarpetas. "
+            + $"{direct} {(direct == 1 ? "medio pasará" : "medios pasarán")} directamente a la carpeta de arriba y "
+            + $"{children} {(children == 1 ? "subcarpeta subirá" : "subcarpetas subirán")} con su contenido. No se puede deshacer.";
+    }
+
     /// <summary>Cada palabra buscada aparece en el nombre o en el nombre del archivo, sin mirar mayúsculas ni tildes.</summary>
     public static bool Matches(MediaRef media, IReadOnlyList<string> words)
     {

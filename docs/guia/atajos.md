@@ -21,6 +21,10 @@ En las tablas, «=» significa «igual que Rodaje» y «(sin tecla)», que ese e
 | Ir al final | Fin | = | = |
 | Capturar fotograma | Ctrl+Mayús+C | = | = |
 | Ir a tiempo… | Ctrl+J | = | = |
+| Ir al corte anterior | ↑ | = | (sin tecla) |
+| Ir al corte siguiente | ↓ | = | (sin tecla) |
+| Ir al marcador anterior | Mayús+M | = | = |
+| Ir al marcador siguiente | Ctrl+Mayús+M | = | = |
 | Lanzadera hacia atrás (más rápido con cada pulsación) | J | = | = |
 | Lanzadera: detener | K | = | = |
 | Lanzadera hacia adelante (más rápido con cada pulsación) | L | = | = |
@@ -37,6 +41,7 @@ En las tablas, «=» significa «igual que Rodaje» y «(sin tecla)», que ese e
 | Borrar a la izquierda del cursor | Q | = | Alt+[ |
 | Borrar a la derecha del cursor | W | = | Alt+] |
 | Seleccionar todo | Ctrl+A | = | = |
+| Cortar clips | Ctrl+X | = | = |
 | Copiar clips | Ctrl+C | = | = |
 | Duplicar clip | Ctrl+D | = | Ctrl+Mayús+D |
 | Pegar en el cursor | Ctrl+Mayús+V, Ctrl+V | = | = |
@@ -74,7 +79,7 @@ En las tablas, «=» significa «igual que Rodaje» y «(sin tecla)», que ese e
 
 Sin tecla de fábrica (se asignan en el panel): Invertir, Fundido de entrada hasta el cursor, Fundido de salida desde el cursor.
 
-**Pegar en el cursor** tiene dos teclas que hacen lo mismo: **Ctrl+Mayús+V**, la de fábrica, y **Ctrl+V**, la de costumbre. Con el foco en una lista (las fichas de la biblioteca, los marcadores), Ctrl+C y Ctrl+V son de la lista, como Supr y Ctrl+A, y no copian ni pegan clips; Ctrl+Mayús+V pega en el cursor desde cualquier sitio salvo un campo de texto.
+**Pegar en el cursor** tiene dos teclas que hacen lo mismo: **Ctrl+Mayús+V**, la de fábrica, y **Ctrl+V**, la de costumbre. Con el foco en una lista (las fichas de la biblioteca, los marcadores), Ctrl+C y Ctrl+V son de la lista, como Supr y Ctrl+A, y no copian ni pegan clips; Ctrl+Mayús+V pega en el cursor desde cualquier sitio salvo un campo de texto. Ctrl+X corta clips en la línea de tiempo y cede a los campos de texto, las listas y la transcripción cuando tienen el foco. En las fichas de la biblioteca, Supr quita los medios seleccionados sin uso e Intro los añade en orden a la línea de tiempo, en un paso del historial.
 
 ## Línea de tiempo
 

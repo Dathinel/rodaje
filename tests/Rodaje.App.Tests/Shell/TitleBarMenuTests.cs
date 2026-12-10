@@ -82,6 +82,7 @@ public sealed class TitleBarMenuTests
         string[] expected =
         [
             "playback.togglePlay", "playback.previousFrame", "playback.nextFrame", "playback.start", "playback.end",
+            "timeline.previousCut", "timeline.nextCut", "timeline.previousMarker", "timeline.nextMarker",
             "playback.goToTime", "playback.captureFrame",
         ];
 

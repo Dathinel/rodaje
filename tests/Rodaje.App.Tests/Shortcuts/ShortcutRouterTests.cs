@@ -6,6 +6,21 @@ public class ShortcutRouterTests
 {
     private static KeyChord K(string text) => KeyChord.Parse(text);
 
+    [Theory]
+    [InlineData("↑", TimelineShortcuts.PreviousCut)]
+    [InlineData("↓", TimelineShortcuts.NextCut)]
+    [InlineData("Ctrl+X", ActionIds.CutClips)]
+    public void NewActionsLeaveTextAndListNavigationAlone(string key, string action)
+    {
+        var router = new ShortcutRouter(ShortcutCatalog.CreateRegistry());
+        int calls = 0;
+        router.Bind(action, () => calls++);
+        Assert.False(router.Dispatch(K(key), false, KeyFocus.List));
+        Assert.False(router.Dispatch(K(key), false, KeyFocus.TextInput));
+        Assert.True(router.Dispatch(K(key), false, KeyFocus.Other));
+        Assert.Equal(1, calls);
+    }
+
     private static ShortcutRouter Router()
     {
         var registry = new ShortcutRegistry();

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
+using Rodaje.Core.Model;
 using Rodaje.App.Services.Collab;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Effects;
@@ -148,6 +149,8 @@ internal sealed partial class LibraryView : UserControl, IEditorView
     {
         ArgumentNullException.ThrowIfNull(services);
         _services = services;
+        DetailsToggle.IsChecked = services.Settings.Current.LibraryDetails;
+        services.Shortcuts.Bind(ActionIds.Import, () => UiTask.Run(ImportAsync()));
         _dispatcher = DispatcherQueue;
         Shortcuts.MouseShortcutHost.Attach(this, MouseContext.Library, services);
         services.Session.ProjectOpened += (_, _) =>
@@ -498,7 +501,15 @@ internal sealed partial class LibraryView : UserControl, IEditorView
 
         try
         {
-            await _services.Session.ImportMediaAsync();
+            Project project = _services.Session.Project;
+            LibraryOrganization organization = _organization;
+            string? folder = _folderId;
+            HashSet<string> previous = project.Media.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            ImportResult result = await _services.Session.ImportMediaAsync();
+            if (ReferenceEquals(project, _services.Session.Project) && ReferenceEquals(organization, _organization) && folder is not null)
+            {
+                MoveMedia(result.NewMediaIds(previous), folder);
+            }
         }
         catch (Exception ex)
         {
@@ -515,6 +526,38 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         {
             _services.Session.AppendToTimeline(item.Id, item.Subclip?.In, item.Subclip?.Out);
         }
+    }
+
+    private void OnMediaKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_services is null || sender is not ListViewBase view || KeyboardShortcutHost.CurrentModifiers() != KeyModifiers.None
+            || e.Key is not (Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Enter))
+        {
+            return;
+        }
+
+        for (DependencyObject? source = e.OriginalSource as DependencyObject; source is not null && source != view; source = VisualTreeHelper.GetParent(source))
+        {
+            if (source is TextBox or RichEditBox or PasswordBox)
+            {
+                return;
+            }
+        }
+
+        List<MediaItem> selected = [.. view.Items.OfType<MediaItem>().Where(view.SelectedItems.Contains)];
+        e.Handled = true;
+        bool remove = e.Key == Windows.System.VirtualKey.Delete;
+        DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (remove)
+            {
+                _services.Session.RemoveUnusedMedia(selected.Where(i => !i.IsSubclip).Select(i => i.Id));
+            }
+            else
+            {
+                _services.Session.AppendMedia(selected.Select(i => (i.Id, i.Subclip?.In, i.Subclip?.Out)));
+            }
+        });
     }
 
     private void OnMediaDragStarting(object sender, DragItemsStartingEventArgs e)
@@ -650,6 +693,8 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         }
 
         _menuTarget = item;
+        List<string> targetIds = TargetIds();
+        List<MediaItem> targets = targetIds.Select(id => _itemsById.GetValueOrDefault(id)).OfType<MediaItem>().ToList();
         _replaceItem.IsEnabled = ReplaceTargetClip() is not null;
         _revealItem.IsEnabled = !item.IsOffline;
         _revealItem.Text = item.IsOffline ? "Mostrar en el Explorador (falta el archivo)" : "Mostrar en el Explorador";
@@ -688,12 +733,27 @@ internal sealed partial class LibraryView : UserControl, IEditorView
                 ? $"Pedir todos los originales ({missing.Count} {(missing.Count == 1 ? "medio" : "medios")}, {PackageService.FormatSize(total)})"
                 : $"Pedir todos los originales ({missing.Count} {(missing.Count == 1 ? "medio" : "medios")})";
         }
-        _removeItem.IsEnabled = !item.IsUsed;
-        _removeItem.Text = item.IsUsed ? "Quitar del proyecto (está en uso)" : "Quitar del proyecto";
+        _addItem.Text = TargetItems().Count > 1 ? $"Añadir {TargetItems().Count} a la línea de tiempo" : "Añadir a la línea de tiempo";
+        _moveItem.Text = targetIds.Count > 1 ? $"Mover {targetIds.Count} a" : "Mover a";
+        if (targetIds.Count > 1)
+        {
+            int videos = targets.Count(i => MediaDetails.CanGenerateProxy(i.IsStillImage, i.HasVideo, i.IsOffline));
+            _proxyItem.IsEnabled = videos > 0;
+            _proxyItem.Text = videos == 1 ? "Generar proxy (1 video)" : $"Generar proxies ({videos} videos)";
+            ToolTipService.SetToolTip(_proxyItem, "Se procesan los videos disponibles uno a uno.");
+        }
+
+        _removeItem.IsEnabled = !item.IsSubclip && targets.Any(i => !i.IsUsed);
+        _removeItem.Text = targetIds.Count > 1 ? $"Quitar {targetIds.Count} del proyecto"
+            : item.IsUsed ? "Quitar del proyecto (está en uso)" : "Quitar del proyecto";
         bool favorite = _organization.IsFavorite(item.Id);
         _favoriteItem.Text = favorite ? "Quitar de favoritos" : "Añadir a favoritos";
+        if (targetIds.Count > 1)
+        {
+            _favoriteItem.Text = favorite ? $"Quitar {targetIds.Count} de favoritos" : $"Añadir {targetIds.Count} a favoritos";
+        }
         _favoriteItem.Icon = new FontIcon { Glyph = favorite ? "\uE735" : "\uE734" };
-        FillMoveMenu(item);
+        FillMoveMenu();
         UpdateProMenu(item);
         if (args.TryGetPosition(element, out Point point))
         {
@@ -718,10 +778,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
 
     private void AppendTarget()
     {
-        if (_menuTarget is { } item)
-        {
-            _services?.Session.AppendToTimeline(item.Id, item.Subclip?.In, item.Subclip?.Out);
-        }
+        _services?.Session.AppendMedia(TargetItems().Select(item => (item.Id, item.Subclip?.In, item.Subclip?.Out)).ToList());
     }
 
     /// <summary>El clip seleccionado cuyo medio se puede reemplazar: uno de medio, no un título.</summary>
@@ -813,15 +870,36 @@ internal sealed partial class LibraryView : UserControl, IEditorView
 
     private void RemoveTarget()
     {
-        if (_menuTarget is { IsUsed: false } item && _services is not null)
+        if (_menuTarget is { IsSubclip: false })
         {
-            _services.Session.Execute(new Rodaje.Core.Commands.RemoveMediaCommand(item.Id));
+            _services?.Session.RemoveUnusedMedia(TargetIds());
         }
     }
 
     private async Task GenerateProxyAsync()
     {
-        if (_menuTarget is not { HasVideo: true } item || _services is null || item.IsOffline)
+        if (_services is null)
+        {
+            return;
+        }
+
+        Project project = _services.Session.Project;
+        List<MediaItem> items = TargetIds().Select(id => _itemsById.GetValueOrDefault(id)).OfType<MediaItem>()
+            .Where(i => MediaDetails.CanGenerateProxy(i.IsStillImage, i.HasVideo, i.IsOffline)).ToList();
+        foreach (MediaItem item in items)
+        {
+            if (!ReferenceEquals(project, _services.Session.Project))
+            {
+                break;
+            }
+
+            await GenerateProxyAsync(item);
+        }
+    }
+
+    private async Task GenerateProxyAsync(MediaItem item)
+    {
+        if (_services is null)
         {
             return;
         }
@@ -1139,7 +1217,15 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         e.Handled = true;
         try
         {
-            await DropFilesAsync(_services, e.DataView);
+            Project project = _services.Session.Project;
+            LibraryOrganization organization = _organization;
+            string? folder = _folderId;
+            HashSet<string> previous = project.Media.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            ImportResult result = await DropFilesAsync(_services, e.DataView);
+            if (ReferenceEquals(project, _services.Session.Project) && ReferenceEquals(organization, _organization) && folder is not null)
+            {
+                MoveMedia(result.NewMediaIds(previous), folder);
+            }
         }
         catch (Exception ex)
         {
@@ -1152,7 +1238,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
     /// Lo soltado desde el Explorador, aquí o en la ventana: abre proyectos, instala paquetes e importa medios; una carpeta
     /// entra con los medios que tiene.
     /// </summary>
-    internal static async Task DropFilesAsync(EditorServices services, DataPackageView data)
+    internal static async Task<ImportResult> DropFilesAsync(EditorServices services, DataPackageView data)
     {
         IReadOnlyList<IStorageItem> items = await data.GetStorageItemsAsync();
         string[] dropped = [.. items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p))];
@@ -1160,23 +1246,26 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         if (paths.Length == 0)
         {
             services.Session.Notify(NotificationSeverity.Informational, "Nada que importar", "Lo soltado no trae videos, audios ni imágenes.");
-            return;
+            return ImportResult.Empty;
         }
 
         string[] packages = [.. paths.Where(p => p.EndsWith(PackageManifest.FileExtension, StringComparison.OrdinalIgnoreCase))];
         string[] media = [.. paths.Except(packages)];
+        ImportResult imported = ImportResult.Empty;
         if (media.Any(ProjectPaths.IsProjectFile))
         {
             await services.Session.OpenFilesAsync(media);
         }
         else if (media.Length > 0)
         {
-            await services.Session.ImportMediaAsync(media);
+            imported = await services.Session.ImportUserMediaAsync(media);
         }
 
         foreach (string package in packages)
         {
             await PluginActions.InstallAsync(services, package);
         }
+
+        return imported;
     }
 }

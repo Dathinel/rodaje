@@ -45,28 +45,16 @@ internal sealed partial class TimelineView
         menu.Items.Add(new MenuFlyoutSeparator());
 
         ShortcutRegistry registry = _services!.ShortcutRegistry;
+        AddMenuAction(menu, "Cortar clips", ActionIds.CutClips);
+        AddMenuAction(menu, "Borrar", ActionIds.Delete);
+        AddMenuAction(menu, "Cortar en el cursor", ActionIds.Split);
         var copyClips = new MenuFlyoutItem { Text = "Copiar clips", KeyboardAcceleratorTextOverride = registry.GetKeyText(ActionIds.CopyClips) };
         copyClips.Click += (_, _) => session.CopySelection();
         menu.Items.Add(copyClips);
         var duplicate = new MenuFlyoutItem { Text = "Duplicar clip", KeyboardAcceleratorTextOverride = registry.GetKeyText(ActionIds.DuplicateClips) };
         duplicate.Click += (_, _) => session.DuplicateSelection();
         menu.Items.Add(duplicate);
-        var pasteClips = new MenuFlyoutItem
-        {
-            Text = "Pegar en el cursor",
-            IsEnabled = session.CanPaste,
-            KeyboardAcceleratorTextOverride = registry.GetKeyText(ActionIds.PasteAtCursor),
-        };
-        pasteClips.Click += (_, _) => UiTask.Run(session.PasteAtPlayheadAsync());
-        menu.Items.Add(pasteClips);
-        var pasteInsert = new MenuFlyoutItem
-        {
-            Text = "Pegar insertando",
-            IsEnabled = session.CanPaste,
-            KeyboardAcceleratorTextOverride = registry.GetKeyText(ActionIds.PasteInsert),
-        };
-        pasteInsert.Click += (_, _) => UiTask.Run(session.PasteAtPlayheadAsync(insert: true));
-        menu.Items.Add(pasteInsert);
+        AddPasteItems(menu, "Pegar en el cursor");
         menu.Items.Add(new MenuFlyoutSeparator());
 
         // Fundidos de audio hasta el cursor: para clips de audio o videos con su audio enlazado.
@@ -124,6 +112,35 @@ internal sealed partial class TimelineView
         AddTemplateItems(menu);
         AddOrganizeItems(menu);
         AddAnalysisItems(menu);
+        menu.ShowAt(LanesHost, new FlyoutShowOptions { Position = p });
+    }
+
+    private void AddMenuAction(MenuFlyout menu, string text, string action, bool enabled = true)
+    {
+        var item = new MenuFlyoutItem
+        {
+            Text = text, IsEnabled = enabled,
+            KeyboardAcceleratorTextOverride = _services!.ShortcutRegistry.GetKeyText(action),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, text);
+        item.Click += (_, _) => _services.Shortcuts.Invoke(action);
+        menu.Items.Add(item);
+    }
+
+    private void AddPasteItems(MenuFlyout menu, string label)
+    {
+        AddMenuAction(menu, label, ActionIds.PasteAtCursor, Session!.CanPaste);
+        AddMenuAction(menu, "Pegar insertando", ActionIds.PasteInsert, Session.CanPaste);
+    }
+
+    private void ShowEmptyMenu(Point p)
+    {
+        var menu = new MenuFlyout();
+        AddPasteItems(menu, "Pegar aquí");
+        AddMenuAction(menu, "Añadir marcador", ActionIds.AddMarker);
+        AddMenuAction(menu, "Añadir región", ActionIds.AddRegion);
+        AddMenuAction(menu, "Cerrar todos los huecos", TimelineShortcuts.CloseGaps);
+        AddMenuAction(menu, "Seleccionar todo", ActionIds.SelectAll);
         menu.ShowAt(LanesHost, new FlyoutShowOptions { Position = p });
     }
 

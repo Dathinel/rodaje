@@ -193,6 +193,11 @@ internal sealed partial class TimelineView
             {
                 ShowClipMenu(p);
             }
+            else
+            {
+                SeekProgram(hit.Time.SnapToFrame(Session.Sequence.FrameRate));
+                ShowEmptyMenu(p);
+            }
 
             return;
         }
@@ -493,6 +498,7 @@ internal sealed partial class TimelineView
         Clip clip = _pressHit.Clip!;
         if (_pressHit.Row is { } row && row.Track.Locked)
         {
+            session.NotifyLockedTrack(row.Track);
             _mode = PointerMode.None;
             return;
         }

@@ -48,6 +48,7 @@ internal sealed partial class TimelineView
                 session.SelectTransition(hit.Transition!.Id);
                 if (hit.Row!.Track.Locked)
                 {
+                    session.NotifyLockedTrack(hit.Row.Track);
                     return true;
                 }
 

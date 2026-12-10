@@ -59,6 +59,7 @@
                 <MenuFlyoutItem Text="Seleccionar todo" Tag="edit.selectAll" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Copiar clips" Tag="edit.copy" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Cortar clips" Tag="edit.cut" Click="OnActionClick" AutomationProperties.Name="Cortar clips" />
                 <MenuFlyoutItem Text="Duplicar clip" Tag="edit.duplicate" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Pegar en el cursor" Tag="edit.pasteAtCursor" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Pegar insertando" Tag="edit.pasteInsert" Click="OnActionClick" />
@@ -69,6 +70,10 @@
                 <MenuFlyoutItem Text="Fotograma siguiente" Tag="playback.nextFrame" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ir al inicio" Tag="playback.start" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ir al final" Tag="playback.end" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ir al corte anterior" Tag="timeline.previousCut" Click="OnActionClick" AutomationProperties.Name="Ir al corte anterior" />
+                <MenuFlyoutItem Text="Ir al corte siguiente" Tag="timeline.nextCut" Click="OnActionClick" AutomationProperties.Name="Ir al corte siguiente" />
+                <MenuFlyoutItem Text="Ir al marcador anterior" Tag="timeline.previousMarker" Click="OnActionClick" AutomationProperties.Name="Ir al marcador anterior" />
+                <MenuFlyoutItem Text="Ir al marcador siguiente" Tag="timeline.nextMarker" Click="OnActionClick" AutomationProperties.Name="Ir al marcador siguiente" />
                 <MenuFlyoutItem Text="Ir a tiempo..." Tag="playback.goToTime" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Capturar fotograma" Tag="playback.captureFrame" Click="OnActionClick" />
