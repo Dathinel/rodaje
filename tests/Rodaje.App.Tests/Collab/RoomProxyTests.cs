@@ -153,6 +153,30 @@ public sealed class RoomProxiesTests
         Assert.Equal(0.5, s.Fraction);
         Assert.Contains("Recibiendo", s.PhaseText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Un_medio_dado_a_conocer_despues_se_puede_pedir_y_no_pisa_al_que_ya_estaba()
+    {
+        string folder = CollabHarness.TempFolder();
+        string first = new('a', 64), later = new('b', 64);
+        var known = new MediaManifestEntry("m1", "clip-a", 100, first);
+        var added = new MediaManifestEntry("m2", "clip-b", 200, later);
+        var proxies = new RoomProxies(null, folder, [known]);
+        var originals = new RoomOriginals(null, folder, [known]);
+        Assert.False(proxies.CanRequest("m2"));
+        Assert.False(originals.CanRequest("m2"));
+
+        foreach (MediaManifestEntry entry in new[] { added, added, known with { Hash = later, Size = 999 } })
+        {
+            proxies.Add(entry);
+            originals.Add(entry);
+        }
+
+        Assert.True(proxies.CanRequest("m2"));
+        Assert.Equal(200, originals.SizeOf("m2"));
+        Assert.EndsWith(RoomProxies.FileName(first), proxies.AbsolutePathFor("m1"), StringComparison.Ordinal);
+        Assert.Equal(100, originals.SizeOf("m1"));
+    }
 }
 
 /// <summary>El <see cref="RoomProxyMaker"/> real: busca el medio por la huella entera y genera el proxy de la sala con FFmpeg.</summary>
