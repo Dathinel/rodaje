@@ -295,10 +295,25 @@ public sealed class ProxyShareTests
             }
         }
     }
+
     [Fact]
-    public void El_tope_de_la_copia_ligera_es_el_de_un_blob_de_Sala() =>
-        // MAX_BLOB de externo/sala/red/src/blobs.rs: lo que pese más no se puede ofrecer.
-        Assert.Equal(4L << 30, ProxyMessages.MaxProxyBytes);
+    public void El_tope_de_la_copia_ligera_es_el_de_un_blob_de_Sala()
+    {
+        // Se lee el MAX_BLOB de verdad: si Sala cambia su tope, esta prueba avisa de que el de aquí quedó atrás.
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Rodaje.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        string blobs = File.ReadAllText(Path.Combine(root.FullName, "externo", "sala", "red", "src", "blobs.rs"));
+        System.Text.RegularExpressions.Match cap = System.Text.RegularExpressions.Regex.Match(blobs, @"pub const MAX_BLOB: u64 = (\d+) << (\d+);");
+        Assert.True(cap.Success, "No encuentro MAX_BLOB en blobs.rs.");
+        long max = long.Parse(cap.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+            << int.Parse(cap.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(ProxyMessages.MaxProxyBytes, max);
+    }
 
     [SalaFact]
     public async Task Una_copia_ligera_que_no_cabe_en_un_blob_se_explica_y_no_se_vuelve_a_generar()
