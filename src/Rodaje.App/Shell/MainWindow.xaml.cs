@@ -1268,6 +1268,7 @@ internal sealed partial class MainWindow : Window, IShellHost
                     await collab.Room.LeaveAsync();
                 }
 
+                await Services.Agents.AgentDispatcher.CloseJobsAsync(_services.Session);
                 _allowClose = true;
                 Close();
             }
@@ -1328,6 +1329,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         CloseOpenPopups();
         _notificationTimer.Stop();
         _services.Collab?.Dispose();
+        UiTask.Run(Services.Agents.AgentDispatcher.CloseJobsAsync(_services.Session));
         ConfigureAgentGate(closing: true);
         _revealTimer.Stop();
         StartupSplash.Close();

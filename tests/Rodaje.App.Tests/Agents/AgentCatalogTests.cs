@@ -225,7 +225,7 @@ public sealed partial class AgentCatalogTests
     {
         using var h = new Harness();
         JsonObject result = await h.Call("ordenes");
-        Assert.Equal(20, result["ordenes"]!.AsArray().Count);
+        Assert.Equal(23, result["ordenes"]!.AsArray().Count);
         Assert.Equal(AgentCatalog.Orders.Select(o => o.Name), result["ordenes"]!.AsArray().Select(o => o!["nombre"]!.GetValue<string>()));
         Assert.False(h.Session.IsDirty);
     });
@@ -367,7 +367,7 @@ public sealed partial class AgentCatalogTests
         string errors = document.Split("## Errores", StringSplitOptions.None)[1].Split("## Guiones", StringSplitOptions.None)[0];
         string[][] rows = [.. orders.Split('\n').Where(l => l.StartsWith("| `", StringComparison.Ordinal))
             .Select(l => l.Split('|').Select(c => c.Trim()).ToArray())];
-        Assert.Equal(20, AgentCatalog.Orders.Count);
+        Assert.Equal(23, AgentCatalog.Orders.Count);
         Assert.Equal(rows.Select(r => r[1].Trim('`')), AgentCatalog.Orders.Select(o => o.Name));
         foreach (string[] row in rows)
         {

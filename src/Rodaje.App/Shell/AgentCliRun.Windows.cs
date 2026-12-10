@@ -10,6 +10,7 @@ internal static class AgentCliRun
     public static async Task RunAsync(MainWindow window, AgentCli.BackgroundRun run)
     {
         Program.ExitCode = 3;
+        AgentDispatcher? dispatcher = null;
         try
         {
             List<string> folders = [.. run.Options.Folders];
@@ -21,7 +22,7 @@ internal static class AgentCliRun
                 throw new IOException("No se puede escribir el registro de agentes.");
             }
 
-            var dispatcher = new AgentDispatcher(window.Session, window.Settings, new AgentPaths(folders),
+            dispatcher = new AgentDispatcher(window.Session, window.Settings, new AgentPaths(folders),
                 action =>
                 {
                     if (!window.DispatcherQueue.RunLater(action)) throw new InvalidOperationException("La ventana se está cerrando.");
@@ -50,6 +51,10 @@ internal static class AgentCliRun
         {
             Program.ExitCode = AgentCli.InternalFailure(run.Output, run.Error);
         }
-        finally { window.Close(); }
+        finally
+        {
+            if (dispatcher is not null) await dispatcher.Jobs.WaitAsync();
+            window.Close();
+        }
     }
 }

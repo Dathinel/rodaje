@@ -9,7 +9,8 @@ internal static partial class AgentCatalog
     [
         StateOrder(), SequenceOrder(), OrdersOrder(), NewProjectOrder(), OpenProjectOrder(), SaveProjectOrder(),
         ImportOrder(), RemoveMediaOrder(), AppendOrder(), SplitOrder(), TrimOrder(), MoveOrder(), DeleteOrder(),
-        TransitionOrder(), AddEffectOrder(), ParameterOrder(), TitleOrder(), ExportOrder(), UndoOrder(), RedoOrder(),
+        TransitionOrder(), AddEffectOrder(), ParameterOrder(), TitleOrder(), ExportOrder(),
+        JobStateOrder(), JobsOrder(), CancelJobOrder(), UndoOrder(), RedoOrder(),
     ]);
 
     public static AgentOrder? Find(string name) => Orders.FirstOrDefault(o => o.Name == name);

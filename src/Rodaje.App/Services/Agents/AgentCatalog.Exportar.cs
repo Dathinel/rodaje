@@ -15,12 +15,14 @@ namespace Rodaje.App.Services.Agents;
 
 internal static partial class AgentCatalog
 {
-    private static AgentOrder ExportOrder() => new("exportar", AgentOrderKind.Action, "Exporta y espera al archivo verificado.",
-        "`ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?` (pares, de 16 a 16384), `entrada?`, `salida?`")
+    private static AgentOrder ExportOrder() => new("exportar", AgentOrderKind.Action, "Exporta y espera al archivo verificado o devuelve un trabajo.",
+        "`ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?` (pares, de 16 a 16384), `entrada?`, `salida?`, `esperar?` (booleano, por defecto `true`)")
     {
         Run = async (ctx, args, ct) =>
         {
-            CheckArguments(args, "ruta", "codec", "ancho", "alto", "entrada", "salida");
+            CheckArguments(args, "ruta", "codec", "ancho", "alto", "entrada", "salida", "esperar");
+            bool wait = !args.TryGetProperty("esperar", out _) || Boolean(args, "esperar");
+            ctx.Jobs.CheckAvailable();
             string requestedPath = Text(args, "ruta");
             string path = ctx.Paths.Authorize(requestedPath);
             string? codecName = OptionalText(args, "codec");
@@ -48,67 +50,137 @@ internal static partial class AgentCatalog
 
             ct.ThrowIfCancellationRequested();
             Project project = ctx.Session.Project.Clone();
-            PackageScan installed = PackageLibrary.Scan(PackageService.DefaultLocations(), PackageService.AppId);
-            var content = new EffectContent(new InstalledContentLoader(() => installed))
-            {
-                ProjectFolder = ctx.Session.FilePath is { } file ? Path.GetDirectoryName(file) : null,
-                StabilizationSource = Views.Analysis.StabilizationStore.Default.Find,
-            };
+            string sequenceId = sequence.Id;
+            string? projectFolder = ctx.Session.FilePath is { } file ? Path.GetDirectoryName(file) : null;
+            JsonObject result = PathInfo(ctx, path);
+            AgentJobs.Lease lease = ctx.Jobs.Begin(ct);
+            PreparedExport? prepared = null;
+            bool handedOff = false;
             try
             {
-                var runner = new AppExportRunner(content, null, () => TitleFontFiles.Find(installed));
-                IReadOnlyList<EncoderSpec> encoders = await runner.GetEncodersAsync(ct);
-                ExportSettings settings = ExportPresets.YouTube1080p.Settings;
-                ExportCodec codec = requested ?? (ExportChoices.DefaultEncoder(ExportCodec.H264, encoders) is null ? ExportCodec.Av1 : ExportCodec.H264);
-                settings = settings with
+                // Ni las sondas ni la verificación necesitan volver al hilo de interfaz.
+                prepared = await Task.Run(() => PrepareExportAsync(ctx, project, sequenceId, projectFolder,
+                    path, requested, width, height, new ExportRange(start, end), lease.Token)).ConfigureAwait(false);
+                if (!wait)
                 {
-                    Container = Path.GetExtension(path).ToLowerInvariant() switch
-                    {
-                        ".mov" => ExportContainer.Mov, ".mkv" => ExportContainer.Mkv, ".webm" => ExportContainer.WebM,
-                        ".avi" => ExportContainer.Avi, ".mxf" => ExportContainer.Mxf, ".ts" => ExportContainer.MpegTs,
-                        ".mp4" => ExportContainer.Mp4,
-                        _ => throw ArgumentsError("La ruta debe tener una extensión de video: mp4, mov, mkv, webm, avi, mxf o ts."),
-                    },
-                    Video = ExportSettingsEditor.DefaultVideo(codec, encoders) with
-                    {
-                        Width = width, Height = height,
-                    },
-                };
-                CoercedSettings compatible = ExportSettingsEditor.Coerce(settings, encoders);
-                if (compatible.Settings.Container != settings.Container || (requested is { } wanted && compatible.Settings.Video?.Codec != wanted))
-                {
-                    throw new AgentException(AgentErrorCodes.NotPossible, "No se puede exportar con ese códec y contenedor en este equipo.");
+                    lease.DetachRequest();
+                    PreparedExport background = prepared;
+                    result["trabajo"] = ctx.Jobs.Start(lease, result, background.FinishAsync, () => background.Progress);
+                    handedOff = true;
+                    return result;
                 }
 
-                settings = compatible.Settings;
-                IReadOnlyList<ExportProblem> problems = ExportSettingsEditor.Validate(settings, encoders);
-                if (problems.Count > 0)
-                {
-                    throw new AgentException(AgentErrorCodes.NotPossible, string.Join(" ", problems.Select(p => p.Message)));
-                }
-
-                var request = new ExportRequest(project, sequence.Id, path, settings, new ExportRange(start, end));
-                using IExportJob job = runner.Start(request);
-                using CancellationTokenRegistration registration = ct.Register(job.Cancel);
-                await job.Completion;
-                ct.ThrowIfCancellationRequested();
-                if (job.Progress.State != ExportJobState.Completed)
+                JsonObject report;
+                try { report = await prepared.FinishAsync(lease.Token).ConfigureAwait(false); }
+                catch (ExportException)
                 {
                     throw new AgentException(AgentErrorCodes.NotPossible, "No se pudo terminar la exportación.");
                 }
-
-                ExportReport report = await Task.Run(() => ExportVerifier.For(FfmpegExecutable.Locate()).Inspect(path, ct), ct);
-                JsonObject result = PathInfo(ctx, path);
-                result["cuadros"] = report.Video?.FrameCount ?? 0;
-                result["duracion"] = report.DurationSeconds;
+                result["cuadros"] = report["cuadros"]!.DeepClone();
+                result["duracion"] = report["duracion"]!.DeepClone();
                 return result;
             }
             finally
             {
-                content.CloseMattes();
+                if (!handedOff)
+                {
+                    prepared?.Dispose();
+                    lease.Dispose();
+                }
             }
         },
     };
+
+    private static async Task<PreparedExport> PrepareExportAsync(AgentRunContext ctx, Project project, string sequenceId,
+        string? projectFolder, string path, ExportCodec? requested, int? width, int? height, ExportRange range, CancellationToken ct)
+    {
+        PackageScan installed = PackageLibrary.Scan(PackageService.DefaultLocations(), PackageService.AppId);
+        var content = new EffectContent(new InstalledContentLoader(() => installed))
+        {
+            ProjectFolder = projectFolder,
+            StabilizationSource = Views.Analysis.StabilizationStore.Default.Find,
+        };
+        try
+        {
+            IExportRunner runner = ctx.ExportRunner ?? new AppExportRunner(content, null, () => TitleFontFiles.Find(installed));
+            IReadOnlyList<EncoderSpec> encoders = await runner.GetEncodersAsync(ct).ConfigureAwait(false);
+            ExportSettings settings = ExportPresets.YouTube1080p.Settings;
+            ExportCodec codec = requested ?? (ExportChoices.DefaultEncoder(ExportCodec.H264, encoders) is null ? ExportCodec.Av1 : ExportCodec.H264);
+            settings = settings with
+            {
+                Container = Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".mov" => ExportContainer.Mov, ".mkv" => ExportContainer.Mkv, ".webm" => ExportContainer.WebM,
+                    ".avi" => ExportContainer.Avi, ".mxf" => ExportContainer.Mxf, ".ts" => ExportContainer.MpegTs,
+                    ".mp4" => ExportContainer.Mp4,
+                    _ => throw ArgumentsError("La ruta debe tener una extensión de video: mp4, mov, mkv, webm, avi, mxf o ts."),
+                },
+                Video = ExportSettingsEditor.DefaultVideo(codec, encoders) with
+                {
+                    Width = width, Height = height,
+                },
+            };
+            CoercedSettings compatible = ExportSettingsEditor.Coerce(settings, encoders);
+            if (compatible.Settings.Container != settings.Container || (requested is { } wanted && compatible.Settings.Video?.Codec != wanted))
+            {
+                throw new AgentException(AgentErrorCodes.NotPossible, "No se puede exportar con ese códec y contenedor en este equipo.");
+            }
+
+            settings = compatible.Settings;
+            IReadOnlyList<ExportProblem> problems = ExportSettingsEditor.Validate(settings, encoders);
+            if (problems.Count > 0)
+            {
+                throw new AgentException(AgentErrorCodes.NotPossible, string.Join(" ", problems.Select(p => p.Message)));
+            }
+
+            ct.ThrowIfCancellationRequested();
+            var request = new ExportRequest(project, sequenceId, path, settings, range);
+            return new PreparedExport(runner.Start(request), content, ctx.InspectExport);
+        }
+        catch
+        {
+            content.CloseMattes();
+            throw;
+        }
+    }
+
+    private sealed partial class PreparedExport(IExportJob job, EffectContent content,
+        Func<string, CancellationToken, ExportReport>? inspect) : IDisposable
+    {
+        private volatile bool _disposed;
+        private double _progress;
+        public double Progress => _disposed ? _progress : job.Progress.Fraction;
+
+        public async Task<JsonObject> FinishAsync(CancellationToken ct)
+        {
+            try
+            {
+                using CancellationTokenRegistration registration = ct.Register(job.Cancel);
+                await job.Completion.ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (job.Progress.State == ExportJobState.Canceled) throw new OperationCanceledException(ct);
+                if (job.Progress.State != ExportJobState.Completed)
+                {
+                    if (job.Failure is { } failure) throw failure;
+                    throw new AgentException(AgentErrorCodes.NotPossible, "No se pudo terminar la exportación.");
+                }
+                ExportReport report = await Task.Run(() => inspect is not null ? inspect(job.Request.OutputPath, ct)
+                    : ExportVerifier.For(FfmpegExecutable.Locate()).Inspect(job.Request.OutputPath, ct), ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                return new JsonObject { ["cuadros"] = report.Video?.FrameCount ?? 0, ["duracion"] = report.DurationSeconds };
+            }
+            finally { Dispose(); }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _progress = job.Progress.Fraction;
+            _disposed = true;
+            try { job.Dispose(); }
+            finally { content.CloseMattes(); }
+        }
+    }
 
     private static ExportCodec ParseCodec(string name) => name switch
     {

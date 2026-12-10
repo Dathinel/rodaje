@@ -49,13 +49,26 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 | `efecto.anadir` | edición | `clip`, `efecto` (tipo del registro) | `creados[]` |
 | `efecto.parametro` | edición | `clip`, `efecto` (id), `parametro`, `valor` (acotado a los límites del parámetro), `t?` (con `t` pone un keyframe; sin `t`, si ya está animado, lo pone al inicio del clip) | — |
 | `titulo.insertar` | edición | `texto`, `t`, `duracion`, `estilo?` (el mismo JSON que `TextStyle` en el `.rodaje`) | `creados[]` |
-| `exportar` | acción, confirma si existe | `ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?` (pares, de 16 a 16384), `entrada?`, `salida?` | `ruta`, `nombre` si la ruta está oculta, `cuadros`, `duracion` |
+| `exportar` | acción, confirma si existe | `ruta`, `codec?` (`h264`, `hevc`, `av1`, `vp9`, `prores`, `dnxhr`, `cineform`), `ancho?`, `alto?` (pares, de 16 a 16384), `entrada?`, `salida?`, `esperar?` (booleano, por defecto `true`) | `ruta`, `nombre` si la ruta está oculta; `cuadros`, `duracion` al esperar, o `trabajo` |
+| `trabajo.estado` | consulta | `id` | `trabajo`, `estado`, `progreso`, `ruta`, `nombre` si la ruta está oculta; `cuadros`, `duracion` si terminó; `mensaje` si falló |
+| `trabajos` | consulta | — | `trabajos[]`, con los mismos campos de `trabajo.estado`, en orden de creación |
+| `trabajo.cancelar` | acción | `id` | El estado del trabajo cancelado |
 | `deshacer` | acción | — | `descripcion` (solo deshace pasos del agente) |
 | `rehacer` | acción | — | `descripcion` |
 
 `transicion.poner` devuelve `no-se-pudo` si no hay un corte sin hueco después del clip o si la transición ya tiene los valores pedidos; no deja un paso vacío en el historial. `medios.importar` devuelve `no-se-pudo` si no hay medios importados ni omitidos. `exportar` devuelve `no-se-pudo` si la secuencia está vacía.
 
 Toda orden de edición devuelve además `descripcion` (el texto del historial).
+
+## Trabajos
+
+`exportar` con `esperar: false` valida los mismos argumentos, permisos de salida y confirmaciones, arranca la exportación y devuelve enseguida `trabajo` (`t1`, `t2`… por proceso) y la ruta como siempre. Usa una copia del proyecto: las ediciones posteriores no la alteran ni queda la sesión ocupada. Sin `esperar`, o con `true`, espera al archivo verificado y conserva la respuesta habitual. `simular` sigue devolviendo `no-simulable`, sin crear trabajo.
+
+`trabajo.estado {id}` devuelve `estado` (`en-curso`, `terminado`, `fallido` o `cancelado`) y `progreso` de 0 a 1. Al terminar añade `cuadros` y `duracion`; si falla, un `mensaje` genérico, con el detalle solo en la auditoría. `trabajos` enumera los trabajos en orden de creación; se conservan hasta 20 acabados y se olvidan los más viejos.
+
+Solo se admite una exportación en curso: otra llamada a `exportar`, con o sin espera, devuelve `ocupado`. `trabajo.cancelar {id}` cancela el trabajo en curso y devuelve su estado; si ya acabó, `no-se-pudo`. Un id inexistente u olvidado devuelve `argumentos`, como los demás ids del catálogo. Cada final deja una línea `trabajo.fin` con id, estado y ruta depurada en el registro.
+
+Sin app abierta, el proceso espera al trabajo antes de salir, sin añadir líneas a stdout. Con la app abierta, cerrar la ventana cancela el trabajo en curso. Los ids y los resultados viven solo durante ese proceso.
 
 ## Errores
 

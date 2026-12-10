@@ -143,6 +143,18 @@ try {
     if ([Math]::Abs($duracion - 2) -gt 0.1) { throw "Duracion inesperada: $duracionTexto" }
     Write-Host "Lote: 6 ordenes, 6 lineas JSON, salida 0; MP4 $duracionTexto s (ffprobe)"
 
+    $mp4Trabajo = Join-Path $trabajo 'trabajo.mp4'
+    $asincrono = Iniciar @('--proyecto', $proyecto, '--lote') 'trabajo'
+    $respuestaTrabajo = Orden $asincrono 'exportar' @{ ruta = $mp4Trabajo; codec = 'h264'; ancho = 320; alto = 180; esperar = $false }
+    if ($respuestaTrabajo.trabajo -notmatch '^t[1-9][0-9]*$') { throw 'Exportar sin espera no devolvio trabajo.' }
+    # Cerrar stdin justo tras la respuesta: salir antes de terminar dejaria el MP4 incompleto.
+    Terminar $asincrono 0
+    if ($asincrono.Lineas.Count -ne 1) { throw 'El trabajo produjo lineas adicionales.' }
+    $duracionTrabajo = & (Join-Path $E.FfmpegBin 'ffprobe.exe') -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 $mp4Trabajo
+    if ($LASTEXITCODE -ne 0) { throw 'El proceso salio antes de cerrar el MP4 del trabajo.' }
+    if ([Math]::Abs([double]::Parse($duracionTrabajo, [Globalization.CultureInfo]::InvariantCulture) - 2) -gt 0.1) { throw "Duracion del trabajo inesperada: $duracionTrabajo" }
+    Write-Host "Trabajo: id $($respuestaTrabajo.trabajo), una linea JSON, salida 0; MP4 completo $duracionTrabajo s (ffprobe)"
+
     $abrir = Iniciar @('--proyecto', $proyecto, 'secuencia') 'secuencia'
     $secuencia = Leer $abrir
     Terminar $abrir 0
@@ -159,12 +171,16 @@ try {
     Write-Host 'Ruta fuera: fuera-de-carpeta, salida 1; preferencias no autorizan rutas'
 
     if ((Get-FileHash -LiteralPath $ajustes).Hash -ne $antes -or (Get-Item -LiteralPath $ajustes).LastWriteTimeUtc -ne $fecha) { throw 'Se modificaron los ajustes.' }
-    $registro = @(Get-Content -LiteralPath (Join-Path $Base 'datos\agentes\registro.jsonl') | ForEach-Object { ConvertFrom-Json -InputObject $_ } | Where-Object { $_.orden -ne 'cli.iniciar' })
-    # Seis ordenes del lote + apertura implicita + secuencia + rechazo.
-    $esperadas = @('proyecto.nuevo', 'medios.importar', 'clip.anadir', 'clip.cortar', 'proyecto.guardar', 'exportar', 'proyecto.abrir', 'secuencia', 'proyecto.guardar')
+    $registro = @(Get-Content -LiteralPath (Join-Path $Base 'datos\agentes\registro.jsonl') | ForEach-Object { ConvertFrom-Json -InputObject $_ } | Where-Object { $_.orden -notin @('cli.iniciar', 'trabajo.fin') })
+    # Seis ordenes del lote + apertura y exportacion sin espera + apertura, secuencia y rechazo.
+    $esperadas = @('proyecto.nuevo', 'medios.importar', 'clip.anadir', 'clip.cortar', 'proyecto.guardar', 'exportar', 'proyecto.abrir', 'exportar', 'proyecto.abrir', 'secuencia', 'proyecto.guardar')
     if (($registro.orden -join '|') -cne ($esperadas -join '|')) { throw 'El registro no contiene una linea por orden.' }
     if (@(Get-ChildItem -LiteralPath (Join-Path $Base 'datos') -Recurse -File | Where-Object { $_.Name -in @('atajos.json', 'cola-exportaciones.json') -or $_.FullName -match '\\Autoguardado\\' }).Count -gt 0) { throw 'Se escribieron datos de sesion.' }
-    Write-Host 'Ajustes intactos; sin tuberias; registro: 9 lineas (incluye apertura implicita)'
+    $finales = @(Get-Content -LiteralPath (Join-Path $Base 'datos\agentes\registro.jsonl') | ForEach-Object { ConvertFrom-Json -InputObject $_ } | Where-Object { $_.orden -eq 'trabajo.fin' })
+    if ($finales.Count -ne 1) { throw 'Falta el final del trabajo en la auditoria.' }
+    $fin = ConvertFrom-Json -InputObject $finales[0].resultado
+    if ($fin.trabajo -ne $respuestaTrabajo.trabajo -or $fin.estado -ne 'terminado' -or $fin.ruta -ne $mp4Trabajo) { throw 'El trabajo no termino y se audito antes de salir.' }
+    Write-Host 'Ajustes intactos; sin tuberias; registro: 11 ordenes y trabajo.fin'
     Write-Host 'Stdout: solo JSON, una linea por orden'
     $Codigo = 0
 } catch {
