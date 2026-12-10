@@ -30,4 +30,17 @@ public class ClipRangeTests
     [InlineData("a", "borrado")]
     public void Between_NoAnchorOrOtherTrack_IsNull(string? anchor, string clicked) =>
         Assert.Null(ClipRange.Between(Sample(), anchor, clicked));
+
+    /// <summary>
+    /// Mayús+clic en otra pista vale por un clic normal, pero dejaba el ancla en la pista anterior: el siguiente Mayús+clic
+    /// en la pista nueva tampoco hacía rango. Ahora solo un Mayús+clic que hace rango deja el ancla quieta.
+    /// </summary>
+    [Theory]
+    [InlineData("a", "c", false, "c")]
+    [InlineData("a", "c", true, "a")]
+    [InlineData(null, "c", true, "c")]
+    [InlineData("a", "x", true, "x")]
+    [InlineData("borrado", "c", true, "c")]
+    public void AnchorAfter_ShiftKeepsItOnlyWhenThereIsARange(string? anchor, string clicked, bool shift, string expected) =>
+        Assert.Equal(expected, ClipRange.AnchorAfter(Sample(), anchor, clicked, shift));
 }

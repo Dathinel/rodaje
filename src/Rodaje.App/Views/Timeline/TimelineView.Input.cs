@@ -260,11 +260,7 @@ internal sealed partial class TimelineView
                 SelectClicked(clip);
             }
 
-            // Mayús+clic extiende desde el ancla sin moverla, como en cualquier lista.
-            if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) || _rangeAnchorId is null)
-            {
-                _rangeAnchorId = clip.Id;
-            }
+            _rangeAnchorId = ClipRange.AnchorAfter(Session.Sequence, _rangeAnchorId, clip.Id, e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift));
 
             _mode = State.Tool == TimelineTool.Selection ? PointerMode.Marquee : PointerMode.PendingClip;
         }

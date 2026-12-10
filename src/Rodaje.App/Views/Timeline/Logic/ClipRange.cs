@@ -28,4 +28,11 @@ public static class ClipRange
         int first = Math.Min(anchor, end);
         return [.. clips.Skip(first).Take(Math.Abs(anchor - end) + 1).Select(c => c.Id)];
     }
+
+    /// <summary>
+    /// El ancla tras pulsar <paramref name="clickedId"/>: Mayús+clic con rango extiende sin moverla, como en cualquier
+    /// lista; cualquier otro clic (también Mayús+clic en otra pista, que vale por uno normal) la lleva al pulsado.
+    /// </summary>
+    public static string AnchorAfter(Sequence sequence, string? anchorId, string clickedId, bool shift) =>
+        shift && Between(sequence, anchorId, clickedId) is not null ? anchorId! : clickedId;
 }
