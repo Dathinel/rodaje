@@ -155,6 +155,26 @@ public sealed class RoomServiceTests
         Assert.Empty(host.State.Requests);
     }
 
+    [Fact]
+    public void Los_textos_de_la_expulsion_solo_prometen_el_veto_mientras_ese_equipo_tenga_la_sala_abierta()
+    {
+        // El veto vive en el proceso de red de quien expulsó: no pasa en «Pasar anfitrión» ni sobrevive a reabrir la sala.
+        // Antes los tres decían «hasta que cierres la sala y abras otra», que con otro equipo al mando es falso.
+        string[] texts =
+        [
+            CollabMessages.KickWarning,
+            CollabMessages.VetoedRetry("Luis"),
+            CollabMessages.For(new Dathinel.Sala.SalaException("rechazado", "Esta sala no te deja entrar.")),
+        ];
+        Assert.All(texts, text =>
+        {
+            Assert.Contains("mientras", text, StringComparison.Ordinal);
+            Assert.Contains("abierta", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("hasta que", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("misma invitación", text, StringComparison.Ordinal);
+        });
+    }
+
     [SalaFact]
     public async Task Una_invitacion_de_un_solo_uso_no_sirve_dos_veces()
     {

@@ -405,7 +405,7 @@ internal sealed class RoomPanel
             Title = $"¿Quieres expulsar a {member.Alias} de la sala?",
             Content = new TextBlock
             {
-                Text = "Esta persona se desconectará de inmediato, pero conservará la copia del proyecto que tiene en su equipo. No podrá volver a entrar en esta sala, ni con otra invitación, hasta que la cierres y abras otra.",
+                Text = CollabMessages.KickWarning,
                 TextWrapping = TextWrapping.Wrap,
             },
             PrimaryButtonText = "Expulsar",
