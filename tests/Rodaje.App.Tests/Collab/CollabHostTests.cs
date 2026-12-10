@@ -71,6 +71,23 @@ public sealed class CollabHostTests
         Assert.True(luis.Collab.StartEditing(received));
     }
 
+    [Fact]
+    public void Con_la_sala_terminada_no_empieza_la_edicion_compartida() => UiThread.Run(async () =>
+    {
+        // El invitado estaba en «Busca tus archivos» cuando la sala terminó: al pulsar «Entrar al proyecto» ya no hay sala.
+        // Antes se creaba el motor igual, salía «Estás en la sala» y cada cambio se deshacía con «No hay ninguna sala abierta».
+        Seat seat = new(red: Path.Combine(CollabHarness.TempFolder(), "no-hace-falta.exe"));
+        Assert.False(seat.Room.State.InRoom);
+
+        bool started = seat.Collab.StartEditing(new ReceivedProject(seat.Session.Project.Clone(), new ElementVersions(), "Proyecto de la sala", 0, []));
+
+        Assert.False(started);
+        Assert.Null(seat.Collab.Engine);
+        Assert.Null(seat.Session.CollabHistory);
+        Assert.Null(seat.Session.BeforeProjectReplaced);
+        await seat.CloseAsync();
+    });
+
     [SalaFact]
     public void Un_pedido_de_original_no_vuelve_a_leer_los_medios_que_ya_se_leyeron_para_el_manifiesto() => UiThread.Run(async () =>
     {

@@ -281,6 +281,13 @@ public sealed partial class CollabHost : IDisposable
             return true;
         }
 
+        if (!Room.State.InRoom)
+        {
+            // La sala terminó mientras llegaba la copia o se buscaban los archivos: sin sala no hay nada que empezar
+            // (el motor se quedaría enganchado deshaciendo cada cambio con «No hay ninguna sala abierta»).
+            return false;
+        }
+
         var engine = new CollabEngine(
             session.Project,
             Room,

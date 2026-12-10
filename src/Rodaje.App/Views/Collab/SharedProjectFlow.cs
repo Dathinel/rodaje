@@ -90,6 +90,14 @@ internal static class SharedProjectFlow
                 }
             }
 
+            if (!room.State.InRoom)
+            {
+                // La sala terminó (la cerraron, te sacaron o se perdió la conexión) mientras buscabas tus archivos. No se
+                // empieza a editar en una sala que ya no existe, ni se pide otra copia: no es un cambio perdido.
+                services.Session.Notify(NotificationSeverity.Warning, "La sala terminó antes de que entraras", $"Tu copia del proyecto está en «{file}»; puedes seguir trabajando en ella por tu cuenta.");
+                return;
+            }
+
             if (collab.StartEditing(received))
             {
                 int lost = received.Project.Media.Count - found.Count;
