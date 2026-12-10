@@ -850,6 +850,14 @@ public static class OriginalNames
     public static bool IsSafeExtension(string? ext) =>
         ext is { Length: >= 2 and <= 11 } && ext[0] == '.' && ext.Skip(1).All(char.IsAsciiLetterOrDigit);
 
+    // Lo que importa Rodaje más lo que puede tener quien hospeda aunque Rodaje no lo abra aquí (RAW de cámara, secuencias,
+    // contenedores menos comunes): con esas extensiones el original llega con su nombre; lo demás, con «.bin».
+    private static readonly HashSet<string> OriginalExtensions = new(WatchedFolderScanner.MediaExtensions.Concat(
+    [
+        ".mka", ".ogv", ".3g2", ".heic", ".heif", ".avif", ".jxl", ".tga", ".dpx", ".exr",
+        ".dng", ".braw", ".r3d", ".ari", ".crm", ".nef", ".cr2", ".arw",
+    ]), StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Un nombre de archivo sin carpetas, sin <c>..</c>, sin caracteres que Windows no admite, sin nombres reservados y con
     /// la extensión del original si no la trae. Si no acaba en una extensión de medio, se le añade «.bin».
@@ -885,7 +893,7 @@ public static class OriginalNames
 
         // El nombre y la extensión los dice el anfitrión: lo que no acabe como un medio (.url, .lnk, .exe…) queda inerte.
         string result = clean + ext;
-        return WatchedFolderScanner.MediaExtensions.Contains(Path.GetExtension(result)) ? result : result + ".bin";
+        return OriginalExtensions.Contains(Path.GetExtension(result)) ? result : result + ".bin";
     }
 
     /// <summary>«CON», «nul.txt», «Com1.algo»: Windows lo abre como un dispositivo y no como un archivo.</summary>
