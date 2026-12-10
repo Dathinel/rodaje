@@ -137,6 +137,11 @@ public sealed class RoomOriginals
                 progress?.SetWaiting(false);
                 return await OriginalShareGuest.RequestAsync(room, entry, MediaFolder, Adapt(progress, label), _options, cancellationToken).ConfigureAwait(false);
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Disco lleno a mitad o un archivo bloqueado: es el fallo de este original, no de la cola entera.
+                throw new CollabException($"No se pudo guardar «{entry.Name}» en el disco de la carpeta de la sala. Comprueba que queda espacio y que el antivirus no bloquea esa carpeta, y vuelve a pedirlo: sigue por donde iba.", ex);
+            }
             finally
             {
                 _one.Release();
