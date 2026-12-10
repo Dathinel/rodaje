@@ -107,7 +107,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         var registry = new ShortcutRegistry();
         registry.RegisterRange(EditorShortcuts.Catalog);
         registry.Preset = settings.Current.ShortcutPreset;
-        _shortcutStore = new ShortcutStore(ShortcutStore.DefaultPath);
+        _shortcutStore = new ShortcutStore(ShortcutStore.DefaultPath) { ReadOnly = options.CliRun is not null };
         string? shortcutsWarning = _shortcutStore.Load(registry);
         _router = new ShortcutRouter(registry);
         Program.Metrics.Milestone("atajos");
@@ -391,7 +391,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             }
         }
 
-        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null || options.ScriptPath is not null)
+        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null || options.ScriptPath is not null || options.CliRun is not null)
         {
             UiTask.Run(OpenStartupFilesAsync(options.Files));
         }
@@ -723,6 +723,11 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private async Task OpenStartupFilesAsync(IReadOnlyList<string> files)
     {
+        if (_options.CliRun is { } cliRun)
+        {
+            await AgentCliRun.RunAsync(this, cliRun);
+            return;
+        }
         if (_options.ScriptPath is { } script)
         {
             await ScriptRun.RunAsync(this, script);
@@ -918,7 +923,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private void RememberProject()
     {
-        if (Session.FilePath is { } path)
+        if (_options.CliRun is null && Session.FilePath is { } path)
         {
             _settings.Current.AddRecentProject(path);
             _settings.Current.LastProjectFolder = Path.GetDirectoryName(path);

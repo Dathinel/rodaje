@@ -24,6 +24,8 @@ public sealed class ShortcutStore
 
     public string Path { get; }
 
+    public bool ReadOnly { get; init; }
+
     private string? _lastWritten;
 
     /// <summary>
@@ -53,7 +55,7 @@ public sealed class ShortcutStore
 
         if (file is null)
         {
-            string? aside = AppDataPaths.SetAside(Path, ".dañado");
+            string? aside = ReadOnly ? null : AppDataPaths.SetAside(Path, ".dañado");
             return "El archivo de atajos personalizados estaba dañado; se usan los de fábrica"
                 + (aside is null ? "." : $" y el archivo quedó en {aside}.");
         }
@@ -64,6 +66,7 @@ public sealed class ShortcutStore
 
     public void Save(ShortcutRegistry registry)
     {
+        if (ReadOnly) return;
         ArgumentNullException.ThrowIfNull(registry);
         ShortcutFile file = Build(registry);
         string json = JsonSerializer.Serialize(file, ShortcutJsonContext.Default.ShortcutFile);

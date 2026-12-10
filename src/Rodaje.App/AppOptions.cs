@@ -35,16 +35,18 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
 
     public string? ScriptPath { get; init; }
 
+    public Services.Agents.AgentCli.BackgroundRun? CliRun { get; init; }
+
     /// <summary>La maneja una herramienta (medida, autoprueba, arranque): sin autoguardado ni preguntas al cerrar.</summary>
     /// <summary>El enlace <c>rodaje://unirse/…</c> con el que se abrió Rodaje: abre «Unirse a una sala» con él ya pegado.</summary>
     public string? InviteLink { get; init; }
 
-    public bool IsAutomated => MeasureSeconds is not null || SelfTest || StartupProbe || ChaosSeed is not null || ScriptPath is not null;
+    public bool IsAutomated => CliRun is not null || MeasureSeconds is not null || SelfTest || StartupProbe || ChaosSeed is not null || ScriptPath is not null;
 
     public bool Visible { get; init; }
 
     /// <summary>Corrida automática sin <c>--visible</c>: armazón y ventana fuera de pantalla, sin foco ni botón en la barra de tareas.</summary>
-    public bool RunsInBackground => IsAutomated && !Visible;
+    public bool RunsInBackground => CliRun is not null || (IsAutomated && !Visible);
 
     public const string TestClipPattern = "h264-1080p-23976-aac-*.mp4";
 

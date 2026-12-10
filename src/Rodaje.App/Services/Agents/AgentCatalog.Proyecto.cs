@@ -65,6 +65,11 @@ internal static partial class AgentCatalog
             }
 
             path = ctx.Paths.Authorize(ProjectPaths.WithProjectExtension(ctx.Paths.Authorize(path)));
+            bool sameFile = string.Equals(path, ctx.Session.FilePath, StringComparison.OrdinalIgnoreCase);
+            if (sameFile && !ctx.Confirmed && await ctx.Session.ChangedOnDiskAsync())
+            {
+                throw new AgentException(AgentErrorCodes.NeedsConfirmation, "El proyecto cambió en disco desde que se abrió o guardó; confirma para reemplazarlo.");
+            }
             if (File.Exists(path) && !string.Equals(path, ctx.Session.FilePath, StringComparison.OrdinalIgnoreCase) && !ctx.Confirmed)
             {
                 throw new AgentException(AgentErrorCodes.NeedsConfirmation, $"Reemplazar el archivo «{path}».");
@@ -76,7 +81,7 @@ internal static partial class AgentCatalog
             }
 
             ct.ThrowIfCancellationRequested();
-            Completed(await ctx.Session.SaveAsAsync(path), "No se pudo guardar el proyecto.");
+            Completed(await (sameFile && ctx.Confirmed ? ctx.Session.SaveOverAsync() : ctx.Session.SaveAsAsync(path)), "No se pudo guardar el proyecto.");
             return PathInfo(ctx, ctx.Session.FilePath!);
         },
     };
