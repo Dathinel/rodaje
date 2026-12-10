@@ -83,9 +83,7 @@ public static partial class CollabInvite
         DateTimeOffset? expires;
         try
         {
-            string payload = ticket[TicketPrefix.Length..].Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
-            using JsonDocument doc = JsonDocument.Parse(Convert.FromBase64String(payload));
+            using JsonDocument doc = Decode(ticket);
             JsonElement root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("anfitrion", out JsonElement host) || host.ValueKind != JsonValueKind.String ||
@@ -110,5 +108,19 @@ public static partial class CollabInvite
 
         invite = new InviteInfo(ticket, expires);
         return expires is { } e && e <= now ? InviteProblem.Expired : InviteProblem.None;
+    }
+
+    /// <summary>El id del billete de un enlace que emitió esta sala, para anular solo ese. Lanza si no lo trae.</summary>
+    public static string TicketId(CollabInvitation invitation)
+    {
+        using JsonDocument doc = Decode(invitation.Link[Scheme.Length..]);
+        return doc.RootElement.GetProperty("id").GetString() ?? throw new FormatException("El billete no trae id.");
+    }
+
+    private static JsonDocument Decode(string ticket)
+    {
+        string payload = ticket[TicketPrefix.Length..].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
+        return JsonDocument.Parse(Convert.FromBase64String(payload));
     }
 }

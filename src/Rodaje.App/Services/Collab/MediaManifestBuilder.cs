@@ -9,7 +9,8 @@ namespace Rodaje.App.Services.Collab;
 public sealed class MediaManifestBuilder(Func<string, CancellationToken, Task<string?>>? hasher = null)
 {
     private readonly Func<string, CancellationToken, Task<string?>> _hasher = hasher ?? MediaMatch.Sha256Async;
-    private readonly Dictionary<(string Path, long Length, long Ticks), string> _cache = [];
+    // Concurrente: un mismo lector sirve a la vez al manifiesto de la entrada, a los originales y a las copias ligeras.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, long Length, long Ticks), string> _cache = new();
 
     public async Task<IReadOnlyList<MediaManifestEntry>> BuildAsync(
         IEnumerable<MediaRef> media,
@@ -92,7 +93,8 @@ public sealed class MediaManifestBuilder(Func<string, CancellationToken, Task<st
     {
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(resolvePath);
-        foreach (MediaRef m in media.Take(MediaManifest.MaxEntries))
+        // Una copia de la lista: leer cada archivo tarda, y quien hospeda puede importar o quitar medios mientras tanto.
+        foreach (MediaRef m in media.Take(MediaManifest.MaxEntries).ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
             FileInfo info;

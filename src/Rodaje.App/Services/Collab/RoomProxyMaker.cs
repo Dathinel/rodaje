@@ -14,15 +14,15 @@ namespace Rodaje.App.Services.Collab;
 public sealed partial class RoomProxyMaker : IRoomProxyMaker, IDisposable
 {
     private readonly FfmpegExecutable _ffmpeg;
-    private readonly Func<IReadOnlyList<MediaRef>> _media;
+    private readonly Func<Task<IReadOnlyList<MediaRef>>> _media;
     private readonly Func<MediaRef, string> _resolvePath;
     private readonly MediaManifestBuilder _builder;
     private readonly ProxyGeneratorOptions? _options;
     private readonly ConcurrentDictionary<string, Lazy<(ProxyStore Store, ProxyGenerator Generator)>> _stores = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <param name="media">Los medios del proyecto del anfitrión, leídos al momento (los que añada después también cuentan).</param>
+    /// <param name="media">Una copia de los medios del proyecto del anfitrión, tomada al momento en el hilo de la interfaz (los que añada después también cuentan).</param>
     /// <param name="resolvePath">Cómo llegar al archivo de cada medio en este equipo; lo que no se pueda leer no tiene proxy.</param>
-    public RoomProxyMaker(FfmpegExecutable ffmpeg, Func<IReadOnlyList<MediaRef>> media, Func<MediaRef, string> resolvePath,
+    public RoomProxyMaker(FfmpegExecutable ffmpeg, Func<Task<IReadOnlyList<MediaRef>>> media, Func<MediaRef, string> resolvePath,
         MediaManifestBuilder? builder = null, ProxyGeneratorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(ffmpeg);
@@ -43,7 +43,7 @@ public sealed partial class RoomProxyMaker : IRoomProxyMaker, IDisposable
             throw new ArgumentException("La huella del medio no es un SHA-256 válido.", nameof(mediaHash));
         }
 
-        string? source = await _builder.FindByHashAsync(_media(), _resolvePath, mediaHash, cancellationToken).ConfigureAwait(false);
+        string? source = await _builder.FindByHashAsync(await _media().ConfigureAwait(false), _resolvePath, mediaHash, cancellationToken).ConfigureAwait(false);
         if (source is null)
         {
             return null;

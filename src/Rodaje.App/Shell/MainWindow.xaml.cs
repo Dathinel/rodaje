@@ -178,11 +178,18 @@ internal sealed partial class MainWindow : Window, IShellHost
             {
                 Confirm = (title, message, confirm) => dialogs.ConfirmAsync(title, message, confirm),
                 ExportQueue = _exports,
-                ApproveExport = ask => dialogs.ConfirmAsync(
-                    "Exportar en el anfitrión",
-                    $"{ask.Alias} pide exportar el proyecto de la sala en este equipo:\n\n{ask.Detail}\n\n"
-                        + "El archivo se guarda en la carpeta de exportaciones de la sala, en este equipo.",
-                    "Exportar aquí"),
+                // Con otro diálogo abierto la pregunta espera su turno (como la de los originales): antes se daba por
+                // rechazada sin que quien hospeda llegara a verla. Cinco minutos de tope: el invitado espera diez.
+                ApproveExport = ask => Services.Collab.DialogTurn.WhenFree(
+                    () => DialogGate.IsOpen,
+                    () => dialogs.ConfirmAsync(
+                        "Exportar en el anfitrión",
+                        $"{ask.Alias} pide exportar el proyecto de la sala en este equipo:\n\n{ask.Detail}\n\n"
+                            + "El archivo se guarda en la carpeta de exportaciones de la sala, en este equipo.",
+                        "Exportar aquí",
+                        // Si quien pidió cancela (o la sala termina) con la pregunta en pantalla, se retira sola.
+                        ask.Withdrawn),
+                    TimeSpan.FromMilliseconds(400), TimeSpan.FromMinutes(5), ask.Withdrawn),
                 ApproveOriginal = (ask, cancellationToken) => Views.Collab.OriginalApproval.AskAsync(Root.XamlRoot, ask, cancellationToken),
                 OriginalCap = () => settings.Current.CollabOriginalCapBytes,
             },
