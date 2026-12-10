@@ -294,7 +294,7 @@ internal static class MediaSearchDialog
             progress.Operation = operation;
             foreach (MediaManifestEntry e in wanted)
             {
-                rows[e.MediaId].Text = "Buscando…";
+                rows[e.MediaId].Text = MediaSearchText.Searching;
             }
 
             try
@@ -326,6 +326,16 @@ internal static class MediaSearchDialog
             }
             catch (OperationCanceledException)
             {
+                // Ya no busca nadie: las filas dejan de decir «Buscando…». Si otra operación tomó el relevo, las filas son suyas.
+                if (ReferenceEquals(current, mine))
+                {
+                    foreach (MediaManifestEntry e in wanted)
+                    {
+                        rows[e.MediaId].Text = MediaSearchText.AfterCancel(rows[e.MediaId].Text, proxied.Contains(e.MediaId));
+                    }
+
+                    Summarize();
+                }
             }
             finally
             {
