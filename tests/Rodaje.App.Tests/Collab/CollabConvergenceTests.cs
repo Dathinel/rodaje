@@ -302,4 +302,42 @@ public sealed class CollabConvergenceTests
         JournalState saved = new CollabJournal(a.Room.RoomFolder).Load(() => Assert.Fail("registro válido"))!;
         Assert.Equal(2, saved.Entries.Count(e => e.Kind == "branch"));
     }
+
+    [SalaFact]
+    public async Task Reabrir_la_sala_tras_editar_a_solas_no_vuelve_al_confirmado_de_la_sala_anterior()
+    {
+        // Defecto 7: el registro de la sala anterior se adoptaba como confirmado y lo vivo retrocedía a él, borrando lo
+        // editado a solas después.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        await a.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("lunes")), "Marcador del lunes");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 1 && a.Engine.CanUndo, "lo confirmado en la sala");
+
+        CollabJournal journal = new(a.Room.RoomFolder);
+        Patch waiting = PatchDiff.Create(SharedState.Capture(new Project()), SharedState.Capture(new Project { Media = { Medium("sin-respuesta") } }),
+            new ElementVersions(), new PatchHeader(Guid.NewGuid().ToString("N"), 1, "propio", "Paso sin respuesta"))!;
+        await a.Ui.Post(() =>
+        {
+            Project solo = a.Live.Clone();
+            a.Engine.Dispose();
+            // Quedó además un paso sin respuesta en el registro: no se puede perder.
+            JournalState closed = journal.Load(() => Assert.Fail("registro válido"))!;
+            Assert.True(journal.Save(closed with { Entries = [.. closed.Entries, new JournalEntry("pending", waiting)] }));
+
+            // El martes, a solas: un clip nuevo y una pista menos.
+            solo.Sequences[0].VideoTracks[0].Clips.Add(ModelSamples.MakeClip("martes", "m1", 40, 0, 2));
+            solo.Sequences[0].VideoTracks.RemoveAt(1);
+            a.Attach(solo);
+            a.Engine.StartAsHost();
+        });
+        await a.Ui.Post(() => { });
+
+        Assert.Contains(a.Live.Sequences[0].VideoTracks[0].Clips, c => c.Id == "martes");
+        Assert.Single(a.Live.Sequences[0].VideoTracks);
+        Assert.Contains(a.Live.Sequences[0].Markers, m => m.Id == "lunes");
+        Assert.Contains("martes", a.Engine.CaptureForGuest().Json, StringComparison.Ordinal);
+        Assert.Equal(waiting.Id, Assert.Single(a.Engine.Unsettled.Items).Id);
+        Assert.Empty(a.Desyncs);
+    }
 }

@@ -158,6 +158,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     private void Start(Project mirror, ElementVersions versions, long seq)
     {
         List<Ordenado> early;
+        bool adopted = false;
         lock (_m)
         {
             if (_room.RoomFolder.Length > 0)
@@ -172,8 +173,26 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
                 ProjectParseResult restored = ProjectWire.TryParse(saved.Snapshot);
                 if (restored.Project is { } confirmed && confirmed.Id == mirror.Id && restored.Versions is { } confirmedVersions)
                 {
-                    _mirror = confirmed;
-                    _mirrorVersions = confirmedVersions;
+                    // El registro puede ser de una sala anterior de este proyecto: solo manda si el proyecto abierto sigue
+                    // como lo dejó (su último vivo o su confirmado). Si se editó a solas después, lo confirmado es lo
+                    // abierto, y lo que quedó sin respuesta se ofrece sin aplicarlo.
+                    string open = SharedState.Capture(mirror).Hash;
+                    if (open == saved.LiveHash || open == SharedState.Capture(confirmed).Hash)
+                    {
+                        _mirror = confirmed;
+                        _mirrorVersions = confirmedVersions;
+                        adopted = true;
+                    }
+                    else
+                    {
+                        _restore = saved with
+                        {
+                            Separation = null,
+                            Accepted = [],
+                            Entries = [.. saved.Entries.Where(e => e.Kind != "branch").Select(e => e.Kind != "pending" ? e
+                                : e with { Kind = "unsettled", Reason = "El proyecto cambió fuera de la sala después de este cambio. Puedes conservarlo como uno nuevo o descartarlo." })],
+                        };
+                    }
                 }
             }
             _seq = seq;
@@ -185,7 +204,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         _ = _ui(() =>
         {
-            if (_room.State.IsHost && _restore is not null) ResetToConfirmed();
+            if (adopted) ResetToConfirmed();
             _baseline = SharedState.Capture(_live);
             RestoreJournal();
         });

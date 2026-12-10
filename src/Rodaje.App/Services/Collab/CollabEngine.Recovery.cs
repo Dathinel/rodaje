@@ -44,7 +44,8 @@ public sealed partial class CollabEngine
         List<JournalEntry> entries = [.. _pending.Where(p => !p.Confirmed).Select(p => new JournalEntry("pending", p.Patch)),
             .. Unsettled.Items.Select(i => new JournalEntry("unsettled", i.Patch, Reason: i.Reason)),
             .. _branch.Where(e => e.Patch.Author == _room.State.MyKey), .. _separated];
-        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts);
+        // _baseline es lo vivo tras el último paso; se lee sin pasar por ui y puede ir un paso por detrás.
+        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, _baseline?.Hash);
         bool saved = SaveJournal?.Invoke(state) ?? _journal!.Save(state);
         if (!saved && !_persistenceFailed)
             _ = _ui(() => _notice("No se pudo guardar el registro de la sala. Conserva el proyecto abierto y comprueba el espacio y los permisos de su carpeta antes de cerrar.", true));
