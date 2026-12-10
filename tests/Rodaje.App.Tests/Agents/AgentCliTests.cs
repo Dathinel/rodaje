@@ -12,6 +12,8 @@ using Rodaje.Core.Model;
 
 namespace Rodaje.App.Tests.Agents;
 
+// Abren puertas reales en este proceso: una detrás de otra, para que «sin interruptor no hay tubería» no vea las ajenas.
+[Collection("Puerta de agentes")]
 public sealed class AgentCliTests : IDisposable
 {
     private readonly ProcessIdentity _identity = new();

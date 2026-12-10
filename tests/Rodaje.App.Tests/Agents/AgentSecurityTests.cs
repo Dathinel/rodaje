@@ -13,6 +13,8 @@ using Rodaje.Modules.Protocol;
 namespace Rodaje.App.Tests.Agents;
 
 /// <summary>La seguridad de la puerta de agentes (D-068), con órdenes de prueba en lugar del catálogo real.</summary>
+// Abren puertas reales en este proceso: una detrás de otra, para que «sin interruptor no hay tubería» no vea las ajenas.
+[Collection("Puerta de agentes")]
 public sealed class AgentSecurityTests
 {
     private static readonly IReadOnlyList<AgentOrder> Orders =
