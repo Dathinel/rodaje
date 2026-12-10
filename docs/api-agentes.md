@@ -126,7 +126,7 @@ Por la salida estándar sale **una línea JSON por orden** y nada más (los avis
 | 3 | No hay ningún Rodaje con la puerta activa, o no responde (`sin-puerta`). |
 | 4 | Hay varios y falta `--instancia`, o esa instancia no existe (`elige-instancia`). |
 
-`--cli` busca la puerta en `<datos>gentes\puerta-<pid>.json` (respeta `RODAJE_DATOS`) y descarta los archivos de procesos que ya no existen. El token no se imprime nunca. Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
+`--cli` busca la puerta en `<datos>\agentes\puerta-<pid>.json` (respeta `RODAJE_DATOS`) y descarta los archivos de procesos que ya no existen. El token no se imprime nunca. Lanzado por el `Rodaje.exe` de fuera de la carpeta `app`, la entrada, la salida y el código de salida pasan tal cual.
 
 ## Protocolo de la puerta
 
