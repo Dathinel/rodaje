@@ -74,6 +74,11 @@ internal static class DispatcherQueueLater
     public static bool RunLater(this DispatcherQueue queue, DispatcherQueuePriority priority, Action action)
     {
         ArgumentNullException.ThrowIfNull(queue);
+        if (s_windowClosed)
+        {
+            return false; // RunIfOpen la descartaría: quien espera el resultado debe saber que no se hará.
+        }
+
         return UiDeferral.TryRunLater(guarded => queue.TryEnqueue(priority, () => RunIfOpen(guarded)), action, Program.OnDispatcherException);
     }
 }
