@@ -426,6 +426,36 @@ public sealed class OriginalShareTests
         }
     }
     [SalaFact]
+    public async Task Mientras_quien_hospeda_busca_el_archivo_el_invitado_oye_que_sigue_en_pie()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        (string path, string hash) = Write(host.RoomFolder, 100_000);
+        // Buscar por huella lee enteros los medios que aún no están en la caché: la primera vez tarda.
+        int finds = 0;
+        FakeSource source = new(async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref finds) == 1)
+            {
+                await Task.Delay(1500, cancellationToken);
+            }
+
+            return Original(path);
+        });
+        using OriginalShareHost share = new(host, source, host.RoomFolder,
+            (_, _) => Task.FromResult(OriginalDecision.Send))
+        { ChunkBytes = Chunk, WaitingSignal = TimeSpan.FromMilliseconds(100) };
+
+        // La espera del invitado es más corta que la búsqueda: solo las señales de vida la renuevan.
+        string final = await OriginalShareGuest.RequestAsync(guest, new MediaManifestEntry("m1", "clip-a", 100_000, hash),
+            Path.Combine(guest.RoomFolder, RoomOriginals.FolderName),
+            options: Quick with { AnswerTimeout = TimeSpan.FromMilliseconds(600) }).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(final));
+    }
+
+    [SalaFact]
     public async Task Un_fallo_de_disco_en_un_original_no_corta_la_cola_ni_pierde_los_que_ya_llegaron()
     {
         (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();

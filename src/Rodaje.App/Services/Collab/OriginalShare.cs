@@ -209,7 +209,23 @@ public sealed partial class OriginalShareHost : IDisposable
                 return;
             }
 
-            OriginalFile? file = await FindAsync(hash).ConfigureAwait(false);
+            OriginalFile? file;
+            using (CancellationTokenSource searching = CancellationTokenSource.CreateLinkedTokenSource(_token))
+            {
+                // Buscar por huella lee enteros los medios que no estén ya leídos: mientras, el invitado oye que el
+                // pedido sigue en pie (su espera se reinicia con cada aviso).
+                Task signals = SignalWaitingAsync(from, hash, searching.Token);
+                try
+                {
+                    file = await FindAsync(hash).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await searching.CancelAsync().ConfigureAwait(false);
+                    await signals.ConfigureAwait(false);
+                }
+            }
+
             if (file is null)
             {
                 await Fail(from, hash, "Quien hospeda la sala no tiene ese archivo en su equipo, así que no puede mandar el original.").ConfigureAwait(false);
