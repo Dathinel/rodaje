@@ -144,4 +144,54 @@ public sealed class CollabConvergenceTests
         Assert.Equal(["x", "a"], guest.Live.Sequences[0].Markers.Select(m => m.Id));
         await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi(), "mismo estado compartido");
     }
+
+    [SalaFact]
+    public async Task Un_rechazo_con_lo_ajeno_retenido_por_un_gesto_no_deshace_lo_que_vino_despues()
+    {
+        // Defecto 3: el rechazo llevaba lo vivo a un confirmado que ya incluía el parche ajeno retenido; al aplicarlo después
+        // chocaba por versión y se deshacía todo lo propio con el aviso de «alguien cambió lo mismo».
+        bool[] busy = [true];
+        Replica host = new(), guest = new();
+        await using Replica h = host;
+        await using Replica g = guest;
+        await host.Room.HostAsync("Ana", CollabHarness.TempFolder());
+        host.Attach(ModelSamples.ValidProject());
+        await host.Ui.Post(() => host.Engine.StartAsHost());
+        CollabInvitation invite = await host.Room.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        Task joining = guest.Room.JoinAsync(invite.Link, "Luis", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.Room.State.Requests.Count == 1, "la solicitud de Luis");
+        await host.Room.ApproveAsync(host.Room.State.Requests[0].Key, Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+        ProjectParseResult parsed = ProjectWire.TryParse(host.Engine.CaptureForGuest().Json);
+        guest.Attach(parsed.Project!, () => busy[0]);
+        await guest.Ui.Post(() => guest.Engine.StartAsGuest(parsed.Project!.Clone(), parsed.Versions!, 0));
+        await CollabHarness.Until(() => host.Room.State.Members.Count == 2 && guest.Room.State.Members.Count == 2, "dos miembros");
+
+        Assert.True(await host.Room.ReserveAsync(PatchReservations.Project));
+        await CollabHarness.Until(() => guest.Room.Reservations.ContainsKey(PatchReservations.Project), "la reserva ajena a la vista");
+        await host.Edit(p => ClipOf(p, "c1").Enabled = false, "Apagar c1");
+        await CollabHarness.Until(() => guest.Engine.DeferredCount == 1, "lo ajeno retenido por el gesto");
+
+        // El marcador pide «proyecto» (ajena): no entra y lo vivo vuelve a lo confirmado, que ya trae el cambio de Ana.
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("no-entra")), "Añadir marcador");
+        await CollabHarness.Until(() => guest.Engine.Unsettled.Items.Count == 1, "el marcador que no entró");
+
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        await guest.Ui.Post(() =>
+        {
+            busy[0] = false;
+            ClipOf(guest.Live, "c3").Enabled = false;
+            guest.Engine.OnLocalChange("Apagar c3");
+        });
+        await CollabHarness.Until(() => held.Count == 1, "la confirmación de c3 retenida");
+        await Task.Delay(600);   // el reintento de lo retenido corre cada 200 ms
+
+        Assert.DoesNotContain(guest.Notices, n => n.Contains("Alguien cambió lo mismo", StringComparison.Ordinal));
+        Assert.Equal(["Añadir marcador"], guest.Engine.Unsettled.Items.Select(i => i.Description));
+        Assert.False(await guest.ClipEnabled("c3"), "el cambio propio sigue en lo vivo");
+        Assert.False(await guest.ClipEnabled("c1"), "el cambio ajeno está en lo vivo");
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi() && !ClipOf(host.Live, "c3").Enabled, "mismo estado compartido");
+        Assert.Empty(guest.Desyncs);
+    }
 }

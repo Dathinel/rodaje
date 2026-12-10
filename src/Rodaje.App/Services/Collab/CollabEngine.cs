@@ -82,6 +82,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
     // El mundo vivo: solo desde ui.
     private ElementVersions _liveVersions = new();
+    private long _liveSeq;   // hasta qué orden lo vivo ya trae lo confirmado por haber vuelto a él
     private SharedState? _baseline;
 
     /// <param name="live">El proyecto que se ve y se edita; solo se toca desde <paramref name="ui"/>.</param>
@@ -555,7 +556,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             _ = _ui(() => ConfirmDuplicate(ordered1));
             return;
         }
-        _ = _ui(() => ApplyToLive(ordered1));
+        _ = _ui(() => ApplyToLive(ordered1, ordered.Seq));
     }
 
     /// <summary>La carga confirmada es exactamente la que se mandó, comparando el JSON por contenido (el transporte puede cambiar su formato).</summary>
@@ -626,7 +627,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
     // ---------- lo vivo (ui) ----------
 
-    private void ApplyToLive(Patch patch)
+    private void ApplyToLive(Patch patch, long seq)
     {
         Pending? own;
         lock (_m)
@@ -657,6 +658,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             }
 
             ReconcileLiveOrders();
+            return;
+        }
+
+        if (seq <= _liveSeq)
+        {
+            // Lo vivo volvió a lo confirmado cuando este parche ya estaba dentro: aplicarlo otra vez chocaría por versión.
             return;
         }
 
@@ -870,10 +877,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     {
         SharedState target;
         ElementVersions versions;
+        long seq;
         lock (_m)
         {
             target = SharedState.Capture(_mirror);
             versions = _mirrorVersions.Clone();
+            seq = _seq;
         }
 
         SharedState current = SharedState.Capture(_live);
@@ -890,6 +899,9 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         _liveVersions = versions;
         _baseline = target;
+        // Lo ajeno retenido por un gesto o aún en la cola de la interfaz ya viene dentro de lo confirmado.
+        _liveSeq = seq;
+        _deferred.Clear();
         return true;
     }
 }
