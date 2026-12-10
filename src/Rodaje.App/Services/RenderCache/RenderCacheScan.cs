@@ -55,6 +55,16 @@ public sealed record RenderCacheScan(long Revision, Rational FrameRate, RenderCa
     }
 
     /// <summary>
+    /// Los cuadros que recorre de una secuencia, con el último aunque esté incompleto, como <c>TimelinePlan.FrameCount</c>
+    /// (30 s a 23,976 fps son 720, no 719).
+    /// </summary>
+    public static long FrameCount(Sequence sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        return sequence.Duration > Time.Zero ? (sequence.Duration - Time.FromTicks(1)).ToFrames(sequence.FrameRate) + 1 : 0;
+    }
+
+    /// <summary>
     /// Previsión por cuadro: cada clip visible de una pista de video suma su capa (decodificar, abrir el decodificador en su
     /// primer cuadro, efectos de clip y pista, e intermedio si es un compuesto) a sus cuadros.
     /// </summary>

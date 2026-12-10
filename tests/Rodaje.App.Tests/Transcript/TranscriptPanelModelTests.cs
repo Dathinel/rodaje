@@ -396,6 +396,38 @@ public sealed class TranscriptPanelModelTests
         Assert.Null(model.Recover(span));
     }
 
+    // La autoprueba de la máquina limpia (hostil) abre proyecto-v5: la pista de subtítulos acaba en 6 s y la del clip en
+    // 5 s. El ripple de pista acorta la del clip, no la secuencia; la autoprueba debe medir la pista, no Sequence.Duration.
+    [Fact]
+    public void Ripple_delete_of_one_word_in_the_hostile_example_shortens_the_clip_track_not_the_subtitles()
+    {
+        string file = Path.Combine(RepoRoot(), "tests", "Rodaje.Core.Tests", "Serialization", "ejemplos", "proyecto-v5.rodaje");
+        Project project = Rodaje.Core.Serialization.ProjectSerializer.Deserialize(File.ReadAllText(file));
+        Sequence sequence = project.Sequences[0];
+        Track track = sequence.VideoTracks[0];
+        MediaRef media = project.GetMedia(track.Clips[0].MediaId);
+        project.Transcripts.Add(new MediaTranscript
+        {
+            Id = "t", MediaId = media.Id, Language = "es", Model = "sintético", MediaDuration = media.Duration,
+            Words = [.. Enumerable.Range(0, (int)Math.Floor(media.Duration.ToSeconds() / 0.4)).Select(i => new SpokenWord
+                { Start = S(i * 0.4), End = S(i * 0.4 + 0.25), Text = "palabra" + i, Confidence = 1 })],
+        });
+        TranscriptPanelModel model = Model(project);
+        string[] before = [.. model.Document.Words.Select(w => w.Text)];
+        Time sequenceEnd = sequence.Duration, trackEnd = track.End;
+
+        model.SelectWord(1);
+        Assert.IsAssignableFrom<ICommand>(model.DeleteSelection(true)).Apply(project);
+        Assert.True(model.Rebuild(project, sequence, version: 1));
+
+        Assert.Equal(before.Where((_, i) => i != 1), model.Document.Words.Select(w => w.Text));
+        Assert.True(track.End < trackEnd);
+        Assert.Equal(sequenceEnd, sequence.Duration);
+    }
+
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
     [Fact]
     public void PanelKeysAreFixedAndOnlyTheMenuActionIsInTheCatalog()
     {

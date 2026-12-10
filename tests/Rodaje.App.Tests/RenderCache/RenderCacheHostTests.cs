@@ -59,6 +59,35 @@ public sealed class RenderCacheHostTests : IDisposable
     }
 
     [Fact]
+    public void La_franja_llega_al_ultimo_cuadro_aunque_este_incompleto()
+    {
+        // El material de probar-maquina-limpia.ps1: 30 s a 23,976 fps son 719,28 cuadros; la franja llega al 720.
+        Project project = Titles(seconds: 1);
+        Sequence sequence = project.Sequences[0];
+        sequence.FrameRate = Rational.Ntsc24;
+        sequence.VideoTracks[0].Clips[0].SourceOut = Time.FromSeconds(30);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+
+        IReadOnlyList<CacheStripSpan> strip = scan.Strip(new CacheCoverage(0, []), new HashSet<long>());
+
+        Assert.Equal(720, strip[^1].End);
+        Assert.Equal(strip[^1].End, RenderCacheScan.FrameCount(sequence));
+
+        // SelfTestRun no se compila en las pruebas: se mira que su espera use esta misma cuenta y no la que redondea hacia abajo.
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Rodaje.slnx")))
+        {
+            root = Path.GetDirectoryName(root);
+        }
+
+        Assert.NotNull(root);
+        string selfTest = File.ReadAllText(Path.Combine(root, "src", "Rodaje.App", "Shell", "SelfTestRun.RenderCache.cs"));
+        Assert.Contains("RenderCacheScan.FrameCount(session.Sequence)", selfTest, StringComparison.Ordinal);
+        Assert.DoesNotContain("Duration.ToFrames", selfTest, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void La_cadena_cambia_con_la_version_de_ffmpeg_y_lleva_la_huella_de_los_shaders()
     {
         Assert.NotEqual(RenderCacheJob.Chain("ffmpeg version 9.0.2"), RenderCacheJob.Chain("ffmpeg version 9.0.3"));

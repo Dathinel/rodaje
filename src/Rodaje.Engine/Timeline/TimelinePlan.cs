@@ -75,7 +75,10 @@ internal sealed partial class TimelinePlan
 
     public Time Duration { get; }
 
-    /// <summary>Cuadros de la secuencia que llegan a verse, contando el último aunque esté incompleto.</summary>
+    /// <summary>
+    /// Cuadros de la secuencia que llegan a verse, contando el último aunque esté incompleto. La misma cuenta está en
+    /// <c>RenderCacheScan.FrameCount</c> (App) y en <c>OfflineTimeline</c>: si cambia aquí, cámbiala también allí.
+    /// </summary>
     public long FrameCount => Duration > Time.Zero ? (Duration - Time.FromTicks(1)).ToFrames(FrameRate) + 1 : 0;
 
     /// <summary>
