@@ -120,7 +120,7 @@ public sealed partial class ProjectShareHost : IDisposable
             {
                 // Quien espera turno oye que su pedido sigue vivo: sin esto su espera caducaba mientras se preparaba
                 // la copia de otra persona.
-                await TellAsync(to, 0, 1).ConfigureAwait(false);
+                await TellAsync(to, 0, 1, queued: true).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -214,7 +214,8 @@ public sealed partial class ProjectShareHost : IDisposable
         }
     }
 
-    private async Task TellAsync(string to, int done, int total)
+    /// <param name="queued">Aún no se prepara nada: espera turno. Quien no conoce el campo lo lee como «0 de 1».</param>
+    private async Task TellAsync(string to, int done, int total, bool queued = false)
     {
         try
         {
@@ -222,6 +223,10 @@ public sealed partial class ProjectShareHost : IDisposable
             {
                 w.WriteNumber("hecho", done);
                 w.WriteNumber("total", total);
+                if (queued)
+                {
+                    w.WriteBoolean("espera", true);
+                }
             }), to, _stop.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException or ObjectDisposedException)
@@ -284,7 +289,9 @@ public static class ProjectShareGuest
                 && message.TryGetProperty("total", out JsonElement t) && t.TryGetInt32(out int total) && total > 0 && done >= 0 && done <= total)
             {
                 Interlocked.Exchange(ref lastSign, Environment.TickCount64);
-                progress?.Report(new ShareProgress(2, Steps, $"Quien hospeda la sala está preparando tus archivos ({done} de {total})…", (double)done / total));
+                progress?.Report(message.TryGetProperty("espera", out JsonElement q) && q.ValueKind == JsonValueKind.True
+                    ? new ShareProgress(1, Steps, "Quien hospeda la sala está atendiendo a otra persona. Tu pedido sigue en la cola…", null)
+                    : new ShareProgress(2, Steps, $"Quien hospeda la sala está preparando tus archivos ({done} de {total})…", (double)done / total));
             }
         }
 

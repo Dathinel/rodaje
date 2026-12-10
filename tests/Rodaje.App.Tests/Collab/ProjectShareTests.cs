@@ -231,9 +231,23 @@ public sealed class ProjectShareTests
 
         await guest.SendDirectAsync(ShareMessages.Make(ShareMessages.Ask), guest.HostKey);
         await CollabHarness.Until(() => Volatile.Read(ref captures) == 1, "la copia de Luis en marcha");
-        Task<ReceivedProject> waiting = ProjectShareGuest.ReceiveAsync(second, second.RoomFolder);
+        List<ShareProgress> seen = [];
+        Task<ReceivedProject> waiting = ProjectShareGuest.ReceiveAsync(second, second.RoomFolder, new SyncProgress<ShareProgress>(seen.Add));
         await CollabHarness.Until(() => Volatile.Read(ref signs) >= 2, "las señales de vida de quien espera turno");
         Assert.Equal(1, Volatile.Read(ref captures));
+        await CollabHarness.Until(() =>
+        {
+            lock (seen)
+            {
+                return seen.Any(p => p.Text.Contains("en la cola", StringComparison.Ordinal));
+            }
+        }, "el aviso de que espera turno");
+        lock (seen)
+        {
+            // Aún no se prepara nada suyo: antes veía «preparando tus archivos (0 de 1)» con 0 %.
+            Assert.DoesNotContain(seen, p => p.Text.Contains("preparando tus archivos", StringComparison.Ordinal));
+            Assert.All(seen, p => Assert.Null(p.Fraction));
+        }
 
         gate.TrySetResult();
         Assert.Equal(7, (await waiting.WaitAsync(TimeSpan.FromSeconds(30))).Seq);
