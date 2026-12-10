@@ -274,4 +274,32 @@ public sealed class CollabConvergenceTests
         await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi() && !ClipOf(host.Live, "c3").Enabled, "mismo estado compartido");
         Assert.Empty(guest.Desyncs);
     }
+
+    [SalaFact]
+    public async Task Al_reabrir_un_paso_confirmado_en_la_separacion_y_reeditado_no_aparece_como_no_entrado()
+    {
+        // Defecto 6: al restaurar el registro, un paso propio confirmado tras la separación cuyo elemento se volvió a
+        // editar se daba por perdido («quedó confirmado en otra copia de la sala»).
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        a.Engine.OnConnectionLost();
+        await a.Edit(p => ClipOf(p, "c3").Enabled = false, "A");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 1, "A confirmado");
+        await a.Edit(p => ClipOf(p, "c3").Enabled = true, "B");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 2 && a.Engine.UndoDescription == "B", "B confirmado");
+
+        await a.Ui.Post(() =>
+        {
+            Project live = a.Live.Clone();
+            a.Engine.Dispose();
+            a.Attach(live);
+            a.Engine.StartAsHost(2);
+        });
+        await a.Ui.Post(() => { });
+
+        Assert.Empty(a.Engine.Unsettled.Items);
+        JournalState saved = new CollabJournal(a.Room.RoomFolder).Load(() => Assert.Fail("registro válido"))!;
+        Assert.Equal(2, saved.Entries.Count(e => e.Kind == "branch"));
+    }
 }

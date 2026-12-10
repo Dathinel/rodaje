@@ -99,7 +99,9 @@ public sealed partial class CollabEngine
                     _journalBlocked = true;
                     return;
                 }
-                if ((_room.State.IsHost || saved.Seq == _seq) && SharedState.Capture(snapshot.Project!).Hash == SharedState.Capture(_mirror).Hash)
+                // El registro es de esta misma copia: lo que guardó como confirmado ya está dentro de lo confirmado de ahora.
+                bool sameCopy = (_room.State.IsHost || saved.Seq == _seq) && SharedState.Capture(snapshot.Project!).Hash == SharedState.Capture(_mirror).Hash;
+                if (sameCopy)
                     foreach (string id in saved.Accepted) RememberAccepted(id);
                 _separation = saved.Separation is { } separation ? Math.Min(separation, _seq) : null;
                 foreach (JournalEntry entry in saved.Entries)
@@ -113,7 +115,8 @@ public sealed partial class CollabEngine
                     if (entry.Kind == "unsettled") Unsettled.Add(patch, entry.Reason);
                     else if (entry.Kind == "branch")
                     {
-                        if (!IsReflected(patch))
+                        // En la misma copia, que el elemento se haya vuelto a editar no significa que el paso se perdiera.
+                        if (!sameCopy && !IsReflected(patch))
                             Unsettled.Add(patch, "Este cambio quedó confirmado en otra copia de la sala y no está en la copia actual. Puedes conservarlo como uno nuevo o descartarlo.");
                         else _branch.Add(entry with { Patch = patch, Seq = Math.Min(entry.Seq, _seq) });
                     }
