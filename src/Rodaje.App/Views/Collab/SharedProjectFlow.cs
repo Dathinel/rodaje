@@ -24,8 +24,37 @@ internal static class SharedProjectFlow
             return;
         }
 
+        // Mientras dura la entrada, «La sala terminó» lo dice este flujo: el aviso del botón de la sala espera.
+        collab.Joining = true;
+        try
+        {
+            await RunAsync(services, hwnd, roomFolder, collab);
+        }
+        finally
+        {
+            collab.Joining = false;
+        }
+    }
+
+    private static async Task RunAsync(EditorServices services, nint hwnd, string roomFolder, CollabHost collab)
+    {
         RoomService room = collab.Room;
         string host = room.State.Members.FirstOrDefault(m => m.IsHost)?.Alias ?? "quien hospeda la sala";
+
+        // La sala puede terminar (expulsión, cierre) mientras la persona mira uno de estos diálogos: entonces no se entra.
+        async Task<bool> EndedAsync(string? file)
+        {
+            if (await collab.LeaveIfOverAsync() is not { } problem)
+            {
+                return false;
+            }
+
+            string copy = file is null ? "" : $"La copia que recibiste está en «{file}».";
+            string text = string.Join(' ', new[] { problem, copy }.Where(t => t.Length > 0));
+            services.Session.Notify(NotificationSeverity.Warning, "La sala terminó antes de que entraras", text.Length > 0 ? text : "Puedes volver a entrar con una invitación nueva.");
+            return true;
+        }
+
         for (int attempt = 1; ; attempt++)
         {
             ReceivedProject? received = null;
@@ -34,6 +63,11 @@ internal static class SharedProjectFlow
                 (received, bool retry) = await ReceiveWithDialogAsync(services, room, roomFolder);
                 if (received is null && !retry)
                 {
+                    if (await EndedAsync(null))
+                    {
+                        return;
+                    }
+
                     await room.LeaveAsync();
                     services.Session.Notify(NotificationSeverity.Informational, "Saliste de la sala", "No se recibió el proyecto. Puedes volver a entrar con la invitación o pedir otra.");
                     return;
@@ -47,6 +81,11 @@ internal static class SharedProjectFlow
             var proxies = new RoomProxies(room, roomFolder, received.Media);
             var originals = new RoomOriginals(room, roomFolder, received.Media, () => collab.OriginalCap?.Invoke());
             IReadOnlyDictionary<string, string>? found = await MediaSearchDialog.ShowAsync(services, hwnd, received, host, proxies, originals);
+            if (await EndedAsync(null))
+            {
+                return;
+            }
+
             if (found is null)
             {
                 // Cerrar «Busca tus archivos» o pulsar «Salir de la sala» es salir: no se abre un proyecto que la persona no quiso abrir.
@@ -90,15 +129,21 @@ internal static class SharedProjectFlow
                 }
             }
 
-            if (!room.State.InRoom)
+            // En una sala que ya terminó StartEditing no empieza nada: se dice, en vez de «Estás en la sala».
+            bool started = collab.StartEditing(received);
+            if (await EndedAsync(file))
             {
-                // La sala terminó (la cerraron, te sacaron o se perdió la conexión) mientras buscabas tus archivos. No se
-                // empieza a editar en una sala que ya no existe, ni se pide otra copia: no es un cambio perdido.
+                return;
+            }
+
+            if (!started && !room.State.InRoom)
+            {
+                // Te sacaron o se perdió la conexión mientras buscabas tus archivos: no se pide otra copia, no es un cambio perdido.
                 services.Session.Notify(NotificationSeverity.Warning, "La sala terminó antes de que entraras", $"Tu copia del proyecto está en «{file}»; puedes seguir trabajando en ella por tu cuenta.");
                 return;
             }
 
-            if (collab.StartEditing(received))
+            if (started)
             {
                 int lost = received.Project.Media.Count - found.Count;
                 services.Session.Notify(
@@ -163,6 +208,12 @@ internal static class SharedProjectFlow
         {
             operation.Complete();
             return (await work, false);
+        }
+
+        if (room.State.Phase is RoomPhase.Closed or RoomPhase.Ended)
+        {
+            // La sala terminó mientras se esperaba el proyecto: «Reintentar» ya no puede funcionar.
+            return (null, false);
         }
 
         var retry = new ContentDialog

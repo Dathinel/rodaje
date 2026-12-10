@@ -272,16 +272,18 @@ public sealed partial class CollabHost : IDisposable
     /// Empieza la edición compartida de la sala en la que ya se está. El anfitrión (<paramref name="received"/> nulo) comparte el
     /// proyecto abierto; el invitado empieza con la copia que recibió, que ya tiene abierta. Devuelve <see langword="false"/>
     /// si mientras llegaba esa copia se perdió algún cambio retenido: entonces no empieza nada y hay que pedir otra copia
-    /// inicial, que ya trae lo perdido.
+    /// inicial, que ya trae lo perdido. En una sala que ya terminó o se cerró tampoco empieza nada y devuelve
+    /// <see langword="false"/>, pero ahí no hay copia que volver a pedir: quien llama mira antes la fase de la sala.
     /// </summary>
     public bool StartEditing(ReceivedProject? received)
     {
+        // OnRoomState solo desmonta la edición cuando la fase cambia: si ya cambió, un motor creado ahora se quedaría puesto.
         if (_session is not { } session || Engine is not null)
         {
             return true;
         }
 
-        if (!Room.State.InRoom)
+        if (!Room.State.InRoom || Room.State.Phase is RoomPhase.Closed or RoomPhase.Ended)
         {
             // La sala terminó mientras llegaba la copia o se buscaban los archivos: sin sala no hay nada que empezar
             // (el motor se quedaría enganchado deshaciendo cada cambio con «No hay ninguna sala abierta»).
@@ -361,6 +363,22 @@ public sealed partial class CollabHost : IDisposable
         session.HistoryChanged += OnHistoryChanged;
         EditingChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>
+    /// Si la sala ya terminó o se cerró, la deja cerrada y devuelve el motivo (vacío si no lo hay); <c>null</c> si sigue
+    /// viva. Para quien está entrando: no se empieza a editar en una sala que murió mientras miraba un diálogo.
+    /// </summary>
+    public async Task<string?> LeaveIfOverAsync()
+    {
+        RoomState state = Room.State;
+        if (state.Phase is not (RoomPhase.Closed or RoomPhase.Ended))
+        {
+            return null;
+        }
+
+        await Room.LeaveAsync();
+        return state.Problem ?? "";
     }
 
     /// <summary>

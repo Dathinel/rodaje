@@ -88,25 +88,25 @@ internal sealed partial class TitleBar
 
     private async Task ShowEndedAsync(string problem)
     {
-        if (XamlRoot is not { } root || DialogGate.IsOpen || _services is not { } services)
+        if (XamlRoot is not { } root || _services?.Collab is not { } collab)
         {
             _services?.Session.Notify(NotificationSeverity.Warning, "La sala terminó", problem);
             return;
         }
 
-        var dialog = new ContentDialog
-        {
-            XamlRoot = root,
-            Title = "La sala terminó",
-            Content = new TextBlock { Text = problem, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = "Entendido",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        await DialogGate.ShowAsync(dialog);
-        if (services.Collab?.Room.State.Phase == RoomPhase.Ended)
-        {
-            await services.Collab.Room.LeaveAsync();
-        }
+        // Con otro diálogo abierto (Preferencias, Exportar) espera a que se cierre: un aviso pasajero dejaba la sala en
+        // «terminada», con «Invitar» y «Unirse» en gris y sin decir cómo salir.
+        await collab.ShowEndedAsync(
+            () => DialogGate.IsOpen,
+            text => DialogGate.ShowAsync(new ContentDialog
+            {
+                XamlRoot = root,
+                Title = "La sala terminó",
+                Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Entendido",
+                DefaultButton = ContentDialogButton.Close,
+            }),
+            TimeSpan.FromMilliseconds(400));
     }
 
     private static Style ThemeResourcesStyle(string key) => Theme.ThemeResources.Style(key);

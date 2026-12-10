@@ -85,12 +85,16 @@ internal static class InviteDialog
         RefreshName();
         if (room.State.InRoom)
         {
+            // Ya en la sala el nombre no se puede cambiar: el cuadro solo lo enseña.
+            name.IsEnabled = false;
             dialog.Title = "Crear otra invitación";
             form.Children.Insert(0, Hint("Las invitaciones anteriores siguen valiendo hasta que caduquen o las use alguien. Quien ya está en la sala no necesita otra."));
         }
 
         bool created = false;
         bool busy = false;
+        // Cerrar el diálogo (Cancelar o Esc) mientras se abre la sala cancela de verdad: sin esto la sala se abría igual.
+        var cancel = new CancellationTokenSource();
         dialog.PrimaryButtonClick += (_, args) =>
         {
             if (created)
@@ -112,8 +116,8 @@ internal static class InviteDialog
             {
                 try
                 {
-                    CollabInvitation invitation = await CreateAsync(services, collab, name.Text, role.SelectedIndex == 0 ? Rol.Editar : Rol.Mirar,
-                        validity.SelectedIndex == 0 ? TimeSpan.FromHours(1) : TimeSpan.FromHours(24), oneUse.IsChecked == true);
+                    CollabInvitation invitation = await collab.InviteAsync(session.FilePath, name.Text, role.SelectedIndex == 0 ? Rol.Editar : Rol.Mirar,
+                        validity.SelectedIndex == 0 ? TimeSpan.FromHours(1) : TimeSpan.FromHours(24), oneUse.IsChecked == true, cancel.Token);
                     created = true;
                     dialog.Title = "Invitación lista";
                     dialog.Content = ResultView(invitation, session);
@@ -127,6 +131,10 @@ internal static class InviteDialog
                     problem.Visibility = Visibility.Visible;
                     dialog.IsPrimaryButtonEnabled = CollabNames.NormalizeAlias(name.Text) is not null;
                 }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                {
+                    // La persona cerró el diálogo: InviteAsync ya dejó la sala como estaba.
+                }
                 finally
                 {
                     busy = false;
@@ -136,31 +144,8 @@ internal static class InviteDialog
         };
 
         await DialogGate.ShowAsync(dialog);
-    }
-
-    private static async Task<CollabInvitation> CreateAsync(EditorServices services, CollabHost collab, string alias, Rol defaultRole, TimeSpan validity, bool oneUse)
-    {
-        RoomService room = collab.Room;
-        collab.DefaultRole = defaultRole;
-        if (!room.State.InRoom)
-        {
-            string? path = services.Session.FilePath;
-            if (path is null)
-            {
-                throw new CollabException("Guarda el proyecto antes de invitar.");
-            }
-
-            await room.HostAsync(alias, CollabHost.RoomFolderFor(path));
-            collab.Alias = alias;
-            if (!collab.StartEditing(null))
-            {
-                // Prácticamente imposible en el anfitrión (nadie entró todavía), pero se trata igual que en el invitado.
-                await room.LeaveAsync();
-                throw new CollabException("Se perdieron cambios de la sala al empezar la edición. Vuelve a intentarlo.");
-            }
-        }
-
-        return await room.CreateInviteAsync(validity, oneUse);
+        // Sin Dispose: la tarea de «Crear invitación» puede seguir mirando el token un momento después.
+        cancel.Cancel();
     }
 
     private static StackPanel ResultView(CollabInvitation invitation, EditorSession session)

@@ -304,6 +304,12 @@ public static class ProjectShareGuest
             while (!answer.Task.IsCompleted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // La sala terminó (expulsión, cierre): ya no va a llegar nada y reintentar tampoco sirve.
+                if (room.State is { Phase: RoomPhase.Closed or RoomPhase.Ended } over)
+                {
+                    throw new CollabException(over.Problem is { Length: > 0 } problem ? problem : "La sala terminó antes de que llegara el proyecto.");
+                }
+
                 // Cada señal de vida del anfitrión reinicia la espera: preparar archivos enormes puede llevar minutos.
                 TimeSpan left = AnswerTimeout - TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref lastSign));
                 if (left <= TimeSpan.Zero)
