@@ -421,9 +421,6 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
             // Un reenvío tras reabrir tiene otro id de transporte. No crea un segundo orden.
             if (_accepted.Contains(patch.Id)) return ValueTask.FromResult(Veredicto.No("ya-confirmado", "Este cambio ya está en la copia confirmada de la sala."));
-            if (_branch.Count >= CollabJournal.MaxEntries)
-                return ValueTask.FromResult(Veredicto.No("registro-lleno", "El registro de cambios separados está lleno. Vuelve a entrar en la sala actual antes de seguir editando."));
-
             if (_seenSet.Contains(patch.Id))
             {
                 return ValueTask.FromResult(Veredicto.No("duplicado", "Ese cambio ya entró en la sala."));
@@ -520,7 +517,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
                             {
                                 RememberAccepted(patch.Id);
                                 if (_separation is not null)
+                                {
+                                    // La separación no se cierra sola: se conservan los últimos y el más antiguo sale, en
+                                    // vez de crecer hasta que el registro deje de guardarse.
+                                    if (_branch.Count >= MaxBranch) _branch.RemoveAt(0);
                                     _branch.Add(new JournalEntry("branch", patch with { Author = ordered.Autor }, ordered.Seq));
+                                }
                                 if (_superseded && ordered.Autor == _room.State.MyKey)
                                     Unsettled.Add(patch, "El cambio se confirmó mientras otra copia de la sala tomaba el mando. Vuelve a entrar para conservarlo como uno nuevo o descartarlo.");
                             }

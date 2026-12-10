@@ -19,6 +19,8 @@ public sealed partial class CollabEngine
     private readonly List<string> _recoveryHosts = [];
     internal const int MaxSeparatedPerAuthor = 256;
     internal const int MaxSeparatedBytes = 64 * 1024 * 1024;
+    // Con los separados (la mitad del registro como mucho) deja sitio a los pendientes y a los que no entraron.
+    internal const int MaxBranch = CollabJournal.MaxEntries / 4;
     private long _separatedBytes;
     private long? _separation;
     private bool _superseded;
