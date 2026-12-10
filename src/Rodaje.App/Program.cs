@@ -1,8 +1,11 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Rodaje.App.Diagnostics;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Agents;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Settings;
 using Rodaje.App.Shell;
@@ -14,7 +17,7 @@ namespace Rodaje.App;
 /// <summary>Entrada propia (DISABLE_XAML_GENERATED_MAIN) para medir el arranque y poner el motor en marcha antes que WinUI.</summary>
 internal static partial class Program
 {
-    public static Metrics Metrics { get; } = new();
+    public static Metrics Metrics => RuntimeState.Metrics;
 
     public static int ExitCode { get; set; }
 
@@ -23,14 +26,41 @@ internal static partial class Program
     public static App? Instance { get; private set; }
 
     /// <summary>Las últimas líneas de la sesión, para el informe de un fallo.</summary>
-    public static SessionLog Log { get; } = new();
+    public static SessionLog Log => RuntimeState.Log;
 
     /// <summary>Informes de fallo en <c>%LOCALAPPDATA%\Rodaje\fallos\</c>.</summary>
-    public static CrashReporter Crashes { get; } = new(CrashReporter.DefaultFolder, ReadVersion(), Log, DescribeGpu);
+    public static CrashReporter Crashes => RuntimeState.Crashes;
+
+    private static class RuntimeState
+    {
+        internal static readonly Metrics Metrics = new();
+        internal static readonly SessionLog Log = new();
+        internal static readonly CrashReporter Crashes = new(CrashReporter.DefaultFolder, ReadVersion(), Log, DescribeGpu);
+    }
 
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
+        {
+            using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
+            Console.SetOut(error);
+            Console.SetError(error);
+            return AgentCli.RunAsync(args, input, output, error).GetAwaiter().GetResult();
+        }
+
+        return RunApplication(args);
+    }
+
+    static partial void InitializeWindowsAppSdk();
+
+    // El JIT tampoco debe resolver tipos de WinUI cuando solo se pide el cliente.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunApplication(string[] args)
+    {
+        InitializeWindowsAppSdk();
         Metrics.Milestone("main");
         if (args.Contains("--guion", StringComparer.OrdinalIgnoreCase))
         {
