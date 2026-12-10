@@ -156,10 +156,11 @@ public sealed class RoomServiceTests
     }
 
     [Fact]
-    public void Los_textos_de_la_expulsion_solo_prometen_el_veto_mientras_ese_equipo_tenga_la_sala_abierta()
+    public void Los_textos_de_la_expulsion_solo_prometen_el_veto_mientras_ese_equipo_hospede_la_sala()
     {
         // El veto vive en el proceso de red de quien expulsó: no pasa en «Pasar anfitrión» ni sobrevive a reabrir la sala.
-        // Antes los tres decían «hasta que cierres la sala y abras otra», que con otro equipo al mando es falso.
+        // Antes decían «hasta que cierres la sala y abras otra» y luego «mientras este equipo la tenga abierta»: tras pasar
+        // el anfitrión este equipo sigue en la sala, pero el veto ya no cuenta.
         string[] texts =
         [
             CollabMessages.KickWarning,
@@ -169,7 +170,9 @@ public sealed class RoomServiceTests
         Assert.All(texts, text =>
         {
             Assert.Contains("mientras", text, StringComparison.Ordinal);
-            Assert.Contains("abierta", text, StringComparison.Ordinal);
+            Assert.Contains("hosped", text, StringComparison.Ordinal);
+            Assert.Contains("pasar el anfitrión", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("tenga la sala abierta", text, StringComparison.Ordinal);
             Assert.DoesNotContain("hasta que", text, StringComparison.Ordinal);
             Assert.DoesNotContain("misma invitación", text, StringComparison.Ordinal);
         });

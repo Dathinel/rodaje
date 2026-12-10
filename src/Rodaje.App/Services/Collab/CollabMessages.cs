@@ -21,7 +21,7 @@ public static class CollabMessages
     /// <summary>El texto de un fallo de Sala. Los de versión y rechazo los redacta Sala o el anfitrión; aquí se completan.</summary>
     public static string For(SalaException ex) => ex.Codigo switch
     {
-        "rechazado" => "Quien hospeda la sala no te dejó entrar. Si fue un descuido, avísale por mensaje para que te invite otra vez. Si te sacó de la sala, no podrás volver a entrar mientras su equipo la tenga abierta.",
+        "rechazado" => "Quien hospeda la sala no te dejó entrar. Si fue un descuido, avísale por mensaje para que te invite otra vez. Si te sacó de la sala, no podrás volver a entrar mientras siga hospedando esa sala sin cerrarla ni pasar el anfitrión a otra persona.",
         "version" => string.IsNullOrWhiteSpace(ex.Message)
             ? "Tu versión de Rodaje y la de quien te invitó son distintas. Actualiza la que sea más vieja desde la página de Rodaje y vuelve a probar."
             : ex.Message,
@@ -67,13 +67,13 @@ public static class CollabMessages
 
     /// <summary>Alguien expulsado intentó volver: quien hospeda no veía nada y creía que no lo había intentado.</summary>
     public static string VetoedRetry(string alias) =>
-        $"{alias} intentó volver a entrar. Como le expulsaste, no puede entrar ni con otra invitación mientras este equipo tenga la sala abierta; si quieres que vuelva, cierra la sala y abre otra.";
+        $"{alias} intentó volver a entrar. Como le expulsaste, no puede entrar ni con otra invitación mientras hospedes esta sala sin cerrarla ni pasar el anfitrión; si quieres que vuelva, cierra la sala y abre otra.";
 
     /// <summary>
     /// Lo que avisa el diálogo de expulsar. El veto vive en el proceso de red de este equipo: no pasa a quien reciba la
-    /// sala ni sobrevive a reabrirla, así que solo se promete mientras este equipo la tenga abierta.
+    /// sala ni sobrevive a reabrirla, así que solo se promete mientras este equipo la hospede sin cerrarla.
     /// </summary>
-    public const string KickWarning = "Esta persona se desconectará de inmediato, pero conservará la copia del proyecto que tiene en su equipo. No podrá volver a entrar, ni con otra invitación, mientras este equipo tenga la sala abierta.";
+    public const string KickWarning = "Esta persona se desconectará de inmediato, pero conservará la copia del proyecto que tiene en su equipo. No podrá volver a entrar, ni con otra invitación, mientras hospedes esta sala sin cerrarla ni pasar el anfitrión a otra persona.";
 
     public static string Left(string alias, string reason) => reason switch
     {
