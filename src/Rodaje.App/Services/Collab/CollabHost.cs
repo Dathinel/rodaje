@@ -387,7 +387,7 @@ public sealed partial class CollabHost : IDisposable
         IRoomProxyMaker maker = ProxyMakerFor(session) is { } real ? real : new MissingFfmpeg();
         _proxyShare = new ProxyShareHost(Room, maker, Room.RoomFolder);
         string projectDirectory = ProjectDirectory(session);
-        _originalShare = new OriginalShareHost(Room, new ProjectOriginalSource(() => session.Project.Media, m => m.ResolvePath(projectDirectory), Manifest), Room.RoomFolder,
+        _originalShare = new OriginalShareHost(Room, new ProjectOriginalSource(() => MediaSnapshotAsync(session), m => m.ResolvePath(projectDirectory), Manifest), Room.RoomFolder,
             (ask, cancellationToken) => ApproveOriginal is { } approve
                 ? UiInvoke.Run(_post, () => approve(ask, cancellationToken)).Unwrap()
                 : Task.FromResult(OriginalDecision.Refuse),
@@ -417,8 +417,13 @@ public sealed partial class CollabHost : IDisposable
 
     private ManifestShareHost? _manifestShare;
 
-    // Los medios ya mirados (preguntados a quien hospeda, o que este equipo sí tiene): cada uno se mira una vez.
-    private readonly HashSet<string> _mediaLooked = new(StringComparer.Ordinal);
+    // Cuándo se miró cada medio (preguntado a quien hospeda, o que este equipo sí tiene). Sin respuesta (quien hospeda
+    // aún no tenía el archivo, o el directo se perdió) o si el archivo de aquí desaparece, se vuelve a mirar pasado
+    // MediaRetry, con el siguiente cambio del proyecto.
+    private readonly Dictionary<string, long> _mediaLooked = new(StringComparer.Ordinal);
+
+    /// <summary>Cada cuánto se vuelve a mirar un medio que sigue sin poder pedirse.</summary>
+    public TimeSpan MediaRetry { get; init; } = TimeSpan.FromSeconds(30);
 
     private void OnProjectEdited(object? sender, ProjectEditedEventArgs e) => AskUnknownMedia();
 
@@ -434,10 +439,18 @@ public sealed partial class CollabHost : IDisposable
         }
 
         string directory = ProjectDirectory(session);
+        long now = Environment.TickCount64;
         List<string> ask = [];
         foreach (MediaRef media in session.Project.Media)
         {
-            if (ask.Count < ManifestMessages.MaxIds && !proxies.CanRequest(media.Id) && _mediaLooked.Add(media.Id) && IsMissing(media, directory))
+            if (ask.Count >= ManifestMessages.MaxIds || proxies.CanRequest(media.Id)
+                || (_mediaLooked.TryGetValue(media.Id, out long looked) && now - looked < MediaRetry.TotalMilliseconds))
+            {
+                continue;
+            }
+
+            _mediaLooked[media.Id] = now;
+            if (IsMissing(media, directory))
             {
                 ask.Add(media.Id);
             }
@@ -561,8 +574,15 @@ public sealed partial class CollabHost : IDisposable
         }
 
         string projectDirectory = ProjectDirectory(session);
-        return _proxyMaker = new RoomProxyMaker(ffmpeg, () => session.Project.Media, m => m.ResolvePath(projectDirectory), Manifest);
+        return _proxyMaker = new RoomProxyMaker(ffmpeg, () => MediaSnapshotAsync(session), m => m.ResolvePath(projectDirectory), Manifest);
     }
+
+    /// <summary>
+    /// Los medios del proyecto para los pedidos que se atienden en hilos de trabajo: la lista viva solo se recorre en el
+    /// hilo de la interfaz (quien hospeda puede importar o quitar un medio en ese instante), así que se copia allí.
+    /// </summary>
+    internal Task<IReadOnlyList<MediaRef>> MediaSnapshotAsync(EditorSession session) =>
+        UiInvoke.Run<IReadOnlyList<MediaRef>>(_post, () => session.Project.Media.ToArray());
 
     private string ProjectDirectory(EditorSession session) =>
         session.FilePath is { Length: > 0 } file ? Path.GetDirectoryName(file)! : Room.RoomFolder;

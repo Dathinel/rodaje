@@ -18,13 +18,14 @@ public sealed class CollabHostTests
     /// <summary>Un equipo: su sesión del editor y su colaboración, con los datos en carpetas temporales.</summary>
     private sealed class Seat
     {
-        public Seat(FakeProber? prober = null, Func<string, CancellationToken, Task<string?>>? hasher = null, string? red = null)
+        public Seat(FakeProber? prober = null, Func<string, CancellationToken, Task<string?>>? hasher = null, string? red = null, TimeSpan? mediaRetry = null)
         {
             SynchronizationContext ui = SynchronizationContext.Current!;
             Session = new EditorSession(new FakePlayback(), prober ?? new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
             Collab = new CollabHost(CollabHarness.TempFolder(), work => ui.Post(_ => work(), null), "1.0.4", red ?? CollabHarness.RedPath, red: () => Red.SinRele)
             {
                 MediaHasher = hasher,
+                MediaRetry = mediaRetry ?? TimeSpan.FromSeconds(30),
             };
             Collab.BindSession(Session);
         }
@@ -149,6 +150,66 @@ public sealed class CollabHostTests
             await luis.CloseAsync();
             await ana.CloseAsync();
         }
+    });
+
+    [SalaFact]
+    public void Un_medio_por_el_que_quien_hospeda_no_supo_contestar_se_vuelve_a_preguntar() => UiThread.Run(async () =>
+    {
+        string media = CollabHarness.TempFolder();
+        string later = WriteFile(media, "clip-b.mp4", 160_000);
+        string third = WriteFile(media, "clip-c.mp4", 170_000);
+        int unanswered = 0;
+        bool readable = false;
+        // El equipo de Ana aún no puede leer clip-b (a medio copiar, o el antivirus lo tiene tomado): contesta sin él.
+        Seat ana = new(new FakeProber().Video(later).Video(third), (path, cancellationToken) =>
+        {
+            if (path.EndsWith("clip-b.mp4", StringComparison.Ordinal) && !Volatile.Read(ref readable))
+            {
+                Interlocked.Increment(ref unanswered);
+                return Task.FromResult<string?>(null);
+            }
+
+            return MediaMatch.Sha256Async(path, cancellationToken);
+        });
+        Seat luis = new(mediaRetry: TimeSpan.FromMilliseconds(200));
+        try
+        {
+            await JoinAsync(ana, luis);
+            string id = Assert.Single((await ana.Session.ImportMediaAsync([later])).MediaIds);
+            await CollabHarness.Until(() => Volatile.Read(ref unanswered) >= 1, "la pregunta de Luis sin respuesta");
+            Assert.False(luis.Collab.Proxies!.CanRequest(id));
+
+            // Antes el medio quedaba marcado como mirado al preguntar y no se podía pedir hasta que hubiera un corte de red.
+            Volatile.Write(ref readable, true);
+            await Task.Delay(400);
+            await ana.Session.ImportMediaAsync([third]);
+            await CollabHarness.Until(() => luis.Collab.Proxies!.CanRequest(id) && luis.Collab.Originals!.CanRequest(id),
+                "el medio que no se pudo contestar a la primera en lo que Luis puede pedir");
+        }
+        finally
+        {
+            await luis.CloseAsync();
+            await ana.CloseAsync();
+        }
+    });
+
+    [Fact]
+    public void Los_medios_para_atender_pedidos_se_copian_en_el_hilo_de_la_interfaz() => UiThread.Run(async () =>
+    {
+        Seat seat = new(red: Path.Combine(CollabHarness.TempFolder(), "no-hace-falta.exe"));
+        seat.Session.Project.Media.Add(new MediaRef { Id = "m1", Path = "a.mp4" });
+
+        // Los originales y las copias ligeras se buscan en hilos de trabajo: antes recorrían la lista viva desde allí.
+        Task<IReadOnlyList<MediaRef>> asked = Task.Run(() => seat.Collab.MediaSnapshotAsync(seat.Session));
+        // Este hilo (el de la interfaz) sigue ocupado: nadie lee la lista todavía, y lo que cambie aquí entra en la copia.
+        Assert.False(asked.Wait(TimeSpan.FromMilliseconds(200)));
+        seat.Session.Project.Media.Add(new MediaRef { Id = "m2", Path = "b.mp4" });
+
+        IReadOnlyList<MediaRef> snapshot = await asked;
+        Assert.Equal(["m1", "m2"], snapshot.Select(m => m.Id));
+        seat.Session.Project.Media.Clear();
+        Assert.Equal(2, snapshot.Count);
+        await seat.CloseAsync();
     });
 
     [SalaFact]

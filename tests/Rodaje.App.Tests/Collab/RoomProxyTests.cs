@@ -217,7 +217,7 @@ public sealed class RoomProxyMakerTests : IDisposable
         string source = Source();
         string sha = await Sha256Async(source);
         string folder = Path.Combine(_root, "sala", "proxies");
-        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => [new MediaRef { Id = "m1", Path = source }], m => m.Path,
+        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => Task.FromResult<IReadOnlyList<MediaRef>>([new MediaRef { Id = "m1", Path = source }]), m => m.Path,
             options: new ProxyGeneratorOptions { EncoderPreference = ["libopenh264"], HardwareDecoding = false });
         var fractions = new List<double>();
 
@@ -243,7 +243,7 @@ public sealed class RoomProxyMakerTests : IDisposable
         string source = Source();
         string sha = await Sha256Async(source);
         string folder = Path.Combine(_root, "sala", "proxies");
-        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => [new MediaRef { Id = "m1", Path = source }], m => m.Path,
+        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => Task.FromResult<IReadOnlyList<MediaRef>>([new MediaRef { Id = "m1", Path = source }]), m => m.Path,
             options: new ProxyGeneratorOptions { EncoderPreference = ["libopenh264"], HardwareDecoding = false });
 
         Task<RoomProxy?> first = maker.MakeAsync(sha, folder, null, CancellationToken.None);
@@ -259,7 +259,7 @@ public sealed class RoomProxyMakerTests : IDisposable
         string source = Source();
         string sha = await Sha256Async(source);
         string folder = Path.Combine(_root, "sala", "proxies");
-        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => [new MediaRef { Id = "m1", Path = source }], m => m.Path,
+        using var maker = new RoomProxyMaker(Skip.ProxyExecutable!, () => Task.FromResult<IReadOnlyList<MediaRef>>([new MediaRef { Id = "m1", Path = source }]), m => m.Path,
             options: new ProxyGeneratorOptions { EncoderPreference = ["libopenh264"], HardwareDecoding = false });
         using var cancel = new CancellationTokenSource();
 
