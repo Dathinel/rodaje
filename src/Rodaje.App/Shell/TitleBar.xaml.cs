@@ -148,6 +148,12 @@ internal sealed partial class TitleBar : UserControl
     }
 
     private void OnMarkersClick(object sender, RoutedEventArgs e) => MarkersPanelRequested?.Invoke(this, EventArgs.Empty);
+    private void OnShowProjectClick(object sender, RoutedEventArgs e)
+    {
+        if (Session is not { } session) return;
+        if (session.FilePath is { } path) ExplorerCommands.Show(session, path);
+        else session.Notify(NotificationSeverity.Informational, "Mostrar en el Explorador", "Guarda el proyecto primero");
+    }
     private void OnTranscriptClick(object sender, RoutedEventArgs e) => TranscriptPanelRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
@@ -157,6 +163,7 @@ internal sealed partial class TitleBar : UserControl
     /// </summary>
     internal void RefreshRecentProjects(AppSettings settings)
     {
+        ToolTipService.SetToolTip(ShowProjectItem, Session?.FilePath ?? "Guarda el proyecto primero");
         ArgumentNullException.ThrowIfNull(settings);
         IReadOnlyList<RecentProjectEntry> entries = RecentProjects.Build(settings.RecentProjects);
         RecentMenu.Items.Clear();

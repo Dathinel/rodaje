@@ -52,6 +52,12 @@ public sealed partial class AppSettings
     /// <summary>Última carpeta elegida al exportar un fotograma.</summary>
     public string? LastStillExportFolder { get; set; }
 
+    public string? LastSubtitleExportFolder { get; set; }
+
+    public string? LastTimelineExportFolder { get; set; }
+
+    public string LastTimelineExportFormat { get; set; } = "otio";
+
     /// <summary>Carpeta para las capturas directas de fotogramas; <c>null</c> para «Capturas» junto al proyecto.</summary>
     public string? StillCaptureFolder { get; set; }
 

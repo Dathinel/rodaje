@@ -906,6 +906,20 @@ internal static partial class SelfTestRun
         view.Discard();
         dialog.Hide();
         await showing;
+        var reopened = new PreferencesView();
+        reopened.Attach(window.Settings, window.Router.Registry, new Services.Settings.WorkspaceProfile());
+        if (reopened.FindName("Tabs") is not TabView { SelectedIndex: 6 })
+        {
+            throw new InvalidOperationException("Preferencias no recordó la última pestaña al reabrir.");
+        }
+
+        reopened.ShowForSelfTest(0, null);
+        if (reopened.FindName("Tabs") is not TabView { SelectedIndex: 0 })
+        {
+            throw new InvalidOperationException("La pestaña explícita no prevaleció sobre la recordada.");
+        }
+
+        reopened.Discard();
         if (!string.Equals(Theme.ThemeResources.Current.Name, window.Settings.Theme, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Cancelar Preferencias no devolvió el tema de los ajustes.");

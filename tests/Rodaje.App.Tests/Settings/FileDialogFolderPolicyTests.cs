@@ -74,6 +74,23 @@ public sealed class FileDialogFolderPolicyTests
         Assert.Equal(folder, FileDialogFolderPolicy.SaveFolder(settings, kind));
     }
 
+    [Theory]
+    [InlineData(SaveDialogKind.Subtitles)]
+    [InlineData(SaveDialogKind.Timeline)]
+    public void ExportacionesDeTexto_RecuerdanDestinoConRespaldoEnElProyecto(SaveDialogKind kind)
+    {
+        using var dir = new TempDirectory();
+        string destination = Directory.CreateDirectory(dir.File("Entregas")).FullName;
+        var settings = new AppSettings { LastProjectFolder = dir.Path };
+        Assert.Equal(dir.Path, FileDialogFolderPolicy.SaveFolder(settings, kind));
+        FileDialogFolderPolicy.RememberSave(settings, kind, Path.Combine(destination, "salida.edl"));
+        Assert.Equal(destination, FileDialogFolderPolicy.SaveFolder(settings, kind, dir.Path));
+        FileDialogFolderPolicy.RememberSave(settings, kind, null);
+        Assert.Equal(destination, FileDialogFolderPolicy.SaveFolder(settings, kind));
+        Directory.Delete(destination);
+        Assert.Equal(dir.Path, FileDialogFolderPolicy.SaveFolder(settings, kind));
+    }
+
     [Fact]
     public void Ajustes_ConservanLasCarpetasEntreSesiones()
     {
@@ -86,10 +103,14 @@ public sealed class FileDialogFolderPolicyTests
         FileDialogFolderPolicy.RememberSave(store.Current, SaveDialogKind.Still, Path.Combine(dir.Path, "fotograma.png"));
         FileDialogFolderPolicy.RememberSave(store.Current, SaveDialogKind.ExportPreset, Path.Combine(dir.Path, "preajuste.rodaje-export"));
         FileDialogFolderPolicy.RememberSave(store.Current, SaveDialogKind.Shortcuts, Path.Combine(dir.Path, "atajos.json"));
+        FileDialogFolderPolicy.RememberSave(store.Current, SaveDialogKind.Subtitles, Path.Combine(dir.Path, "subtitulos.srt"));
+        FileDialogFolderPolicy.RememberSave(store.Current, SaveDialogKind.Timeline, Path.Combine(dir.Path, "montaje.edl"));
+        store.Current.LastTimelineExportFormat = "edl";
         store.Save();
 
         var loaded = new SettingsStore(path);
         Assert.Null(loaded.Load());
+        Assert.Equal("edl", loaded.Current.LastTimelineExportFormat);
         Assert.Equal(dir.Path, FileDialogFolderPolicy.OpenFolder(loaded.Current));
         Assert.All(Enum.GetValues<SaveDialogKind>(), kind => Assert.Equal(dir.Path, FileDialogFolderPolicy.SaveFolder(loaded.Current, kind)));
     }

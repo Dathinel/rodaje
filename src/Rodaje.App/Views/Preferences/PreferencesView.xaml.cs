@@ -17,6 +17,7 @@ namespace Rodaje.App.Views.Preferences;
 
 internal sealed partial class PreferencesView : UserControl
 {
+    private static int s_lastTab;
     private static readonly (string Name, string Spec) ProfileFilter = ("Perfil de Rodaje", "*" + PersonalProfile.Extension);
     private static readonly (string Name, string Spec) ThemeFilter = ("Tema de Rodaje", "*" + Themes.Extension);
 
@@ -32,6 +33,10 @@ internal sealed partial class PreferencesView : UserControl
     public PreferencesView()
     {
         InitializeComponent();
+        Tabs.SelectionChanged += (_, _) =>
+        {
+            if (_model is not null && Tabs.SelectedIndex >= 0) s_lastTab = Tabs.SelectedIndex;
+        };
         StillImageDurationBox.NumberFormatter = new TypedNumberFormatter(1);
         AutosaveMinutesBox.NumberFormatter = new TypedNumberFormatter(0);
         RenderCacheCapBox.NumberFormatter = new TypedNumberFormatter(1);
@@ -167,6 +172,7 @@ internal sealed partial class PreferencesView : UserControl
         AgentLogPathText.Text = Path.Combine(AppDataPaths.Root, "agentes", "registro.jsonl");
         LoadPersonalization(settings);
         _loading = false;
+        Tabs.SelectedIndex = s_lastTab >= 0 && s_lastTab < Tabs.TabItems.Count ? s_lastTab : 0;
     }
 
     /// <summary>«Borrar el render en caché»: devuelve los bytes liberados; nulo sin render en caché.</summary>

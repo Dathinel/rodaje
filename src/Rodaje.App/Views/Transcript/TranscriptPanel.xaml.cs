@@ -427,20 +427,17 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
             if (textInput && id != TranscriptShortcuts.Find && id != TranscriptShortcuts.CorrectWord) return false;
             switch (id)
             {
-                case TranscriptShortcuts.Delete: _services.Session.ExecuteTranscript(Model.DeleteSelection(true)); break;
-                case TranscriptShortcuts.Lift: _services.Session.ExecuteTranscript(Model.DeleteSelection(false)); break;
-                case TranscriptShortcuts.Cut: Model.Cut(); break;
-                case TranscriptShortcuts.Paste: _services.Session.ExecuteTranscript(Model.Paste(Model.SelectionFirst < 0 ? Model.Document.Words.Count : Model.SelectionFirst)); break;
+                case TranscriptShortcuts.Delete: DeleteWords(true); break;
+                case TranscriptShortcuts.Lift: DeleteWords(false); break;
+                case TranscriptShortcuts.Cut: CutWords(); break;
+                case TranscriptShortcuts.Paste: PasteWords(); break;
                 case TranscriptShortcuts.Find: SearchBox.Focus(FocusState.Programmatic); SearchBox.SelectAll(); break;
                 case TranscriptShortcuts.SelectAll: Model.SelectAll(); SelectionChanged(); break;
                 case TranscriptShortcuts.ExtendLeft: Model.ExtendSelection(-1); SelectionChanged(); RevealWord(Model.SelectionFirst); break;
                 case TranscriptShortcuts.ExtendRight: Model.ExtendSelection(1); SelectionChanged(); RevealWord(Model.SelectionFirst + Model.SelectionCount - 1); break;
                 case TranscriptShortcuts.CorrectWord: ShowWordEditor(); break;
                 default:
-                    if (id.StartsWith(TranscriptShortcuts.AssignSpeaker, StringComparison.Ordinal) && Model.SelectionCrossesMedia)
-                        _services.Session.Notify(NotificationSeverity.Informational, "Transcripción", "Elige palabras de un solo medio para asignarles hablante.");
-                    else if (id.StartsWith(TranscriptShortcuts.AssignSpeaker, StringComparison.Ordinal))
-                        _services.Session.ExecuteTranscript(Model.AssignSpeaker(id[^1] - '0'));
+                    if (id.StartsWith(TranscriptShortcuts.AssignSpeaker, StringComparison.Ordinal)) AssignSpeaker(id[^1] - '0');
                     break;
             }
 

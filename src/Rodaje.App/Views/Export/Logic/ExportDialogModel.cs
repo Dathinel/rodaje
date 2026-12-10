@@ -207,7 +207,7 @@ public sealed class ExportDialogModel
     /// Las salidas de la cola que aún no terminaron: su archivo todavía no está en el disco, pero cuentan como si ya
     /// existiera (se pide confirmar y las versiones no las repiten).
     /// </summary>
-    public IReadOnlyCollection<string> PendingOutputs { get; init; } = [];
+    public IReadOnlyCollection<string> PendingOutputs { get; set; } = [];
 
     /// <summary>Se unió a la sala de otra persona (no la hospeda): además de «Exportar» se ofrece «Exportar en el anfitrión».</summary>
     public bool RoomGuest { get; init; }
@@ -481,11 +481,8 @@ public sealed class ExportDialogModel
             string name = string.Concat($"{baseName} - {preset.Name}".Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
             // La extensión se añade, no se cambia: en «Boda 24.10.2026 - Web 1080p» el último punto es del nombre.
             string extension = "." + ExportRanges.Extension(settings);
-            string path = Path.Combine(folder, name + extension);
-            for (int n = 2; !used.Add(path) || File.Exists(path) || Directory.Exists(path); n++)
-            {
-                path = Path.Combine(folder, $"{name} ({n}){extension}");
-            }
+            string path = NextFreeOutputPath(Path.Combine(folder, name + extension), used);
+            used.Add(path);
 
             requests.Add(new ExportRequest(projectCopy, sequenceId, path, settings, Ranges[RangeIndex].Range) { ProjectDirectory = projectDirectory });
         }
@@ -498,6 +495,22 @@ public sealed class ExportDialogModel
             && ExportGeometry.ShapeDiffers(w, h, 16, 9)
             ? preset with { Video = video with { Fit = ExportFit.Crop } }
             : ExportGeometry.FollowSequence(preset, SequenceWidth, SequenceHeight);
+
+    public string NextFreeOutputPath() => NextFreeOutputPath(OutputPath, PendingOutputs);
+
+    private static string NextFreeOutputPath(string original, IReadOnlyCollection<string> used)
+    {
+        string folder = Path.GetDirectoryName(original) ?? "";
+        string name = Path.GetFileNameWithoutExtension(original);
+        string extension = Path.GetExtension(original);
+        string path = original;
+        for (int n = 2; used.Contains(path, StringComparer.OrdinalIgnoreCase) || File.Exists(path) || Directory.Exists(path); n++)
+        {
+            path = Path.Combine(folder, $"{name} ({n}){extension}");
+        }
+
+        return path;
+    }
 
     /// <summary>Si los ajustes son los del preajuste ya llevado a la forma del proyecto.</summary>
     private bool PresetMatches(ExportPreset preset, ExportSettings settings) =>

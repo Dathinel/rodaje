@@ -10,6 +10,26 @@ namespace Rodaje.App.Tests.Export;
 public sealed class ExportDialogModelTests
 {
     [Fact]
+    public void NextFreeOutputSkipsFilesFoldersAndQueuedPathsWithoutChangingTheModel()
+    {
+        using var dir = new TempDirectory();
+        var project = ExportTestData.Project();
+        var model = new ExportDialogModel(new ExportPreferences(), project.Sequences[0], [], SimulatedEncoders.All, project.Name, dir.Path)
+        {
+            PendingOutputs = [dir.File("VIAJE (3).MP4")],
+        };
+        model.SetOutputPath(dir.File("viaje.mp4"));
+        File.WriteAllText(model.OutputPath, "anterior");
+        Directory.CreateDirectory(dir.File("viaje (2).mp4"));
+        Assert.Equal(dir.File("viaje (4).mp4"), model.NextFreeOutputPath());
+        Assert.Equal(dir.File("viaje.mp4"), model.OutputPath);
+        model.SetOutputPath(model.NextFreeOutputPath());
+        Assert.True(model.CanExport);
+        Assert.Equal(OutputCheck.Ok, model.OutputCheck);
+        Assert.Equal("anterior", File.ReadAllText(dir.File("viaje.mp4")));
+    }
+
+    [Fact]
     public void Fit_is_needed_only_when_output_shape_differs_from_sequence()
     {
         var project = ExportTestData.Project();

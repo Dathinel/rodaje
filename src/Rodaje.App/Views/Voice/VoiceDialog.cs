@@ -21,7 +21,7 @@ namespace Rodaje.App.Views.Voice;
 /// </summary>
 internal static class VoiceDialog
 {
-    private static string _lastText = "";
+    private static VoiceSettings? _last;
 
     public static async Task ShowAsync(EditorServices services, LongActionScope? scope = null)
     {
@@ -39,7 +39,10 @@ internal static class VoiceDialog
         }
 
         (Core.Model.Clip Clip, VoiceSettings Settings)? existing = session.SelectedGeneratedVoice();
-        VoiceSettings start = existing?.Settings ?? services.Settings.Current.Voice.ToSettings(session.SelectedClipText() ?? _lastText);
+        VoiceSettings start = existing?.Settings ?? (_last ?? services.Settings.Current.Voice.ToSettings("")) with
+        {
+            Text = session.SelectedClipText() ?? _last?.Text ?? "",
+        };
 
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
         var text = new TextBox
@@ -269,6 +272,11 @@ internal static class VoiceDialog
         UiTask.Run(work.Track(LoadVoices()));
 
         ContentDialogResult? answer = await DialogGate.ShowAsync(dialog);
+        if (existing is null)
+        {
+            _last = VoiceDraft.Remember(_last, Current());
+        }
+
         player.Stop();
         await work.CloseAsync(services.LongActions, "Texto a voz", scope);
         if (answer is not (ContentDialogResult.Primary or ContentDialogResult.Secondary) || chosen is null || made is not { } done)
@@ -277,7 +285,6 @@ internal static class VoiceDialog
         }
 
         services.Settings.Current.Voice.CopyFrom(done.Settings);
-        _lastText = done.Settings.Text;
         services.Settings.SaveIfChanged();
         string folder = GeneratedMedia.Folder(session.FilePath, services.Settings.Current.GeneratedMediaFolder);
         string wav;

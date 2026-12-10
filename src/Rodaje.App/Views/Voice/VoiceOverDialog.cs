@@ -22,7 +22,7 @@ internal static class VoiceOverDialog
 {
     private const int CountdownSeconds = 3;
     private const string NewTrack = "\u0001nueva";
-
+    private static string? _lastTrack;
 
     public static async Task ShowAsync(EditorServices services, string? trackId = null)
     {
@@ -57,7 +57,9 @@ internal static class VoiceOverDialog
             track.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
         }
 
-        track.SelectedIndex = Math.Max(0, track.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == trackId));
+        _lastTrack = VoiceOverTracks.Choose(session.Sequence.AudioTracks, null, _lastTrack);
+        string? suggestedTrack = VoiceOverTracks.Choose(session.Sequence.AudioTracks, trackId, _lastTrack);
+        track.SelectedIndex = Math.Max(0, track.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == suggestedTrack));
         panel.Children.Add(track);
         var mute = new CheckBox { Content = "Silenciar la pista mientras grabo", IsChecked = services.Settings.Current.VoiceOverMuteTarget };
         panel.Children.Add(mute);
@@ -198,6 +200,10 @@ internal static class VoiceOverDialog
         if (!session.InsertVoiceOver(take!.Path, take.Frames, take.SampleRate, take.Start, trackId))
         {
             session.Notify(NotificationSeverity.Warning, "Voz en off", $"La toma quedó guardada en {take.Path}, pero no se pudo poner en la línea de tiempo.");
+        }
+        else
+        {
+            _lastTrack = session.Sequence.AudioTracks.FirstOrDefault(t => t.Clips.Any(c => session.SelectedClipIds.Contains(c.Id)))?.Id;
         }
     }
 

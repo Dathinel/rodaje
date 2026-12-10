@@ -18,6 +18,9 @@ public static class TranscriptShortcuts
     public const string CorrectWord = "transcript.correctWord";
     public const string AssignSpeaker = "transcript.assignSpeaker";
 
+    public static string MenuLabel(string text, string id) =>
+        PanelKeys.FirstOrDefault(k => k.Id == id) is { Id: not null } key ? text + " · " + key.Chord : text;
+
     public static IReadOnlyList<ShortcutAction> Catalog { get; } =
     [
         new(RemoveFillers, "Quitar muletillas…", ShortcutGroups.Tools, []),

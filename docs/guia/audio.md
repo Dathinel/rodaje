@@ -14,7 +14,7 @@ Volumen, mezclador, sonoridad, efectos (ecualizador, compresor, puerta, de-esser
 
 **Ver › Mezclador** (Alt+M) cambia la línea de tiempo por el mezclador; otra vez Alt+M vuelve. Hay una tira por pista de audio, una por bus y, a la derecha, la de la mezcla.
 
-- **Fader:** volumen de −∞ a +12 dB con la escala de una mesa (más recorrido cerca de 0 dB). Arrastra (Mayús: fino), usa la rueda o las flechas (0,5 dB) y doble clic vuelve a 0 dB. Va **después** de las inserciones: bajar la voz no cambia lo que hace su compresor. Es el mismo volumen que el de la cabecera de la pista.
+- **Fader:** volumen de −∞ a +12 dB con la escala de una mesa (más recorrido cerca de 0 dB). Arrastra (Mayús: fino), usa la rueda con Ctrl o con el foco en el fader, o las flechas (0,5 dB) y doble clic vuelve a 0 dB. Va **después** de las inserciones: bajar la voz no cambia lo que hace su compresor. Es el mismo volumen que el de la cabecera de la pista. Pulsa el número (también con Tab e Intro) para escribir los dB y confirma con Intro; Esc cancela. La mezcla permite hasta +24 dB. Si hay automatización, el cuadro avisa de que se fijará un keyframe en el cursor, conservando los demás. Se deshace con Ctrl+Z.
 - **Paneo y balance:** la barra de arriba es el paneo (ley de −3 dB: una voz mono al centro suena igual que antes y movida a un lado no sube ni baja de volumen); la de abajo, el balance (solo baja el lado contrario). Doble clic: al centro.
 - **M, S, R y T:** silenciar, **solo** (Ctrl+clic: solo exclusivo), armar para grabar (**Grabar voz** propone esa pista) y automatización **tocar**.
 - **Medidor:** pico y RMS de lo que sale del fader, con el pico retenido y el aviso de saturación (clic para apagarlo). La tira de la mezcla mide el pico verdadero y muestra la sonoridad corta e integrada (LUFS) y el mayor pico (dBTP); clic sobre la lectura para volver a empezar.
@@ -88,7 +88,7 @@ Selecciona el clip de **música** y pulsa **Bajar música bajo la voz** en **Her
 
 ## Voz en off
 
-El micrófono elegido y «Silenciar la pista mientras grabo» se recuerdan al volver a abrir Rodaje. Si ese micrófono ya no está disponible, se usa la opción por defecto disponible.
+El micrófono elegido y «Silenciar la pista mientras grabo» se recuerdan al volver a abrir Rodaje. Si ese micrófono ya no está disponible, se usa la opción por defecto disponible. Durante la sesión, la pista propuesta es la armada o la elegida explícitamente; después, la de la última toma o la primera «Voz en off» sin bloquear. Si el tramo está ocupado, se crea otra pista y esa pasa a ser la propuesta. «Silenciar la pista mientras grabo» silencia también las tomas anteriores de esa pista durante la grabación: desmárcalo si quieres oírlas.
 
 **Grabar voz** en **Herramientas › Texto y voz › Grabar voz en off…**, el botón de la barra rápida, el micrófono de la cabecera de una pista de audio o su menú contextual («Grabar voz en off aquí…»):
 

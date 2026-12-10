@@ -25,10 +25,10 @@ Los preajustes propios salen con el prefijo «Propio · ».
 
 ## La vista sencilla
 
-- **Archivo**: ruta de salida y «Cambiar…». Si la carpeta no existe o el nombre no vale, lo dice en rojo y apaga «Exportar». Si el archivo ya existe, pregunta «¿Reemplazar el archivo?» al exportar.
+- **Archivo**: ruta de salida y «Cambiar…». Si la carpeta no existe o el nombre no vale, lo dice en rojo y apaga «Exportar». Si el archivo ya existe, pregunta «¿Reemplazar el archivo?» al exportar y ofrece guardar una copia con el primer número libre («nombre (2).mp4»), contando también la cola. «Cancelar» sigue siendo la opción por defecto.
 - **Rango**: «Toda la secuencia», «Entre la entrada y la salida» (las marcas I y O de la secuencia, o lo marcado con la herramienta de rango; con una sola marca, la otra es el principio o el final), «Lo seleccionado» (del primer clip seleccionado al último) o cada región de la línea de tiempo como entrada y salida. Con marcas puestas, el panel se abre en «Entre la entrada y la salida»: para exportar un tramo basta con marcarlo con **I** y **O** y pulsar Ctrl+E.
 - **Formato**: una línea con lo que va a salir («MP4 · H.264 por GPU (h264_nvenc) · 1920×1080 · 23,976 fps · VBR 12 Mbps · AAC 192 kbps estéreo, −14 LUFS»).
-- **Estimación** de tamaño y tiempo. Con tasa fija es exacta; en calidad constante lleva «≈», porque el tamaño depende de la imagen.
+- **Estimación** de tamaño y tiempo. Con tasa fija es exacta; en calidad constante lleva «≈», porque el tamaño depende de la imagen. Si la estimación supera el espacio libre de la unidad local, aparece un aviso para elegir otra carpeta o un preajuste más ligero; no bloquea la exportación. El espacio se consulta al cambiar de unidad, no en cada cambio de ajustes; las rutas de red no se consultan aquí.
 
 ### Forma del proyecto
 
@@ -65,11 +65,11 @@ El botón **«Otros proyectos…»** del pie elige varios archivos `.rodaje` y l
 
 ![Trabajos con una exportación en curso](img/exportar-progreso.png)
 
-Botón **Trabajos** en la barra de estado inferior (con un indicador giratorio `ProgressRing` cuando hay exportaciones activas) o desde el menú **Ver › Trabajos**, sección «Exportaciones»:
+Botón **Trabajos** en la barra de estado inferior (su barra muestra el porcentaje cuando el único trabajo está codificando; al pasar el ratón muestra el avance, los fps y el tiempo restante) o desde el menú **Ver › Trabajos**, sección «Exportaciones»:
 
 - Una a la vez; dos si el equipo tiene 8 hilos y 6 GB de VRAM, o si una codifica en la GPU y la otra en la CPU (por ejemplo H.264 y un maestro ProRes, con 6 hilos y 3 GB), y ninguna pide alto rendimiento. Las demás esperan: «En cola · N.º», con «Empezar antes» y «Empezar después».
-- Cada trabajo muestra la miniatura del último cuadro, el estado («Preparando», «Midiendo la sonoridad», «Mezclando el audio», «Exportando», «Pasada 1 de 2», «Cerrando el archivo»), el porcentaje, los fps y el tiempo que queda. La X cancela.
-- **Pausar la cola**: lo que está en marcha termina, pero no empieza nada más.
+- Cada trabajo muestra la miniatura del último cuadro, el estado («Preparando», «Midiendo la sonoridad», «Mezclando el audio», «Exportando», «Pasada 1 de 2», «Cerrando el archivo»), el porcentaje, los fps y el tiempo que queda. La X cancela; si el trabajo en marcha lleva más de un minuto, pide confirmación y propone «Seguir exportando». Los trabajos en cola y los más cortos se cancelan al momento.
+- **Pausar la cola**: lo que está en marcha termina, pero no empieza nada más. Al exportar con la cola pausada, el pie lo advierte y el aviso ofrece «Reanudar la cola», también al enviar varias versiones u otros proyectos.
 - Al terminar: «Abrir carpeta» y «Reproducir». La barra de avisos también lo anuncia.
 - Si falla: el motivo en español y qué hacer (reintentar, exportar sin lo que falta, elegir otra carpeta…). Ver [Solución de problemas](solucion-de-problemas.md#la-exportación-falla).
 
@@ -89,7 +89,7 @@ Cada archivo se verifica con `ffprobe` antes de darlo por bueno: que tiene video
 
 ## Llevar el montaje a otro editor
 
-Archivo › **Exportar línea de tiempo…** guarda la secuencia, no un video, para seguir en otro programa con los medios originales:
+Archivo › **Exportar línea de tiempo…** guarda la secuencia, no un video, para seguir en otro programa con los medios originales. Recuerda la carpeta y el formato de la última exportación correcta; si la carpeta ya no existe, propone la del último proyecto. Cuando no hay informe, el aviso ofrece «Abrir carpeta» y selecciona el archivo exportado:
 
 - **OpenTimelineIO (`.otio`)**: lo lleva todo; si vuelve a Rodaje sin que nadie lo toque, vuelve idéntico. Lo leen DaVinci Resolve, Kdenlive y otros. Para Avid o Pro Tools (AAF), pásalo por el adaptador AAF de OpenTimelineIO o por Resolve.
 - **FCPXML (`.fcpxml`)**: para Final Cut Pro y Resolve; lleva pistas, fundidos, velocidades, volumen y, aproximadas, posición, escala y giro.

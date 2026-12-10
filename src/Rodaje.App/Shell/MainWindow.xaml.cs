@@ -680,6 +680,13 @@ internal sealed partial class MainWindow : Window, IShellHost
     private void OnExportStarted(ExportEntry entry)
     {
         ShowGlobalPanel(Views.Inspector.InspectorView.Tab.Jobs);
+        if (_exports.IsPaused)
+        {
+            Session.Notify(NotificationSeverity.Warning, "La cola está en pausa", $"La cola está en pausa: «{entry.Title}» espera.",
+                new NotificationAction("Reanudar la cola", () => _exports.IsPaused = false));
+            return;
+        }
+
         string mode = entry.Request.Settings.Performance == Rodaje.Export.ExportPerformance.Fastest ? "con alto rendimiento" : "en segundo plano";
         Session.Notify(NotificationSeverity.Informational, "Exportando",
             $"«{entry.Title}» se exporta {mode}; puedes seguir editando. El avance está en Trabajos.");
@@ -1121,8 +1128,18 @@ internal sealed partial class MainWindow : Window, IShellHost
         JobsButtonText.Text = active > 0 ? $"Trabajos ({active})" : "Trabajos";
         JobsProgress.Visibility = active > 0 ? Visibility.Visible : Visibility.Collapsed;
         LongActionStatus? only = active == 1 && _longActions.Running.Count == 1 ? _longActions.Current : null;
-        JobsProgress.IsIndeterminate = only?.LiveProgress is null;
-        JobsProgress.Value = only?.LiveProgress ?? 0;
+        ExportEntry? export = active == 1 ? _exports.Entries.SingleOrDefault(e => !e.IsFinished) : null;
+        double? fraction = ExportFeedback.Fraction(active, only?.LiveProgress, export?.Progress);
+        JobsProgress.IsIndeterminate = fraction is null;
+        JobsProgress.Value = fraction ?? 0;
+        string tip = export is null ? "Trabajos en segundo plano" : ExportText.Status(export.Progress);
+        if (ToolTipService.GetToolTip(JobsButton) is not ToolTip tooltip)
+        {
+            tooltip = new ToolTip();
+            ToolTipService.SetToolTip(JobsButton, tooltip);
+        }
+
+        if (!Equals(tooltip.Content, tip)) tooltip.Content = tip;
     }
 
     private void ShowGlobalPanel(Views.Inspector.InspectorView.Tab tab)

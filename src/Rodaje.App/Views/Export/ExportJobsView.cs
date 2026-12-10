@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Operations;
 using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Shell;
@@ -189,7 +191,7 @@ internal sealed partial class ExportJobsView : UserControl, IEditorView
             return;
         }
 
-        using Process? _ = Rodaje.App.Shell.SystemAccess.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.TrimEndingDirectorySeparator(entry.OutputPath)}\"") { UseShellExecute = false });
+        if (_services is { } services) ExplorerCommands.Show(services.Session, entry.OutputPath);
     }
 
     // Una secuencia de imágenes es una carpeta: el shell la abre en el Explorador.
@@ -222,6 +224,40 @@ internal sealed partial class ExportJobsView : UserControl, IEditorView
     /// </summary>
     private void AfterClick(Action action) => DispatcherQueue.RunAfterEvent(action);
 
+    private async Task CancelAsync(ExportEntry entry)
+    {
+        if (_jobs is not { } jobs || entry.IsFinished) return;
+        if (ExportFeedback.ConfirmCancel(entry.Job is not null, entry.Progress))
+        {
+            if (_services?.Shell.XamlRoot is not { } root || DialogGate.IsOpen) return;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                Title = "¿Cancelar la exportación?",
+                Content = $"Lleva {ExportText.Duration(entry.Progress.Elapsed)} y se pierde lo avanzado.",
+                PrimaryButtonText = "Cancelar exportación",
+                CloseButtonText = "Seguir exportando",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            void OnChanged(object? sender, EventArgs args)
+            {
+                if (entry.IsFinished || !jobs.Entries.Contains(entry)) dialog.Hide();
+            }
+
+            jobs.Changed += OnChanged;
+            try
+            {
+                if (await DialogGate.ShowAsync(dialog) != ContentDialogResult.Primary) return;
+            }
+            finally
+            {
+                jobs.Changed -= OnChanged;
+            }
+        }
+
+        if (!entry.IsFinished && jobs.Entries.Contains(entry)) jobs.Cancel(entry);
+    }
+
     private static T Resource<T>(string key) => (T)Application.Current.Resources[key];
 
     /// <summary>La tarjeta de una exportación; se actualiza en sitio para no rearmar la lista diez veces por segundo.</summary>
@@ -253,7 +289,8 @@ internal sealed partial class ExportJobsView : UserControl, IEditorView
             _error.Foreground = Resource<Brush>("MeterHighBrush");
             _cancel.Style = Resource<Style>("ToolButtonStyle");
             ToolTipService.SetToolTip(_cancel, "Cancelar la exportación");
-            _cancel.Click += (_, _) => owner.AfterClick(() => owner._jobs?.Cancel(entry));
+            AutomationProperties.SetName(_cancel, "Cancelar la exportación");
+            _cancel.Click += (_, _) => owner.AfterClick(() => UiTask.Run(owner.CancelAsync(entry)));
 
             var thumbFrame = new Border
             {

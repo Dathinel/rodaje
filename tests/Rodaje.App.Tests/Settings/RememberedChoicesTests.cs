@@ -20,6 +20,9 @@ public class RememberedChoicesTests
         Assert.True(store.Current.VoiceOverMuteTarget);
         Assert.Equal(new VoiceSettings(""), store.Current.Voice.ToSettings(""));
         Assert.Equal(0, store.Current.ViewerZoom);
+        Assert.Null(store.Current.LastSubtitleExportFolder);
+        Assert.Null(store.Current.LastTimelineExportFolder);
+        Assert.Equal("otio", store.Current.LastTimelineExportFormat);
     }
 
     [Fact]

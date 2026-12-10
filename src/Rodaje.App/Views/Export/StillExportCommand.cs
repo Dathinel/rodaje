@@ -97,16 +97,7 @@ internal static partial class StillExportCommand
                     NotificationSeverity.Success,
                     "Captura guardada",
                     $"Fotograma guardado en «{Path.GetFileName(result.OutputPath)}».",
-                    new NotificationAction("Abrir carpeta", () =>
-                    {
-                        try
-                        {
-                            using var _ = Rodaje.App.Shell.SystemAccess.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{result.OutputPath}\"") { UseShellExecute = false });
-                        }
-                        catch
-                        {
-                        }
-                    }),
+                    ExplorerCommands.OpenFolder(_services.Session, result.OutputPath),
                     new NotificationAction("Añadir a la biblioteca", () =>
                     {
                         UiTask.Run(_services.Session.ImportMediaAsync([result.OutputPath]));

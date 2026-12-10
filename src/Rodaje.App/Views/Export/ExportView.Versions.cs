@@ -70,6 +70,7 @@ internal sealed partial class ExportView
         IReadOnlyList<ExportRequest> requests;
         try
         {
+            model.PendingOutputs = [.. _jobs.Entries.Where(e => !e.IsFinished).Select(e => e.OutputPath)];
             requests = model.CreateVersionRequests(ids, session.Project.Clone(), session.SequenceId, projectFolder);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -80,8 +81,11 @@ internal sealed partial class ExportView
 
         IReadOnlyList<ExportEntry> entries = _jobs.EnqueueRange(requests);
         Started?.Invoke(this, entries[0]);
-        session.Notify(NotificationSeverity.Informational, "Exportando varias versiones",
-            $"{entries.Count} versiones en la cola; el avance y el orden están en Trabajos.");
+        if (!_jobs.IsPaused)
+        {
+            session.Notify(NotificationSeverity.Informational, "Exportando varias versiones",
+                $"{entries.Count} versiones en la cola; el avance y el orden están en Trabajos.");
+        }
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 }
