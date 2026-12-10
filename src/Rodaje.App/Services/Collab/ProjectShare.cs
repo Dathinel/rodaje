@@ -75,11 +75,62 @@ public sealed partial class ProjectShareHost : IDisposable
         room.DirectReceived += OnDirect;
     }
 
+    /// <summary>Cada cuánto oye quien espera turno que su pedido sigue vivo (su espera se reinicia con cada aviso).</summary>
+    public TimeSpan QueueSignal { get; init; } = TimeSpan.FromSeconds(15);
+
     public void Dispose()
     {
         _room.DirectReceived -= OnDirect;
         _stop.Cancel();
         _stop.Dispose();
+        try
+        {
+            // Las copias eran para esta sala: al terminar no queda ninguna en el disco.
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Aún no existe o una copia sigue abierta: lo que quede lo retira la siguiente sala de esta carpeta.
+        }
+    }
+
+    /// <summary>
+    /// Retira y borra las copias viejas: cada cambio confirmado da otra huella. Se quedan la nueva y la anterior, que otro
+    /// miembro puede estar bajando todavía; la más vieja se va al preparar una tercera o al cerrar la sala.
+    /// </summary>
+    // shortcut: una descarga que dura más que dos cambios confirmados seguidos se corta. Si pasa, que el invitado confirme la recepción.
+    private async Task DropOlderAsync(string keep)
+    {
+        if (File.Exists(keep))
+        {
+            // Vuelve a ser la última: la anterior es la que se mandó justo antes, no la escrita más tarde.
+            File.SetLastWriteTimeUtc(keep, DateTime.UtcNow);
+        }
+
+        IEnumerable<string> older = Directory.GetFiles(_folder, "*.rodaje")
+            .Where(f => !string.Equals(f, keep, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .Skip(1);
+        foreach (string old in older)
+        {
+            try
+            {
+                await _room.RetractBlobAsync(Path.GetFileNameWithoutExtension(old)).ConfigureAwait(false);
+            }
+            catch (CollabException)
+            {
+                // Quedó de una sala anterior y aquí no se ofreció: solo hay que borrarla.
+            }
+
+            try
+            {
+                File.Delete(old);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Alguien la sigue bajando: se vuelve a intentar con la copia siguiente.
+            }
+        }
     }
 
     private void OnDirect(string from, JsonElement message)
@@ -113,7 +164,12 @@ public sealed partial class ProjectShareHost : IDisposable
     {
         try
         {
-            await _one.WaitAsync(_stop.Token).ConfigureAwait(false);
+            while (!await _one.WaitAsync(QueueSignal, _stop.Token).ConfigureAwait(false))
+            {
+                // Quien espera turno oye que su pedido sigue vivo: sin esto su espera caducaba mientras se preparaba
+                // la copia de otra persona.
+                await TellAsync(to, 0, 1, queued: true).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -143,6 +199,7 @@ public sealed partial class ProjectShareHost : IDisposable
             string hash = ShareMessages.Sha256(snapshot.Json);
             Directory.CreateDirectory(_folder);
             string file = Path.Combine(_folder, hash + ".rodaje");
+            await DropOlderAsync(file).ConfigureAwait(false);
             if (!File.Exists(file))
             {
                 await File.WriteAllBytesAsync(file, snapshot.Json, _stop.Token).ConfigureAwait(false);
@@ -206,7 +263,8 @@ public sealed partial class ProjectShareHost : IDisposable
         }
     }
 
-    private async Task TellAsync(string to, int done, int total)
+    /// <param name="queued">Aún no se prepara nada: espera turno. Quien no conoce el campo lo lee como «0 de 1».</param>
+    private async Task TellAsync(string to, int done, int total, bool queued = false)
     {
         try
         {
@@ -214,6 +272,10 @@ public sealed partial class ProjectShareHost : IDisposable
             {
                 w.WriteNumber("hecho", done);
                 w.WriteNumber("total", total);
+                if (queued)
+                {
+                    w.WriteBoolean("espera", true);
+                }
             }), to, _stop.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException or ObjectDisposedException)
@@ -276,7 +338,9 @@ public static class ProjectShareGuest
                 && message.TryGetProperty("total", out JsonElement t) && t.TryGetInt32(out int total) && total > 0 && done >= 0 && done <= total)
             {
                 Interlocked.Exchange(ref lastSign, Environment.TickCount64);
-                progress?.Report(new ShareProgress(2, Steps, $"Quien hospeda la sala está preparando tus archivos ({done} de {total})…", (double)done / total));
+                progress?.Report(message.TryGetProperty("espera", out JsonElement q) && q.ValueKind == JsonValueKind.True
+                    ? new ShareProgress(1, Steps, "Quien hospeda la sala está atendiendo a otra persona. Tu pedido sigue en la cola…", null)
+                    : new ShareProgress(2, Steps, $"Quien hospeda la sala está preparando tus archivos ({done} de {total})…", (double)done / total));
             }
         }
 
@@ -289,6 +353,12 @@ public static class ProjectShareGuest
             while (!answer.Task.IsCompleted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // La sala terminó (expulsión, cierre): ya no va a llegar nada y reintentar tampoco sirve.
+                if (room.State is { Phase: RoomPhase.Closed or RoomPhase.Ended } over)
+                {
+                    throw new CollabException(over.Problem is { Length: > 0 } problem ? problem : "La sala terminó antes de que llegara el proyecto.");
+                }
+
                 // Cada señal de vida del anfitrión reinicia la espera: preparar archivos enormes puede llevar minutos.
                 TimeSpan left = AnswerTimeout - TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref lastSign));
                 if (left <= TimeSpan.Zero)
@@ -350,6 +420,17 @@ public static class ProjectShareGuest
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new CollabException("No se pudo leer el proyecto recibido. Comprueba que hay espacio en el disco y vuelve a entrar.", ex);
+        }
+        finally
+        {
+            // Ya está en memoria (o no sirve): el archivo no se queda, uno por cada entrada o reconexión.
+            try
+            {
+                File.Delete(received);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
         if (bytes.Length != size || ShareMessages.Sha256(bytes) != hash)

@@ -280,7 +280,9 @@ public sealed class RoomService : IAsyncDisposable
 
         try
         {
-            string ticket = await sala.NuevoBilleteAsync(validity, oneUse, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            // Sin el token: cortada a medias, el relé podría emitir un billete válido que no llega a nadie y que no se puede anular.
+            string ticket = await sala.NuevoBilleteAsync(validity, oneUse, CancellationToken.None).ConfigureAwait(false);
             return new CollabInvitation(CollabInvite.ToLink(ticket), _now() + validity, oneUse);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -288,6 +290,10 @@ public sealed class RoomService : IAsyncDisposable
             throw Wrap(ex);
         }
     }
+
+    /// <summary>Anula solo esa invitación (la que se creó para alguien que canceló antes de verla).</summary>
+    public Task RevokeInviteAsync(CollabInvitation invitation, CancellationToken cancellationToken = default) =>
+        GuardAsync(() => HostRoom().RevocarAsync(CollabInvite.TicketId(invitation), cancellationToken));
 
     /// <summary>Anula todas las invitaciones sin usar. Los que ya entraron siguen dentro.</summary>
     public Task RevokeInvitesAsync(CancellationToken cancellationToken = default) =>
@@ -519,6 +525,7 @@ public sealed class RoomService : IAsyncDisposable
                 Notify($"{who} canceló su solicitud o se desconectó antes de que decidieras.", false);
             }
         });
+        s.IntentoVetado += r => OnSala(s, () => Notify(CollabMessages.VetoedRetry(r.Alias), false));
         s.MiembroEntra += m => OnSala(s, () =>
         {
             Publish(Refreshed);

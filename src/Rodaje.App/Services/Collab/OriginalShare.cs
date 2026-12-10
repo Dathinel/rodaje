@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Dathinel.Sala;
 using Rodaje.App.Services.Crashes;
+using Rodaje.App.Services.Media;
 using Rodaje.App.Services.Operations;
 using Rodaje.App.Services.Packages;
 using Rodaje.Core.Model;
@@ -209,7 +211,23 @@ public sealed partial class OriginalShareHost : IDisposable
                 return;
             }
 
-            OriginalFile? file = await FindAsync(hash).ConfigureAwait(false);
+            OriginalFile? file;
+            using (CancellationTokenSource searching = CancellationTokenSource.CreateLinkedTokenSource(_token))
+            {
+                // Buscar por huella lee enteros los medios que no estén ya leídos: mientras, el invitado oye que el
+                // pedido sigue en pie (su espera se reinicia con cada aviso).
+                Task signals = SignalWaitingAsync(from, hash, searching.Token);
+                try
+                {
+                    file = await FindAsync(hash).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await searching.CancelAsync().ConfigureAwait(false);
+                    await signals.ConfigureAwait(false);
+                }
+            }
+
             if (file is null)
             {
                 await Fail(from, hash, "Quien hospeda la sala no tiene ese archivo en su equipo, así que no puede mandar el original.").ConfigureAwait(false);
@@ -273,7 +291,9 @@ public sealed partial class OriginalShareHost : IDisposable
             return false;
         }
 
-        string alias = _room.State.Members.FirstOrDefault(m => m.Key == from)?.Alias ?? "Alguien";
+        // Si otra persona de la sala se llama igual, el nombre va con las cuatro palabras de quien pide.
+        IReadOnlyList<RoomMember> members = _room.State.Members;
+        string alias = members.FirstOrDefault(m => m.Key == from) is { } member ? CollabNames.Label(member, members) : "Alguien";
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(_token);
         limit.CancelAfter(ApprovalTimeout);
         Task signals = SignalWaitingAsync(from, hash, limit.Token);
@@ -830,15 +850,26 @@ public static class OriginalNames
     public static bool IsSafeExtension(string? ext) =>
         ext is { Length: >= 2 and <= 11 } && ext[0] == '.' && ext.Skip(1).All(char.IsAsciiLetterOrDigit);
 
+    // Lo que importa Rodaje más lo que puede tener quien hospeda aunque Rodaje no lo abra aquí (RAW de cámara, secuencias,
+    // contenedores menos comunes): con esas extensiones el original llega con su nombre; lo demás, con «.bin».
+    private static readonly HashSet<string> OriginalExtensions = new(WatchedFolderScanner.MediaExtensions.Concat(
+    [
+        ".mka", ".ogv", ".3g2", ".heic", ".heif", ".avif", ".jxl", ".tga", ".dpx", ".exr",
+        ".dng", ".braw", ".r3d", ".ari", ".crm", ".nef", ".cr2", ".arw",
+    ]), StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Un nombre de archivo sin carpetas, sin <c>..</c>, sin caracteres que Windows no admite, sin nombres reservados y con
-    /// la extensión del original si no la trae.
+    /// la extensión del original si no la trae. Si no acaba en una extensión de medio, se le añade «.bin».
     /// </summary>
     public static string SafeFileName(string name, string extension)
     {
         string ext = IsSafeExtension(extension) ? extension.ToLowerInvariant() : "";
         char[] invalid = Path.GetInvalidFileNameChars();
-        string clean = new([.. MediaManifest.DisplayName(name ?? "").Select(c => Array.IndexOf(invalid, c) >= 0 || c is '/' or '\\' or ':' ? '_' : c)]);
+        // Sin caracteres de formato: U+202E da la vuelta al texto y «toma[RLO]gpj.exe» se lee «tomaexe.jpg».
+        string clean = new([.. MediaManifest.DisplayName(name ?? "")
+            .Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format)
+            .Select(c => Array.IndexOf(invalid, c) >= 0 || c is '/' or '\\' or ':' ? '_' : c)]);
         clean = clean.Trim().Trim('.', ' ');
         if (ext.Length > 0 && clean.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
         {
@@ -860,7 +891,9 @@ public static class OriginalNames
             clean = "_" + clean;
         }
 
-        return clean + ext;
+        // El nombre y la extensión los dice el anfitrión: lo que no acabe como un medio (.url, .lnk, .exe…) queda inerte.
+        string result = clean + ext;
+        return OriginalExtensions.Contains(Path.GetExtension(result)) ? result : result + ".bin";
     }
 
     /// <summary>«CON», «nul.txt», «Com1.algo»: Windows lo abre como un dispositivo y no como un archivo.</summary>
@@ -892,7 +925,7 @@ public static class OriginalNames
 /// (con la caché por ruta, tamaño y fecha de <see cref="MediaManifestBuilder"/>). Una búsqueda cada vez.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "SemaphoreSlim sin AvailableWaitHandle no reserva nada que liberar.")]
-public sealed class ProjectOriginalSource(Func<IReadOnlyList<MediaRef>> media, Func<MediaRef, string> resolvePath, MediaManifestBuilder? builder = null) : IOriginalSource
+public sealed class ProjectOriginalSource(Func<Task<IReadOnlyList<MediaRef>>> media, Func<MediaRef, string> resolvePath, MediaManifestBuilder? builder = null) : IOriginalSource
 {
     private readonly MediaManifestBuilder _builder = builder ?? new MediaManifestBuilder();
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -902,7 +935,7 @@ public sealed class ProjectOriginalSource(Func<IReadOnlyList<MediaRef>> media, F
         await _one.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (await _builder.FindMediaByHashAsync(media(), resolvePath, mediaHash, cancellationToken).ConfigureAwait(false) is not { } found)
+            if (await _builder.FindMediaByHashAsync(await media().ConfigureAwait(false), resolvePath, mediaHash, cancellationToken).ConfigureAwait(false) is not { } found)
             {
                 return null;
             }

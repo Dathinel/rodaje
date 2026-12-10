@@ -1,4 +1,5 @@
 using System.Text;
+using Dathinel.Sala;
 using Rodaje.App.Services.Collab;
 using Rodaje.Core.Collab;
 using Rodaje.Core.Model;
@@ -51,7 +52,74 @@ public sealed class ProjectShareTests
             Assert.StartsWith(MediaPlaceholders.MediaFolder, m.Path, StringComparison.Ordinal);
         });
         Assert.Equal(SharedState.Capture(ModelSamples.ValidProject()).Hash, SharedState.Capture(received.Project).Hash);
-        Assert.Single(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido"), "*.rodaje"));
+        // Leído y comprobado, el archivo recibido ya no hace falta: no se acumula uno por cada entrada.
+        Assert.Empty(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")));
+    }
+
+    [SalaFact]
+    public async Task En_compartido_quedan_la_ultima_copia_y_la_anterior_y_al_terminar_se_borra_la_carpeta()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        // Cada cambio confirmado da otra huella: aquí, el mismo proyecto con un espacio más.
+        string json = ProjectWire.ToJson(ModelSamples.ValidProject());
+        int served = 0;
+        ProjectShareHost share = new(host, new FakeSource(() => Snapshot(json + new string(' ', Interlocked.Increment(ref served) - 1))), host.RoomFolder);
+        string shared = Path.Combine(host.RoomFolder, "compartido");
+        string Hash(int spaces) => ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + new string(' ', spaces)));
+        string[] Copies() => [.. Directory.GetFiles(shared).Select(f => Path.GetFileNameWithoutExtension(f)).Order()];
+
+        for (int i = 0; i < 3; i++)
+        {
+            await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
+        // La más vieja también se retiró de la sala: pedirla por su huella ya no da nada.
+        await Assert.ThrowsAsync<CollabException>(() => guest.RequestBlobAsync(guest.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json),
+            Path.Combine(guest.RoomFolder, "recibido", "vieja.rodaje"), ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(guest.RoomFolder, "recibido")), f => Path.GetFileName(f) == "vieja.rodaje");
+
+        share.Dispose();
+        Assert.False(Directory.Exists(shared));
+    }
+
+    [SalaFact]
+    public async Task La_copia_anterior_que_otro_miembro_aun_puede_estar_bajando_no_se_retira_y_nunca_quedan_mas_de_dos()
+    {
+        (RoomService host, RoomService luis, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService l = luis;
+        await using RoomService eva = new(CollabHarness.Env(), new RecordingHandler());
+        CollabInvitation invite = await host.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        Task joining = eva.JoinAsync(invite.Link, "Eva", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud de Eva");
+        await host.ApproveAsync(host.State.Requests[0].Key, Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // Cada petición sale con otra huella, como si el proyecto cambiara entre una y otra.
+        string json = ProjectWire.ToJson(ModelSamples.ValidProject());
+        int served = 0;
+        using ProjectShareHost share = new(host, new FakeSource(() => Snapshot(json + new string(' ', Interlocked.Increment(ref served) - 1))), host.RoomFolder);
+        string shared = Path.Combine(host.RoomFolder, "compartido");
+        string Hash(int spaces) => ShareMessages.Sha256(Encoding.UTF8.GetBytes(json + new string(' ', spaces)));
+        string[] Copies() => [.. Directory.GetFiles(shared).Select(f => Path.GetFileNameWithoutExtension(f)).Order()];
+
+        await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        await ProjectShareGuest.ReceiveAsync(eva, eva.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+
+        // La de Luis sigue ofrecida: una descarga suya a medias (o empezada tarde) todavía termina.
+        Assert.Equal(new[] { Hash(0), Hash(1) }.Order(), Copies());
+        string again = Path.Combine(luis.RoomFolder, "recibido", "otra-vez.rodaje");
+        await luis.RequestBlobAsync(luis.HostKey, Hash(0), Encoding.UTF8.GetByteCount(json), again, ShareMessages.MaxProjectBytes).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(json, File.ReadAllText(again));
+
+        // Con una tercera se va la más vieja: quedan la última y la anterior, nunca más de dos.
+        await ProjectShareGuest.ReceiveAsync(luis, luis.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { Hash(1), Hash(2) }.Order(), Copies());
+        await ProjectShareGuest.ReceiveAsync(eva, eva.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(new[] { Hash(2), Hash(3) }.Order(), Copies());
     }
 
     [SalaFact]
@@ -196,5 +264,60 @@ public sealed class ProjectShareTests
         Assert.False(Path.IsPathRooted(placeholder));
         Assert.DoesNotContain("..", placeholder, StringComparison.Ordinal);
         Assert.Equal(MediaPlaceholders.MediaFolder + Path.DirectorySeparatorChar + "Windowsxy", placeholder);
+    }
+    [SalaFact]
+    public async Task Quien_espera_turno_para_recibir_el_proyecto_oye_que_su_pedido_sigue_vivo()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        await using RoomService second = new(CollabHarness.Env());
+        CollabInvitation again = await host.CreateInviteAsync(TimeSpan.FromMinutes(5));
+        Task joining = second.JoinAsync(again.Link, "Eva", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud de Eva");
+        await host.ApproveAsync(host.State.Requests[0].Key, Dathinel.Sala.Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // El turno de Luis tarda (calcular el manifiesto de un proyecto grande pasa del minuto de espera de Eva).
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int captures = 0;
+        var source = new FakeSource(async () =>
+        {
+            Interlocked.Increment(ref captures);
+            await gate.Task;
+            return Snapshot();
+        });
+        using ProjectShareHost share = new(host, source, host.RoomFolder) { QueueSignal = TimeSpan.FromMilliseconds(200) };
+        int signs = 0;
+        second.DirectReceived += (_, m) =>
+        {
+            if (ShareMessages.Type(m) == ShareMessages.Preparing)
+            {
+                Interlocked.Increment(ref signs);
+            }
+        };
+
+        await guest.SendDirectAsync(ShareMessages.Make(ShareMessages.Ask), guest.HostKey);
+        await CollabHarness.Until(() => Volatile.Read(ref captures) == 1, "la copia de Luis en marcha");
+        List<ShareProgress> seen = [];
+        Task<ReceivedProject> waiting = ProjectShareGuest.ReceiveAsync(second, second.RoomFolder, new SyncProgress<ShareProgress>(seen.Add));
+        await CollabHarness.Until(() => Volatile.Read(ref signs) >= 2, "las señales de vida de quien espera turno");
+        Assert.Equal(1, Volatile.Read(ref captures));
+        await CollabHarness.Until(() =>
+        {
+            lock (seen)
+            {
+                return seen.Any(p => p.Text.Contains("en la cola", StringComparison.Ordinal));
+            }
+        }, "el aviso de que espera turno");
+        lock (seen)
+        {
+            // Aún no se prepara nada suyo: antes veía «preparando tus archivos (0 de 1)» con 0 %.
+            Assert.DoesNotContain(seen, p => p.Text.Contains("preparando tus archivos", StringComparison.Ordinal));
+            Assert.All(seen, p => Assert.Null(p.Fraction));
+        }
+
+        gate.TrySetResult();
+        Assert.Equal(7, (await waiting.WaitAsync(TimeSpan.FromSeconds(30))).Seq);
     }
 }

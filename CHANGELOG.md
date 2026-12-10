@@ -11,7 +11,11 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 ### Añadido
 - **Rodaje para agentes (primera parte):** en **Preferencias → Agentes** se puede abrir una puerta para que un agente de IA maneje el Rodaje abierto con órdenes (importar, añadir, cortar, mover, transiciones, efectos, títulos, exportar), sin tocar la pantalla. Está apagada por defecto, solo acepta rutas de las carpetas que se autoricen, pregunta antes de quitar un medio o reemplazar un archivo, y lo que hace el agente queda en el historial («Agente · …»), se deshace con Ctrl+Z y se anota en un registro. Los modos de línea de órdenes y MCP llegan después. Detalle en `docs/api-agentes.md`.
 
+### Corregido
+- **Colaboración, revisión a fondo (46 arreglos con sus pruebas):** la separación entre copias ya no se llena a los 1024 cambios; deshacer con pasos sin confirmar espera a la confirmación; un choque no aparta ni duplica lo que ya salió; reabrir la sala no pierde lo editado a solas; un corte a mitad de la entrada se reintenta y el anfitrión que reabre avisa al invitado adelantado; con la sala terminada no se empieza a editar y los diálogos de entrada se enteran; «Cancelar» al invitar ya no abre la sala; «Exportar en el anfitrión» espera su turno de diálogo; el panel de la sala no se rehace entero con cada aviso; una copia ligera grande y un medio importado con la sala abierta se pueden pedir.
+
 ### Seguridad
+- **Colaboración:** solo quien edita y se proclama a sí mismo puede pasar a ser anfitrión con una época mayor, y «sincronizar» tiene cuota (Sala); las copias de «pedir-proyecto» no se acumulan; un original recibido solo conserva extensiones de medio conocidas; dos personas con el mismo nombre se distinguen en las aprobaciones; `dathinel-red` con serde 1.0.230 (RUSTSEC-2026-0649, -0650 y -0659).
 - **Paquetes:** al instalar, cada archivo del paquete se comprueba contra el tamaño y el CRC que declara el zip; si no coinciden, el paquete se rechaza y no queda nada instalado. Antes dependía de que el lector de .NET fallara, y las versiones nuevas del runtime cortan la entrada en silencio.
 
 ## [1.0.5] - 2026-12-03
