@@ -157,6 +157,14 @@ internal sealed partial class PreferencesView : UserControl
         CollabRelayOnlyBox.IsChecked = _model.CollabRelayOnly;
         CollabAliasBox.Text = _model.CollabAlias;
         CollabRoomsFolderBox.Text = _model.CollabRoomsFolder;
+        AgentGateBox.IsChecked = _model.AgentGate;
+        UpdateAgentFolderControls();
+        AgentFoldersList.Items.Clear();
+        foreach (string folder in _model.AgentFolders)
+        {
+            AddAgentFolder(folder);
+        }
+        AgentLogPathText.Text = Path.Combine(AppDataPaths.Root, "agentes", "registro.jsonl");
         LoadPersonalization(settings);
         _loading = false;
     }
@@ -259,6 +267,43 @@ internal sealed partial class PreferencesView : UserControl
         }
     }
 
+    private void OnAgentGateChanged(object sender, RoutedEventArgs e) => UpdateAgentFolderControls();
+
+    private void OnAgentFolderSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateAgentFolderControls();
+
+    private void UpdateAgentFolderControls()
+    {
+        bool enabled = AgentGateBox.IsChecked == true;
+        AgentFoldersList.IsEnabled = enabled;
+        AddAgentFolderButton.IsEnabled = enabled;
+        RemoveAgentFolderButton.IsEnabled = enabled && AgentFoldersList.SelectedIndex >= 0;
+    }
+
+    private void AddAgentFolder(string folder)
+    {
+        if (!string.IsNullOrWhiteSpace(folder) && !AgentFoldersList.Items.Cast<string>().Contains(folder.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            AgentFoldersList.Items.Add(folder.Trim());
+        }
+    }
+
+    private void OnAddAgentFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (FolderDialog.Pick(Owner(), "Carpeta que un agente puede leer y escribir", null) is { } picked)
+        {
+            AddAgentFolder(picked);
+        }
+    }
+
+    private void OnRemoveAgentFolderClick(object sender, RoutedEventArgs e)
+    {
+        int index = AgentFoldersList.SelectedIndex;
+        if (index >= 0)
+        {
+            AgentFoldersList.Items.RemoveAt(index);
+        }
+    }
+
     public void Apply()
     {
         if (_model is not { } model || _draft is not { } draft || _registry is not { } registry) return;
@@ -285,6 +330,8 @@ internal sealed partial class PreferencesView : UserControl
         model.CollabRelayOnly = CollabRelayOnlyBox.IsChecked == true;
         model.CollabAlias = CollabAliasBox.Text;
         model.CollabRoomsFolder = CollabRoomsFolderBox.Text;
+        model.AgentGate = AgentGateBox.IsChecked == true;
+        model.AgentFolders = AgentFoldersList.Items.Cast<string>().ToArray();
         _relayProbe?.Cancel();
         model.SetLinkedAudioVideoTracks(LinkedAudioTracksPanel.Children.OfType<CheckBox>()
             .Where(checkBox => checkBox.IsChecked == true)

@@ -327,6 +327,30 @@ public sealed partial class EditorSession : ObservableObject
         return true;
     }
 
+    /// <summary>
+    /// Como <see cref="Execute"/>, pero el motivo de un rechazo vuelve a quien llama en vez de salir como aviso: es la
+    /// entrada de la puerta de agentes (D-068). <c>null</c> si se aplicó; si no, el proyecto queda como estaba.
+    /// </summary>
+    public string? ExecuteForResult(ICommand command)
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(command);
+        long changes = _historyChanges;
+        try
+        {
+            ChangeHistory(EditKind.Execute, command, () => History.Execute(command));
+        }
+        catch (Exception ex) when (ex is EditException or KeyNotFoundException && _historyChanges == changes)
+        {
+            return ClipLabels.NameClipsIn(Project, ex.Message);
+        }
+
+        return null;
+    }
+
+    /// <summary>El generador de ids de la sesión, para quien arma comandos fuera de ella.</summary>
+    internal IIdGenerator Ids => _ids;
+
     public bool Undo()
     {
         VerifyAccess();

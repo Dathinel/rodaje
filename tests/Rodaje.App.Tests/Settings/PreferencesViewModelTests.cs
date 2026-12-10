@@ -50,6 +50,36 @@ public sealed class PreferencesViewModelTests
     }
 
     [Fact]
+    public void Agents_default_to_disabled_without_authorized_folders()
+    {
+        var model = new PreferencesViewModel(new AppSettings());
+
+        Assert.False(model.AgentGate);
+        Assert.Empty(model.AgentFolders);
+    }
+
+    [Fact]
+    public void Agents_read_and_write_settings_without_empty_or_duplicate_folders()
+    {
+        var settings = new AppSettings { AgentGate = true, AgentFolders = [@"D:\Material"] };
+        var model = new PreferencesViewModel(settings);
+
+        Assert.True(model.AgentGate);
+        Assert.Equal([@"D:\Material"], model.AgentFolders);
+
+        model.AgentGate = false;
+        model.AgentFolders = [@" C:\Exportaciones ", "", "  ", @"c:\exportaciones", @"D:\Material"];
+
+        Assert.False(settings.AgentGate);
+        Assert.Equal([@"C:\Exportaciones", @"D:\Material"], settings.AgentFolders);
+
+        model.AgentGate = true;
+        Assert.True(settings.AgentGate);
+        model.AgentFolders = [];
+        Assert.Empty(settings.AgentFolders);
+    }
+
+    [Fact]
     public void Track_counts_are_clamped_to_supported_range()
     {
         var model = new PreferencesViewModel(new AppSettings()) { VideoTracks = 99, AudioTracks = 0 };

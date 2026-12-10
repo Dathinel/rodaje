@@ -41,7 +41,9 @@ public sealed partial class EditorSession
     private Task<bool> ConfirmLeavingRoomAsync() => BeforeProjectReplaced?.Invoke() ?? Task.FromResult(true);
 
     /// <summary>Abre un <c>.rodaje</c>; sin ruta, se le pide a la persona.</summary>
-    public async Task<bool> OpenProjectAsync(string? path = null)
+    public Task<bool> OpenProjectAsync(string? path = null) => OpenProjectAsync(path, null);
+
+    internal async Task<bool> OpenProjectAsync(string? path, Action<Project>? prepare)
     {
         VerifyAccess();
         if (RefuseWhileBusy() || !await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync())
@@ -94,6 +96,8 @@ public sealed partial class EditorSession
         }
 
         progress?.Operation.SetPhase(2, 2, "Preparando la línea de tiempo");
+
+        prepare?.Invoke(loaded);
 
         // Un proyecto de la v1.0.0 con valores más allá del límite de hoy (posición, ancla, giro, tasa, clips tras el final)
         // se acota al leerlo. Antes era en silencio y el proyecto quedaba «Guardado» aunque ya no era igual al archivo:
@@ -414,19 +418,32 @@ public sealed partial class EditorSession
             return false;
         }
 
+        ICommand? command = BuildAppendToTimeline(Project, SequenceId, mediaId, sourceIn, sourceOut, LinkedAudioTracks, _ids);
+        if (command is null)
+        {
+            Notify(NotificationSeverity.Warning, "No hay dónde ponerlo", $"La secuencia no tiene una pista para «{media.Name}».");
+            return false;
+        }
+
+        return Execute(command);
+    }
+
+    internal static ICommand? BuildAppendToTimeline(Project project, string sequenceId, string mediaId,
+        Time? sourceIn, Time? sourceOut, LinkedAudioTracks linkedAudioTracks, IIdGenerator ids)
+    {
+        MediaRef media = project.FindMedia(mediaId) ?? throw new EditException($"No existe el medio «{mediaId}».");
         Time from = sourceIn is { } a && a >= Time.Zero && (media.IsStillImage || a < media.Duration) ? a : Time.Zero;
         Time to = sourceOut is { } b && b > from && (media.IsStillImage || b <= media.Duration) ? b : media.InitialClipDuration;
 
-        Sequence sequence = Sequence;
+        Sequence sequence = project.GetSequence(sequenceId);
         string? videoTrack = media.HasVideo ? sequence.VideoTracks.FirstOrDefault()?.Id : null;
-        bool linkAudio = videoTrack is null || LinkedAudioTracks.Allows(sequence, videoTrack);
+        bool linkAudio = videoTrack is null || linkedAudioTracks.Allows(sequence, videoTrack);
         string? audioTrack = !media.HasAudio || !linkAudio ? null
             : media.HasVideo ? sequence.AudioTracks.FirstOrDefault()?.Id
             : sequence.AudioTracks.LastOrDefault()?.Id;
         if (videoTrack is null && audioTrack is null)
         {
-            Notify(NotificationSeverity.Warning, "No hay dónde ponerlo", $"La secuencia no tiene una pista para «{media.Name}».");
-            return false;
+            return null;
         }
 
         if (videoTrack is not null && audioTrack is not null)
@@ -439,13 +456,13 @@ public sealed partial class EditorSession
             {
                 string id = media.Id;
                 string linked = free.Id;
-                return Execute(new SequenceEditCommand("Añadir al final", SequenceId,
-                    ctx => TimelineEdits.InsertMedia(ctx, id, from, to, videoTrack, at, PlacementMode.Strict, linked), _ids));
+                return new SequenceEditCommand("Añadir al final", sequenceId,
+                    ctx => TimelineEdits.InsertMedia(ctx, id, from, to, videoTrack, at, PlacementMode.Strict, linked), ids);
             }
         }
 
-        return Execute(Edits.AppendMedia(SequenceId, media.Id, from, to, videoTrack ?? audioTrack!,
-            videoTrack is null ? null : audioTrack, _ids));
+        return Edits.AppendMedia(sequenceId, media.Id, from, to, videoTrack ?? audioTrack!,
+            videoTrack is null ? null : audioTrack, ids);
     }
 
     /// <summary>

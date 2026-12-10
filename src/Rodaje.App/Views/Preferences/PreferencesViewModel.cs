@@ -84,6 +84,13 @@ public sealed class PreferencesViewModel(AppSettings settings)
     /// <summary>Carpeta por defecto de las copias de sala; vacía, «Documentos\Rodaje\Salas».</summary>
     public string CollabRoomsFolder { get => Settings.CollabRoomsFolder ?? ""; set => Settings.CollabRoomsFolder = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
 
+    public bool AgentGate { get => Settings.AgentGate; set => Settings.AgentGate = value; }
+    public IReadOnlyList<string> AgentFolders
+    {
+        get => Settings.AgentFolders;
+        set => Settings.AgentFolders = [.. value.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     public void SetLinkedAudioVideoTracks(IEnumerable<int> videoTracks)
     {
         ArgumentNullException.ThrowIfNull(videoTracks);

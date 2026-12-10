@@ -31,11 +31,15 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
 
     public double ChaosMinutes { get; init; }
 
+    public int ChaosApiPercent { get; init; }
+
+    public string? ScriptPath { get; init; }
+
     /// <summary>La maneja una herramienta (medida, autoprueba, arranque): sin autoguardado ni preguntas al cerrar.</summary>
     /// <summary>El enlace <c>rodaje://unirse/…</c> con el que se abrió Rodaje: abre «Unirse a una sala» con él ya pegado.</summary>
     public string? InviteLink { get; init; }
 
-    public bool IsAutomated => MeasureSeconds is not null || SelfTest || StartupProbe || ChaosSeed is not null;
+    public bool IsAutomated => MeasureSeconds is not null || SelfTest || StartupProbe || ChaosSeed is not null || ScriptPath is not null;
 
     public bool Visible { get; init; }
 
@@ -59,6 +63,8 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
         bool visible = false;
         int? chaosSeed = null;
         double chaosMinutes = 0;
+        int? chaosApi = null;
+        string? script = null;
         for (int i = 0; i < args.Length; i++)
         {
             string a = args[i];
@@ -91,6 +97,18 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
                 chaosSeed = int.Parse(args[++i], CultureInfo.InvariantCulture);
                 chaosMinutes = double.Parse(args[++i], CultureInfo.InvariantCulture);
             }
+            else if (a.Equals("--caos-api", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent) || percent is < 0 or > 100)
+                {
+                    throw new ArgumentException("--caos-api exige un porcentaje entero de 0 a 100.");
+                }
+                chaosApi = percent;
+            }
+            else if (a.Equals("--guion", StringComparison.OrdinalIgnoreCase))
+            {
+                script = i + 1 < args.Length ? Path.GetFullPath(args[++i]) : throw new ArgumentException("--guion exige un archivo JSONL.");
+            }
             else if (a.Equals("--arranque", StringComparison.OrdinalIgnoreCase))
             {
                 startup = true;
@@ -120,15 +138,20 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
             }
         }
 
+        if (chaosApi is not null && chaosSeed is null)
+        {
+            throw new ArgumentException("--caos-api solo se puede usar junto a --caos.");
+        }
+
         if ((measure is not null || selfTest) && files.Count == 0 && FindTestClip() is { } clip)
         {
             files.Add(clip);
         }
 
-        return new AppOptions(files, measure, log, audio, uiHz) { Scenario = scenario, NoProxies = noProxies, SelfTest = selfTest, StartupProbe = startup, ChaosSeed = chaosSeed, ChaosMinutes = chaosMinutes, Visible = visible, InviteLink = invite };
+        return new AppOptions(files, measure, log, audio, uiHz) { Scenario = scenario, NoProxies = noProxies, SelfTest = selfTest, StartupProbe = startup, ChaosSeed = chaosSeed, ChaosMinutes = chaosMinutes, ChaosApiPercent = chaosApi ?? 0, ScriptPath = script, Visible = visible, InviteLink = invite };
     }
 
-    private static string? FindTestClip()
+    internal static string? FindTestClip()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

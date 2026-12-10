@@ -141,5 +141,20 @@
             <NumberBox x:Name="CollabOriginalCapBox" Header="Tope en GB (vacío: sin tope)" Minimum="0.1" Maximum="100000" SpinButtonPlacementMode="Inline" />
             <TextBlock Text="Vale para los originales que pides a quien hospeda y para los que mandas cuando hospedas tú. Los originales solo viajan por conexión directa o por un relé propio, nunca por el relé de pruebas, y quien hospeda aprueba cada envío." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
         </StackPanel></ScrollViewer></TabViewItem>
+        <TabViewItem Header="Agentes" IsClosable="False"><ScrollViewer><StackPanel Spacing="16" Padding="12">
+            <CheckBox x:Name="AgentGateBox" Content="Permitir que agentes de IA controlen Rodaje" Checked="OnAgentGateChanged" Unchecked="OnAgentGateChanged" />
+            <TextBlock Text="Abre una entrada local, solo para tu usuario y con una clave que cambia cada vez que la activas. Lo que haga un agente aparece en el historial como &quot;Agente · …&quot; y se deshace con Ctrl+Z. Apagado, Rodaje no abre nada." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+            <TextBlock Text="Carpetas que un agente puede leer y escribir" FontWeight="SemiBold" />
+            <StackPanel Spacing="12">
+                <ListView x:Name="AgentFoldersList" AutomationProperties.Name="Carpetas que un agente puede leer y escribir" SelectionMode="Single" MinHeight="100" MaxHeight="200" SelectionChanged="OnAgentFolderSelectionChanged" IsEnabled="False" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="AddAgentFolderButton" Content="Añadir carpeta…" Click="OnAddAgentFolderClick" IsEnabled="False" />
+                    <Button x:Name="RemoveAgentFolderButton" Content="Quitar" AutomationProperties.Name="Quitar carpeta autorizada" Click="OnRemoveAgentFolderClick" IsEnabled="False" />
+                </StackPanel>
+            </StackPanel>
+            <TextBlock Text="Fuera de estas carpetas un agente no puede importar, guardar ni exportar." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+            <TextBlock Text="Cada orden queda anotada en" Style="{StaticResource CaptionTextStyle}" />
+            <TextBlock x:Name="AgentLogPathText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        </StackPanel></ScrollViewer></TabViewItem>
     </TabView>
 </UserControl>

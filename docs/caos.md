@@ -11,7 +11,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build\caos.ps1 -Desde 1 -Has
 powershell -NoProfile -ExecutionPolicy Bypass -File build\app.ps1 -Caos -Semilla 7 -Minutos 5
 # El exe a mano (exige RODAJE_DATOS; los archivos son el corpus)
 dist\Rodaje\app\Rodaje.exe --caos 7 5 --sin-audio corpus\*.mp4
+# Mezclar interfaz y API (50 % de los pasos), con cinco semillas
+build\caos.ps1 -Semillas 1,2,3,4,5 -Minutos 1 -Api 50
 ```
+
+`--caos-api <porcentaje>` admite enteros de 0 a 100 y exige `--caos`. En cada paso, con esa probabilidad,
+`AgentChaos` genera una orden de edición, deshacer o rehacer a partir de las consultas `secuencia` y `estado`, y la
+ejecuta por `AgentDispatcher` sobre la sesión de la ventana. Cerca de una de cada diez órdenes lleva argumentos
+inválidos a propósito. No genera órdenes de medios, proyecto ni exportación. El registro incluye la orden y sus
+argumentos antes de ejecutarla, y después `api: orden → resultado o código`; `interno` cuenta como fallo del caos.
+El valor predeterminado, 0, conserva las elecciones del caos de interfaz; 100 ejecuta solo pasos de API (el cierre
+mantiene su ráfaga de deshacer/rehacer). La semilla reproduce las elecciones dado el mismo estado de las consultas.
 
 En la CI va en `.github/workflows/caos.yml`: de noche (6 semillas × 5 min con WARP), a mano con `workflow_dispatch`
 (semillas y minutos) y corto en el PR que lo cambia. No bloquea los PR; lo de las semillas que fallan queda en el
@@ -54,7 +64,8 @@ reducir un fallo se lee el registro hasta el paso que cayó y se escribe la prue
 
 ## Sin rastro
 
-Cada semilla trabaja en `%TEMP%\rodaje-caos\<semilla>`: `RODAJE_DATOS` (ajustes, informes, cachés, diario de
+Cada semilla trabaja en `%TEMP%\rodaje-caos\<semilla>` por defecto. `build\caos.ps1 -Base <carpeta>` cambia esa base
+para aislar las corridas de distintos worktrees: `RODAJE_DATOS` (ajustes, informes, cachés, diario de
 exportación), `RODAJE_PROXIES`, `RODAJE_RENDER`, `TEMP`/`TMP` y las salidas; se borra al terminar. En el modo caos
 (`AppDataPaths.Sandbox`) las carpetas del usuario (Vídeos, Documentos) apuntan ahí, el portapapeles y los programas
 externos no se usan (`SystemAccess`) y la pantalla completa no cambia el presentador. Sin red: `HTTP(S)_PROXY` a un

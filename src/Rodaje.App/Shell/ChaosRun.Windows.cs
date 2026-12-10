@@ -1,6 +1,8 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -11,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Diagnostics;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Agents;
 using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Views.Inspector;
 using Rodaje.App.Views.Player;
@@ -78,12 +81,12 @@ internal static partial class ChaosRun
         }
     }
 
-    public static async Task RunAsync(MainWindow window, PlayerEngine engine, int seed, double minutes, IReadOnlyList<string> corpus)
+    public static async Task RunAsync(MainWindow window, PlayerEngine engine, int seed, double minutes, IReadOnlyList<string> corpus, int apiPercent = 0)
     {
         string root = AppDataPaths.Sandbox ?? throw new InvalidOperationException("El modo caos exige su carpeta (AppDataPaths.Sandbox).");
         s_logPath = Path.Combine(root, "caos.log");
         using var log = new ChaosLog(s_logPath);
-        var chaos = new Chaos(window, new Random(seed), corpus, log, root);
+        var chaos = new Chaos(window, new Random(seed), corpus, log, root, apiPercent);
         FileDialogs.FakeOpen = chaos.FakeOpen;
         FileDialogs.FakeSave = chaos.FakeSave;
         Views.Relink.FolderDialog.FakePick = chaos.FakePick;
@@ -98,7 +101,7 @@ internal static partial class ChaosRun
                 log.Line($"{watchdog.Step}\tCIERRE\tla ventana se cerró antes de tiempo");
             }
         };
-        log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {seed}, {minutes} min, corpus de {corpus.Count} archivos"));
+        log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {seed}, {minutes} min, corpus de {corpus.Count} archivos, api {apiPercent}%"));
         var clock = Stopwatch.StartNew();
         int step = 0;
         while (clock.Elapsed.TotalMinutes < minutes && !chaos.Closed)
@@ -239,11 +242,12 @@ internal static partial class ChaosRun
         }
     }
 
-    private sealed partial class Chaos(MainWindow window, Random random, IReadOnlyList<string> corpus, ChaosLog log, string root)
+    private sealed partial class Chaos(MainWindow window, Random random, IReadOnlyList<string> corpus, ChaosLog log, string root, int apiPercent)
     {
         private readonly List<(int Weight, string Name, Func<Task> Act)> _actions = [];
         private int _step;
         private int _saved;
+        private AgentDispatcher? _agent;
 
         public bool Closed { get; private set; }
 
@@ -260,6 +264,12 @@ internal static partial class ChaosRun
             {
                 Build();
                 window.Closed += (_, _) => Closed = true;
+            }
+
+            if (apiPercent > 0 && random.Next(100) < apiPercent)
+            {
+                log.Line($"{step}\tapi");
+                return RunAsync(ApiAsync);
             }
 
             int total = _actions.Sum(a => a.Weight);
@@ -285,6 +295,28 @@ internal static partial class ChaosRun
         }
 
         private void Note(string detail) => log.Line($"{_step}\t  {detail}");
+
+        private async Task ApiAsync()
+        {
+            _agent ??= new AgentDispatcher(Session, window.Settings, new AgentPaths([]), action =>
+            {
+                if (!window.DispatcherQueue.RunLater(action)) throw new InvalidOperationException("La ventana se está cerrando.");
+            }, AgentCatalog.Orders);
+            JsonObject sequence = await _agent.ExecuteAsync("secuencia");
+            JsonObject state = await _agent.ExecuteAsync("estado");
+            (string name, JsonElement args) = AgentChaos.Next(random, sequence, state);
+            Note($"api: {name} {args}");
+            try
+            {
+                JsonObject result = await _agent.ExecuteAsync(name, args);
+                Note($"api: {name} → {result.ToJsonString()}");
+            }
+            catch (AgentException ex)
+            {
+                Note($"api: {name} → {ex.Code}: {ex.Message}");
+                if (ex.Code == AgentErrorCodes.Internal) throw;
+            }
+        }
 
         private void Build()
         {

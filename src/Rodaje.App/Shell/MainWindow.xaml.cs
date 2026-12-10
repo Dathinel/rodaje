@@ -380,6 +380,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         SizeChanged += (_, _) => ApplyUiScale();
         AppWindow.Closing += OnClosing;
         Closed += OnClosed;
+        ConfigureAgentGate(closing: false);
 
         settings.SaveFailed += warning => _dispatcher.RunLater(() => session.Notify(NotificationSeverity.Warning, "Ajustes", warning));
         foreach (string? warning in new[] { settingsWarning, shortcutsWarning })
@@ -390,7 +391,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             }
         }
 
-        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null)
+        if (options.Files.Count > 0 || options.SelfTest || options.ChaosSeed is not null || options.ScriptPath is not null)
         {
             UiTask.Run(OpenStartupFilesAsync(options.Files));
         }
@@ -500,6 +501,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         _renderCache.Configure(_options.IsAutomated ? Services.RenderCache.RenderCacheMode.Off : _settings.Current.RenderCacheMode,
             _settings.Current.RenderCacheFolder, _settings.Current.RenderCacheCapGb);
         _router.Registry.Preset = _settings.Current.ShortcutPreset;
+        ConfigureAgentGate(closing: false);
         if (_autosave is { } autosave)
         {
             autosave.Interval = TimeSpan.FromMinutes(_settings.Current.AutosaveMinutes);
@@ -721,10 +723,16 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private async Task OpenStartupFilesAsync(IReadOnlyList<string> files)
     {
+        if (_options.ScriptPath is { } script)
+        {
+            await ScriptRun.RunAsync(this, script);
+            return;
+        }
+
         if (_options.ChaosSeed is { } seed)
         {
             // Los archivos son el corpus: los importa el propio caos, como un usuario.
-            await ChaosRun.RunAsync(this, _engine, seed, _options.ChaosMinutes, files);
+            await ChaosRun.RunAsync(this, _engine, seed, _options.ChaosMinutes, files, _options.ChaosApiPercent);
             return;
         }
 
@@ -1299,6 +1307,9 @@ internal sealed partial class MainWindow : Window, IShellHost
         }
     }
 
+    /// <summary>Abre, cierra o rehace la puerta de agentes según Preferencias (D-068). Solo existe en Windows.</summary>
+    partial void ConfigureAgentGate(bool closing);
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
         if (_closed)
@@ -1312,6 +1323,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         CloseOpenPopups();
         _notificationTimer.Stop();
         _services.Collab?.Dispose();
+        ConfigureAgentGate(closing: true);
         _revealTimer.Stop();
         StartupSplash.Close();
         CompositionTarget.Rendering -= OnRendering;
