@@ -46,6 +46,29 @@ public sealed class RoomEndedNoticeTests
     }
 
     [Fact]
+    public async Task Mientras_el_invitado_esta_entrando_el_aviso_lo_da_su_flujo_y_no_sale_dos_veces()
+    {
+        using CollabHost host = Host();
+        host.Joining = true;
+        await host.Room.EndWithAsync("Te sacaron de la sala.");
+        int shown = 0;
+
+        // Ningún diálogo abierto (el flujo está entre «Busca tus archivos» y abrir la copia): antes el aviso salía ya.
+        Task showing = host.ShowEndedAsync(() => false, _ => { shown++; return Task.CompletedTask; }, Poll);
+        await Task.Delay(80);
+        Assert.Equal(0, shown);
+        Assert.Equal(RoomPhase.Ended, host.Room.State.Phase);
+
+        // El flujo se entera, avisa él y deja la sala cerrada.
+        Assert.Equal("Te sacaron de la sala.", await host.LeaveIfOverAsync());
+        host.Joining = false;
+        await showing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, shown);
+        Assert.Equal(RoomPhase.Closed, host.Room.State.Phase);
+    }
+
+    [Fact]
     public async Task Si_el_aviso_ya_se_cerro_por_otro_camino_no_sale_otra_vez()
     {
         using CollabHost host = Host();

@@ -111,6 +111,56 @@ public sealed class ExportApprovalTurnTests
     }
 
     [SalaFact]
+    public async Task Si_el_servicio_se_cierra_esperando_el_turno_el_invitado_no_oye_que_habia_otra_ventana()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        using ExportJobList jobs = new(new SimulatedExportRunner(), null);
+        int waits = 0;
+        ExportShareHost share = new(host, jobs, Confirmed, host.RoomFolder)
+        {
+            Approve = ask => DialogTurn.WhenFree(() => { Interlocked.Increment(ref waits); return true; }, () => Task.FromResult(true), Poll, Timeout.InfiniteTimeSpan, ask.Withdrawn),
+        };
+
+        Task<string> asking = AskAsync(guest, "Boda.mp4");
+        await CollabHarness.Until(() => Volatile.Read(ref waits) >= 3, "el pedido esperando su turno");
+        share.Dispose();
+
+        // El servicio cerrado ya no contesta nada (su token corta también el envío): el «sin-respuesta» no sale.
+        await Assert.ThrowsAsync<TimeoutException>(() => asking.WaitAsync(TimeSpan.FromSeconds(1)));
+    }
+
+    [SalaFact]
+    public async Task Cancelar_con_la_pregunta_en_pantalla_la_retira()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        using ExportJobList jobs = new(new SimulatedExportRunner(), null);
+        TaskCompletionSource onScreen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ExportShareHost share = new(host, jobs, Confirmed, host.RoomFolder)
+        {
+            // La pregunta ya está en pantalla y nadie la contesta: solo la cierra que se retire el pedido.
+            Approve = ask =>
+            {
+                ask.Withdrawn.Register(() => answer.TrySetResult(false));
+                onScreen.TrySetResult();
+                return answer.Task;
+            },
+        };
+
+        using CancellationTokenSource cancel = new();
+        Task<string> asking = AskAsync(guest, "Boda.mp4", cancel.Token);
+        await onScreen.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking);
+
+        Assert.False(await answer.Task.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
+    [SalaFact]
     public async Task Cancelar_el_pedido_mientras_espera_su_turno_lo_retira_en_el_anfitrion()
     {
         (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();

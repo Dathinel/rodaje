@@ -24,6 +24,20 @@ internal static class SharedProjectFlow
             return;
         }
 
+        // Mientras dura la entrada, «La sala terminó» lo dice este flujo: el aviso del botón de la sala espera.
+        collab.Joining = true;
+        try
+        {
+            await RunAsync(services, hwnd, roomFolder, collab);
+        }
+        finally
+        {
+            collab.Joining = false;
+        }
+    }
+
+    private static async Task RunAsync(EditorServices services, nint hwnd, string roomFolder, CollabHost collab)
+    {
         RoomService room = collab.Room;
         string host = room.State.Members.FirstOrDefault(m => m.IsHost)?.Alias ?? "quien hospeda la sala";
 

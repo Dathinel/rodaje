@@ -27,7 +27,8 @@ public sealed class RoomEndedWhileJoiningTests
         Assert.Equal(RoomPhase.Ended, host.Room.State.Phase);
 
         var received = new ReceivedProject(ModelSamples.ValidProject(), new ElementVersions(), "Boda", 0, []);
-        host.StartEditing(received);
+        // false: «edición empezada» no puede querer decir «no se hizo nada».
+        Assert.False(host.StartEditing(received));
 
         Assert.Null(host.Engine);
         Assert.Null(session.CollabHistory);

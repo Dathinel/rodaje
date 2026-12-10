@@ -486,6 +486,12 @@ public sealed partial class ExportShareHost : IDisposable
         {
             // La pregunta no llegó a verse (otro diálogo abierto todo el rato): no es un «no» de quien hospeda.
             ThrowIfGuestCancelled(tracked);
+            if (_stop.IsCancellationRequested)
+            {
+                // El servicio se paró (la sala terminó o se cerró): no fue otra ventana.
+                throw new AskException("sala-terminada", "La sala terminó antes de que quien hospeda viera tu pedido.");
+            }
+
             throw new AskException("sin-respuesta", "Quien hospeda la sala tenía otra ventana abierta y no llegó a ver tu pedido. Vuelve a pedir la exportación en un momento.");
         }
         finally
@@ -702,8 +708,9 @@ public sealed partial class ExportShareHost : IDisposable
         {
             await _room.SendDirectAsync(message, to, _stop.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is CollabException or OperationCanceledException)
+        catch (Exception ex) when (ex is CollabException or OperationCanceledException or ObjectDisposedException)
         {
+            // ObjectDisposedException: el servicio ya se paró (su token se desechó) y no hay a quién contestar.
         }
     }
 

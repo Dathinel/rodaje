@@ -236,15 +236,20 @@ public sealed partial class CollabHost : IDisposable
     /// Empieza la edición compartida de la sala en la que ya se está. El anfitrión (<paramref name="received"/> nulo) comparte el
     /// proyecto abierto; el invitado empieza con la copia que recibió, que ya tiene abierta. Devuelve <see langword="false"/>
     /// si mientras llegaba esa copia se perdió algún cambio retenido: entonces no empieza nada y hay que pedir otra copia
-    /// inicial, que ya trae lo perdido. En una sala que ya terminó o se cerró no empieza nada (y no hay copia que volver a
-    /// pedir): quien llama lo ve en la fase de la sala.
+    /// inicial, que ya trae lo perdido. En una sala que ya terminó o se cerró tampoco empieza nada y devuelve
+    /// <see langword="false"/>, pero ahí no hay copia que volver a pedir: quien llama mira antes la fase de la sala.
     /// </summary>
     public bool StartEditing(ReceivedProject? received)
     {
         // OnRoomState solo desmonta la edición cuando la fase cambia: si ya cambió, un motor creado ahora se quedaría puesto.
-        if (_session is not { } session || Engine is not null || Room.State.Phase is RoomPhase.Closed or RoomPhase.Ended)
+        if (_session is not { } session || Engine is not null)
         {
             return true;
+        }
+
+        if (Room.State.Phase is RoomPhase.Closed or RoomPhase.Ended)
+        {
+            return false;
         }
 
         var engine = new CollabEngine(

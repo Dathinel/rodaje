@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Settings;
+using Rodaje.App.Views.Inspector;
 
 namespace Rodaje.App.Shell;
 
@@ -33,7 +34,11 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
         };
     }
 
-    public async Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    public Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
+        ConfirmAsync(title, message, confirmText, CancellationToken.None);
+
+    /// <summary>Como <see cref="ConfirmAsync(string, string, string)"/>, pero la pregunta se retira sola (como un «no») si se cancela <paramref name="withdrawn"/>.</summary>
+    public async Task<bool> ConfirmAsync(string title, string message, string confirmText, CancellationToken withdrawn)
     {
         if (window.Content?.XamlRoot is not { } root)
         {
@@ -50,7 +55,10 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Close,
         };
-        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary;
+        // Se cancela desde el hilo de la sala: el diálogo se cierra en el de la interfaz.
+        Microsoft.UI.Dispatching.DispatcherQueue dispatcher = window.DispatcherQueue;
+        using CancellationTokenRegistration hide = withdrawn.Register(() => dispatcher.RunLater(dialog.Hide));
+        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary && !withdrawn.IsCancellationRequested;
     }
 
     public Task<string?> PickProjectToOpenAsync()

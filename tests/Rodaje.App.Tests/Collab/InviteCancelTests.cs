@@ -71,6 +71,56 @@ public sealed class InviteCancelTests
         Assert.Null(host.Engine);
     }
 
+    [SalaFact]
+    public async Task Volver_a_invitar_mientras_la_cancelacion_cierra_la_sala_espera_y_abre_otra()
+    {
+        using CollabHost host = Host();
+        await using RoomService room = host.Room;
+        using CancellationTokenSource cancel = new();
+        room.StateChanged += state =>
+        {
+            if (state.Phase == RoomPhase.Hosting)
+            {
+                cancel.Cancel();
+            }
+        };
+        Task<CollabInvitation> cancelled = host.InviteAsync(ProjectFile(), "Ana", Rol.Editar, TimeSpan.FromHours(1), oneUse: true, cancel.Token);
+        await CollabHarness.Until(() => cancel.IsCancellationRequested, "la cancelación");
+        // El cierre avisa a la sala antes de soltarla (300 ms como poco): la fase sigue en «hospedando» y ya no hay sala.
+        await Task.Delay(100);
+
+        CollabInvitation invitation = await host.InviteAsync(ProjectFile(), "Ana", Rol.Editar, TimeSpan.FromHours(1), oneUse: true).WaitAsync(TimeSpan.FromSeconds(60));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+        Assert.StartsWith("rodaje", invitation.Link, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(RoomPhase.Hosting, room.State.Phase);
+    }
+
+    [SalaFact]
+    public async Task La_invitacion_que_nadie_vio_se_anula_sola_y_las_demas_siguen_valiendo()
+    {
+        // «Crear otra invitación» cancelada cuando el billete ya salió: InviteAsync anula solo ese.
+        await using RoomService host = new(CollabHarness.Env(), new RecordingHandler());
+        await host.HostAsync("Ana", CollabHarness.TempFolder());
+        CollabInvitation shared = await host.CreateInviteAsync(TimeSpan.FromMinutes(10), oneUse: false);
+        CollabInvitation unseen = await host.CreateInviteAsync(TimeSpan.FromMinutes(10), oneUse: false);
+
+        await host.RevokeInviteAsync(unseen);
+
+        await using (RoomService late = new(CollabHarness.Env(), new RecordingHandler()))
+        {
+            CollabException error = await Assert.ThrowsAsync<CollabException>(() =>
+                late.JoinAsync(unseen.Link, "Eva", CollabHarness.TempFolder()).WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.Contains("ya no sirve", error.Message);
+        }
+
+        await using RoomService guest = new(CollabHarness.Env(), new RecordingHandler());
+        Task joining = guest.JoinAsync(shared.Link, "Luis", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud de Luis con la otra invitación");
+        await host.ApproveAsync(host.State.Requests[0].Key, Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
     [Fact]
     public async Task Sin_proyecto_guardado_no_se_abre_nada()
     {

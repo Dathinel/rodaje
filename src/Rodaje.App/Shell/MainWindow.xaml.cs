@@ -186,7 +186,9 @@ internal sealed partial class MainWindow : Window, IShellHost
                         "Exportar en el anfitrión",
                         $"{ask.Alias} pide exportar el proyecto de la sala en este equipo:\n\n{ask.Detail}\n\n"
                             + "El archivo se guarda en la carpeta de exportaciones de la sala, en este equipo.",
-                        "Exportar aquí"),
+                        "Exportar aquí",
+                        // Si quien pidió cancela (o la sala termina) con la pregunta en pantalla, se retira sola.
+                        ask.Withdrawn),
                     TimeSpan.FromMilliseconds(400), TimeSpan.FromMinutes(5), ask.Withdrawn),
                 ApproveOriginal = (ask, cancellationToken) => Views.Collab.OriginalApproval.AskAsync(Root.XamlRoot, ask, cancellationToken),
                 OriginalCap = () => settings.Current.CollabOriginalCapBytes,
