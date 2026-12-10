@@ -138,7 +138,14 @@ public sealed partial class EditorSession
             return selected;
         }
 
-        return MainTrack?.ClipAt(at) is { } clip && clip.Start < at ? [clip.Id] : [];
+        if (MainTrack?.ClipAt(at) is { } clip)
+        {
+            return clip.Start < at ? [clip.Id] : []; // Justo en el corte no hay nada que cortar, pero el clip sí está: sin aviso.
+        }
+
+        Notify(NotificationSeverity.Informational, "No hay clip de la pista principal bajo el cursor",
+            "Selecciona el clip que quieres cortar, o usa Cortar todas las pistas en el menú Editar.");
+        return [];
     }
 
     /// <summary>Una edición por clip, todas en un paso del historial; cada una se arma con el estado que dejó la anterior.</summary>

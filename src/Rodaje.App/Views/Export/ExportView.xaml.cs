@@ -40,6 +40,7 @@ internal sealed partial class ExportView : UserControl
 
     private readonly EditorServices _services;
     private readonly ExportJobList _jobs;
+    private readonly ExportDiskSpace _diskSpace = new();
     private readonly nint _hwnd;
     private ExportDialogModel? _model;
     private bool _refreshing;
@@ -424,12 +425,17 @@ internal sealed partial class ExportView : UserControl
 
     private void RefreshSide(ExportDialogModel model)
     {
+        model.PendingOutputs = [.. _jobs.Entries.Where(e => !e.IsFinished).Select(e => e.OutputPath)];
         PerformanceFast.IsChecked = model.Performance == ExportPerformance.Fastest;
         PerformanceLow.IsChecked = model.Performance == ExportPerformance.Background;
         ExportEstimate estimate = model.Estimate;
         EstimateText.Text = (estimate.Approximate ? "≈ " : "") + ExportText.Bytes(estimate.Bytes);
         EstimateDetail.Text = $"Unos {ExportText.Duration(estimate.Time)} con {(model.Performance == ExportPerformance.Fastest ? "alto" : "bajo")} rendimiento"
             + (estimate.Approximate ? ". En calidad constante el tamaño depende de la imagen." : ".");
+        string? diskWarning = _diskSpace.Warning(model.OutputPath, estimate.Bytes);
+        if (diskWarning is not null) EstimateDetail.Text += "\n" + diskWarning;
+        EstimateDetail.Foreground = Theme.ThemeResources.Brush(diskWarning is null ? "TextMutedBrush" : "MeterHighBrush");
+        UiTask.Run(UpdateDiskSpaceAsync(model));
         RefreshStreamCopy(model);
         ShowAdjustments(model);
         IReadOnlyList<string> problems = model.Problems;
@@ -442,7 +448,12 @@ internal sealed partial class ExportView : UserControl
         HostExportButton.IsEnabled = model.CanExportOnHost;
         FooterNote.Text = _jobs.Runner.IsSimulation
             ? "Simulación: no se escribe ningún archivo."
-            : _jobs.ActiveCount > 0 ? "Hay otra exportación en curso: esta esperará su turno." : "";
+            : ExportFeedback.QueueNote(_jobs.IsPaused, _jobs.ActiveCount);
+    }
+
+    private async Task UpdateDiskSpaceAsync(ExportDialogModel model)
+    {
+        if (await _diskSpace.UpdateAsync(model.OutputPath) && ReferenceEquals(model, _model)) QueueRefresh();
     }
 
     /// <summary>«MP4 · H.264 por GPU (h264_nvenc) · 1920×1080 · 30 fps · VBR 12 Mbps · AAC 192 kbps estéreo».</summary>
@@ -1031,6 +1042,7 @@ internal sealed partial class ExportView : UserControl
             return;
         }
 
+        model.PendingOutputs = [.. _jobs.Entries.Where(e => !e.IsFinished).Select(e => e.OutputPath)];
         model.SetOutputPath(PathBox.Text);
         if (!model.CanExport)
         {
@@ -1039,17 +1051,30 @@ internal sealed partial class ExportView : UserControl
 
         if (model.OutputCheck == OutputCheck.Exists && XamlRoot is not null)
         {
+            string available = model.NextFreeOutputPath();
             var confirm = new ContentDialog
             {
                 XamlRoot = XamlRoot, Title = "¿Reemplazar el archivo?",
                 Content = $"Ya existe «{Path.GetFileName(model.OutputPath)}» en esa carpeta, o lo escribirá otra exportación de la cola. Si exportas, se reemplaza al terminar.",
                 PrimaryButtonText = "Reemplazar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close,
+                SecondaryButtonText = $"Guardar como «{Path.GetFileName(available)}»",
             };
-            if (await DialogGate.ShowAsync(confirm) != ContentDialogResult.Primary)
+            ContentDialogResult? answer = await DialogGate.ShowAsync(confirm);
+            if (!ReferenceEquals(_model, model) || answer is not (ContentDialogResult.Primary or ContentDialogResult.Secondary))
             {
                 return;
             }
+
+            if (answer == ContentDialogResult.Secondary)
+            {
+                model.PendingOutputs = [.. _jobs.Entries.Where(e => !e.IsFinished).Select(e => e.OutputPath)];
+                model.SetOutputPath(model.NextFreeOutputPath());
+                PathBox.Text = model.OutputPath;
+                if (!model.CanExport || model.OutputCheck != OutputCheck.Ok) return;
+            }
         }
+
+        if (!model.CanExport) return;
 
         EditorSession session = _services.Session;
         string? projectFolder = session.FilePath is { } file ? Path.GetDirectoryName(file) : null;

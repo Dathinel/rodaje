@@ -388,18 +388,12 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
 
     private void OnPreviousClick(object sender, RoutedEventArgs e)
     {
-        if (_session is not null && TimelineEdits.PreviousMarker(_session.Sequence, _session.EditPosition) is { } marker)
-        {
-            _session.Seek(marker.Time);
-        }
+        _services?.Shortcuts.Invoke(TimelineShortcuts.PreviousMarker);
     }
 
     private void OnNextClick(object sender, RoutedEventArgs e)
     {
-        if (_session is not null && TimelineEdits.NextMarker(_session.Sequence, _session.EditPosition) is { } marker)
-        {
-            _session.Seek(marker.Time);
-        }
+        _services?.Shortcuts.Invoke(TimelineShortcuts.NextMarker);
     }
 
     private void OnAddClick(object sender, RoutedEventArgs e)

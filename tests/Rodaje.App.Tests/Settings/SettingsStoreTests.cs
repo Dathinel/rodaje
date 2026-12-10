@@ -9,6 +9,24 @@ namespace Rodaje.App.Tests.Settings;
 public class SettingsStoreTests
 {
     [Fact]
+    public void LibraryDetailsDefaultsToGridInOldSettingsAndOnReset()
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File(SettingsStore.FileName);
+        File.WriteAllText(path, "{\"version\":4,\"libraryWidth\":410}");
+        var store = new SettingsStore(path);
+        Assert.Null(store.Load());
+        Assert.False(store.Current.LibraryDetails);
+        store.Current.LibraryDetails = true;
+        store.Current.Normalize();
+        Assert.True(store.Current.LibraryDetails);
+        WorkspaceProfiles.Apply(store.Current, WorkspaceProfiles.Factory[0]);
+        Assert.True(store.Current.LibraryDetails);
+        Personalization.ResetAll(store.Current);
+        Assert.False(store.Current.LibraryDetails);
+    }
+
+    [Fact]
     public void GuardarYLeer_ConservaTodo()
     {
         using var dir = new TempDirectory();
@@ -16,6 +34,7 @@ public class SettingsStoreTests
         var store = new SettingsStore(path);
         store.Current.LastMediaFolder = @"D:\Videos con espacios\ñ";
         store.Current.LibraryWidth = 410;
+        store.Current.LibraryDetails = true;
         store.Current.TimelineShare = 0.3;
         store.Current.WindowWidth = 1600;
         store.Current.WindowHeight = 900;
@@ -30,6 +49,7 @@ public class SettingsStoreTests
         Assert.Null(loaded.Load());
 
         AppSettings s = loaded.Current;
+        Assert.True(s.LibraryDetails);
         Assert.Equal(@"D:\Videos con espacios\ñ", s.LastMediaFolder);
         Assert.Equal(410, s.LibraryWidth);
         Assert.Equal(0.3, s.TimelineShare);

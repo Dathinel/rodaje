@@ -16,8 +16,11 @@ public sealed partial class ShortcutRouter
     [
         KeyChord.Parse("Supr"),
         KeyChord.Parse("Retroceso"),
+        KeyChord.Parse("↑"),
+        KeyChord.Parse("↓"),
         KeyChord.Parse("Ctrl+A"),
         KeyChord.Parse("Ctrl+C"),
+        KeyChord.Parse("Ctrl+X"),
         KeyChord.Parse("Ctrl+V"),
     ];
 

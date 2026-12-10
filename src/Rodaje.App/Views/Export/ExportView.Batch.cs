@@ -80,8 +80,11 @@ internal sealed partial class ExportView
 
         IReadOnlyList<ExportEntry> entries = _jobs.EnqueueRange(plan.Requests);
         Started?.Invoke(this, entries[0]);
-        session.Notify(NotificationSeverity.Informational, "Exportando otros proyectos",
-            $"{entries.Count} en la cola; el avance y el orden están en Trabajos." + (plan.Skipped.Count > 0 ? $" Se saltaron {plan.Skipped.Count}." : ""));
+        if (!_jobs.IsPaused)
+        {
+            session.Notify(NotificationSeverity.Informational, "Exportando otros proyectos",
+                $"{entries.Count} en la cola; el avance y el orden están en Trabajos." + (plan.Skipped.Count > 0 ? $" Se saltaron {plan.Skipped.Count}." : ""));
+        }
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 }

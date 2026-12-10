@@ -70,3 +70,5 @@ El botón de zonas seguras del reproductor sombrea lo que las apps tapan en vert
 - ¿Quieres también la versión horizontal? En Exportar, **Varias versiones...** y marca «Web 1080p» además de la vertical: salen las dos de una vez.
 
 Todo lo demás, por temas: [Edición](edicion.md), [Imagen](imagen.md), [Audio](audio.md), [Títulos y subtítulos](titulos-y-subtitulos.md), [IA local](ia-local.md), [Exportar](exportar.md), [Complementos](complementos.md), [Atajos](atajos.md).
+
+**Archivo › Mostrar en el Explorador** selecciona el proyecto guardado en su carpeta. Si todavía no lo has guardado, avisa «Guarda el proyecto primero»; si el archivo se movió, abre su carpeta si aún existe.

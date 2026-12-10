@@ -19,6 +19,8 @@ namespace Rodaje.App.Views.Analysis;
 /// </summary>
 internal static class DuckingDialog
 {
+    private static DuckingOptions _last = new();
+
     public const string Title = "Bajar música bajo la voz";
 
     /// <summary>El detector; cuando exista el módulo VAD se elige aquí sin tocar el resto.</summary>
@@ -51,7 +53,7 @@ internal static class DuckingDialog
         panel.Children.Add(progress);
         panel.Children.Add(preview);
 
-        var options = new DuckingOptions();
+        DuckingOptions options = _last;
         List<TimeRange> voice = [];
         List<GainPoint> plan = [];
         string method = Detector.Name;
@@ -111,6 +113,7 @@ internal static class DuckingDialog
         }
 
         (Time, double)[] envelope = [.. plan.Select(p => (Time.FromSeconds(Math.Max(0, p.Time)), p.OffsetDb))];
+        _last = options;
         session.Execute(Edits.Duck(session.SequenceId, [music.Id], envelope));
 
         async Task Analyze(Track track, CancellationToken token)

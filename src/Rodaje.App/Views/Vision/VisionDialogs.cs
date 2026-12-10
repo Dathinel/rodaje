@@ -23,6 +23,10 @@ namespace Rodaje.App.Views.Vision;
 /// </summary>
 internal static class VisionDialogs
 {
+    private static int _lastQuality;
+    private static int _lastSubject;
+    private static double _lastSmoothing = 0.5;
+
     public const string RemoveBackgroundTitle = "Quitar fondo";
     public const string ReframeTitle = "Reencuadre automático";
 
@@ -83,9 +87,10 @@ internal static class VisionDialogs
                 : string.Create(SpanishNumbers.Format, $"{works.Length} clips: {frames} fotogramas en total. En cada uno el sujeto queda y el fondo se vuelve transparente; debajo se ve la pista de abajo."),
             TextWrapping = TextWrapping.Wrap,
         });
-        var quality = new ComboBox { Header = "Calidad", Width = AnalysisUi.PreviewWidth, SelectedIndex = 0 };
+        var quality = new ComboBox { Header = "Calidad", Width = AnalysisUi.PreviewWidth };
         quality.Items.Add("Normal · personas, rápido (MODNet)");
         quality.Items.Add("Alta · bordes finos y objetos, lento (BiRefNet)");
+        quality.SelectedIndex = Math.Clamp(_lastQuality, 0, 1);
         panel.Children.Add(quality);
         var advice = new Shared.AiAdvicePanel();
         panel.Children.Add(advice.Panel);
@@ -138,6 +143,7 @@ internal static class VisionDialogs
             return;
         }
 
+        _lastQuality = quality.SelectedIndex;
         string sequenceId = session.SequenceId;
         var proposal = new ModuleProposal(RemoveBackgroundTitle, sequenceId,
             [.. mattes.Select(m => new PreviewMark(PreviewMarkKind.Range, m.Clip.Start, m.Clip.End, RemoveBackgroundTitle))],
@@ -237,14 +243,15 @@ internal static class VisionDialogs
         int current = ReframeAspects.ToList().FindIndex(a => a.Width * session.Sequence.Height == a.Height * session.Sequence.Width);
         aspect.SelectedIndex = Math.Max(0, current);
         panel.Children.Add(aspect);
-        var subject = new ComboBox { Header = "Seguir", Width = AnalysisUi.PreviewWidth, SelectedIndex = 0 };
+        var subject = new ComboBox { Header = "Seguir", Width = AnalysisUi.PreviewWidth };
         subject.Items.Add("Rostros (YuNet)");
         subject.Items.Add("Personas de cuerpo entero (RT-DETRv2)");
+        subject.SelectedIndex = Math.Clamp(_lastSubject, 0, 1);
         panel.Children.Add(subject);
         var advice = new Shared.AiAdvicePanel();
         advice.Show(VisionTools.EstimateReframe(services.Modules!, clip));
         panel.Children.Add(advice.Panel);
-        double smoothing = 0.5;
+        double smoothing = Math.Clamp(_lastSmoothing, 0, 1);
         Slider? smooth = null;
         smooth = AnalysisUi.Slider(panel, "Suavidad", 0, 1, smoothing, 0.05, v => string.Create(SpanishNumbers.Format, $"{v * 100:0} %"),
             () => smoothing = smooth!.Value);
@@ -291,6 +298,8 @@ internal static class VisionDialogs
             return;
         }
 
+        _lastSubject = subject.SelectedIndex;
+        _lastSmoothing = smoothing;
         (_, int w, int h) = ReframeAspects[Math.Max(0, aspect.SelectedIndex)];
         Sequence sequence = session.Sequence;
         bool reshape = w * sequence.Height != h * sequence.Width;
@@ -313,6 +322,7 @@ internal static class VisionDialogs
         {
             aspect.IsEnabled = false;
             subject.IsEnabled = false;
+            smooth.IsEnabled = false;
             progress.Visibility = Visibility.Visible;
             activity.Restart();
             ShowActivity();
@@ -340,6 +350,7 @@ internal static class VisionDialogs
                 timer.Stop();
                 progress.Visibility = Visibility.Collapsed;
                 aspect.IsEnabled = subject.IsEnabled = plan is null;
+                smooth.IsEnabled = plan is null;
             }
         }
     }

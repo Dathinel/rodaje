@@ -420,9 +420,20 @@ internal sealed partial class SpeedPanel : UserControl, IEditorView
 
     private void CommitRate()
     {
-        if (_editor is { } editor && SpeedMath.ParseRate(RateBox.Text) is { } rate)
+        if (_editor is { } editor && RateBox.Text != CurrentBoxText(RateBox))
         {
-            editor.SetRate(rate);
+            if (SpeedMath.ParseRate(RateBox.Text, out bool clamped) is { } rate)
+            {
+                editor.SetRate(rate);
+                if (clamped)
+                {
+                    _services?.Session.Notify(NotificationSeverity.Informational, "Velocidad", "La velocidad se ajustó al límite permitido: entre 0,1× y 100×.");
+                }
+            }
+            else
+            {
+                _services?.Session.Notify(NotificationSeverity.Informational, "Velocidad", "Escribe la velocidad como 2×, 50 % o 0,5 (entre 0,1× y 100×).");
+            }
         }
 
         Refresh(RateBox);
@@ -430,9 +441,16 @@ internal sealed partial class SpeedPanel : UserControl, IEditorView
 
     private void CommitDuration()
     {
-        if (_editor is { } editor && SpeedMath.ParseDuration(DurationBox.Text) is { } duration)
+        if (_editor is { } editor && DurationBox.Text != CurrentBoxText(DurationBox))
         {
-            editor.SetDuration(duration);
+            if (SpeedMath.ParseDuration(DurationBox.Text) is { } duration)
+            {
+                editor.SetDuration(duration);
+            }
+            else
+            {
+                _services?.Session.Notify(NotificationSeverity.Informational, "Velocidad", "Escribe la duración como 3,5 s o 1:05,3.");
+            }
         }
 
         Refresh(DurationBox);
@@ -441,18 +459,23 @@ internal sealed partial class SpeedPanel : UserControl, IEditorView
     // Vuelve a escribir el texto de la caja aunque tenga el foco (tras confirmar o con Esc).
     private void Refresh(TextBox? box)
     {
-        if (_editor is { } editor && box is not null)
+        if (_editor is not null && box is not null)
         {
-            IReadOnlyList<Clip> clips = editor.Targets();
-            bool multi = clips.Count > 1;
-            bool isMixed = multi && SpeedEditor.IsMixed(clips);
-            SpeedState? state = editor.Read();
-            box.Text = ReferenceEquals(box, RateBox)
-                ? (isMixed ? "—" : (state is not null ? SpeedMath.FormatRate(state.Rate) : ""))
-                : (multi ? "—" : (state is not null ? SpeedMath.FormatDuration(state.Duration) : ""));
+            box.Text = CurrentBoxText(box);
         }
 
         Refresh();
+    }
+
+    private string CurrentBoxText(TextBox box)
+    {
+        IReadOnlyList<Clip> clips = _editor!.Targets();
+        bool multi = clips.Count > 1;
+        bool isMixed = multi && SpeedEditor.IsMixed(clips);
+        SpeedState? state = _editor.Read();
+        return ReferenceEquals(box, RateBox)
+            ? (isMixed ? "—" : (state is not null ? SpeedMath.FormatRate(state.Rate) : ""))
+            : (multi ? "—" : (state is not null ? SpeedMath.FormatDuration(state.Duration) : ""));
     }
 
     private void OnQuickClick(object sender, RoutedEventArgs e)

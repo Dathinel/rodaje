@@ -109,7 +109,11 @@ internal sealed partial class PlayerView
         {
             var item = new RadioMenuFlyoutItem { Text = label, GroupName = "ProjectFit", IsChecked = ProjectFormats.Normalize(_services.Settings.Current.FormatClipFit) == value };
             ToolTipService.SetToolTip(item, help);
-            item.Click += (_, _) => _services.Settings.Current.FormatClipFit = value;
+            item.Click += (_, _) =>
+            {
+                _services.Settings.Current.FormatClipFit = value;
+                _services.Settings.SaveIfChanged();
+            };
             fit.Items.Add(item);
         }
 

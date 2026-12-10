@@ -88,7 +88,7 @@
 
             <inspector:InspectorSection x:Name="ListSection" Key="mascaras-lista" Title="Máscaras del clip">
                 <StackPanel>
-                    <ListView x:Name="List" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="232"
+                    <ListView x:Name="List" KeyDown="OnListKeyDown" ContextRequested="OnListContextRequested" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="232"
                               CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnDragItemsCompleted"
                               SelectionChanged="OnListSelectionChanged">
                         <ListView.ItemContainerStyle>
@@ -102,7 +102,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="local:MaskItem">
-                                <Grid ColumnSpacing="6">
+                                <Grid ColumnSpacing="6" Background="Transparent" Tag="{x:Bind EffectId}" ContextRequested="OnItemContextRequested">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />

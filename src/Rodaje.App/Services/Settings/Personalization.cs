@@ -192,6 +192,7 @@ public static class Personalization
         settings.Workspace = null;
         settings.HiddenInspectorTabs.Clear();
         settings.LibraryWidth = AppSettings.DefaultLibraryWidth;
+        settings.LibraryDetails = false;
         settings.InspectorWidth = AppSettings.DefaultInspectorWidth;
         settings.TimelineShare = TimelineProportion.Balanced;
         settings.ShortcutPreset = Shortcuts.ShortcutPreset.Rodaje;

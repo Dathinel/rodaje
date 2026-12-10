@@ -22,6 +22,7 @@ public static class ActionIds
     public const string TrimEnd = "edit.trimEnd";
     public const string SelectAll = "edit.selectAll";
     public const string CopyClips = "edit.copy";
+    public const string CutClips = "edit.cut";
     public const string DuplicateClips = "edit.duplicate";
     public const string PasteAtCursor = "edit.pasteAtCursor";
     public const string PasteInsert = "edit.pasteInsert";

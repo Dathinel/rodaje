@@ -384,6 +384,8 @@ internal sealed partial class MixerView : UserControl, IEditorView, IStripHost
         }
     }
 
+    public void BreakMerge() => Session.BreakMerge();
+
     public void FaderCompleted(MixerStrip strip, string parameter)
     {
         if (_touch is not null)

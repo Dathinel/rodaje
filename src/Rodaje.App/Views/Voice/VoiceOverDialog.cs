@@ -22,9 +22,7 @@ internal static class VoiceOverDialog
 {
     private const int CountdownSeconds = 3;
     private const string NewTrack = "\u0001nueva";
-
-    private static string? _lastDevice;
-    private static bool _muteTarget = true;
+    private static string? _lastTrack;
 
     public static async Task ShowAsync(EditorServices services, string? trackId = null)
     {
@@ -49,7 +47,7 @@ internal static class VoiceOverDialog
             microphone.Items.Add(new ComboBoxItem { Content = device.IsDefault ? device.Name + " (predeterminado)" : device.Name, Tag = device.Id });
         }
 
-        microphone.SelectedIndex = Math.Max(0, devices.ToList().FindIndex(d => d.Id == _lastDevice));
+        microphone.SelectedIndex = Math.Max(0, devices.ToList().FindIndex(d => d.Id == services.Settings.Current.VoiceOverDevice));
         panel.Children.Add(microphone);
 
         var track = new ComboBox { Header = "Pista", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -59,9 +57,11 @@ internal static class VoiceOverDialog
             track.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
         }
 
-        track.SelectedIndex = Math.Max(0, track.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == trackId));
+        _lastTrack = VoiceOverTracks.Choose(session.Sequence.AudioTracks, null, _lastTrack);
+        string? suggestedTrack = VoiceOverTracks.Choose(session.Sequence.AudioTracks, trackId, _lastTrack);
+        track.SelectedIndex = Math.Max(0, track.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == suggestedTrack));
         panel.Children.Add(track);
-        var mute = new CheckBox { Content = "Silenciar la pista mientras grabo", IsChecked = _muteTarget };
+        var mute = new CheckBox { Content = "Silenciar la pista mientras grabo", IsChecked = services.Settings.Current.VoiceOverMuteTarget };
         panel.Children.Add(mute);
         panel.Children.Add(new TextBlock
         {
@@ -77,10 +77,11 @@ internal static class VoiceOverDialog
             return;
         }
 
-        _lastDevice = (microphone.SelectedItem as ComboBoxItem)?.Tag as string;
-        _muteTarget = mute.IsChecked == true;
+        services.Settings.Current.VoiceOverDevice = (microphone.SelectedItem as ComboBoxItem)?.Tag as string;
+        services.Settings.Current.VoiceOverMuteTarget = mute.IsChecked == true;
+        services.Settings.SaveIfChanged();
         string? target = (track.SelectedItem as ComboBoxItem)?.Tag as string is { } tag && tag != NewTrack ? tag : null;
-        await RecordAsync(services, root, _lastDevice, target, _muteTarget && target is not null);
+        await RecordAsync(services, root, services.Settings.Current.VoiceOverDevice, target, services.Settings.Current.VoiceOverMuteTarget && target is not null);
     }
 
     private static async Task RecordAsync(EditorServices services, XamlRoot root, string? deviceId, string? trackId, bool muteTarget)
@@ -199,6 +200,10 @@ internal static class VoiceOverDialog
         if (!session.InsertVoiceOver(take!.Path, take.Frames, take.SampleRate, take.Start, trackId))
         {
             session.Notify(NotificationSeverity.Warning, "Voz en off", $"La toma quedó guardada en {take.Path}, pero no se pudo poner en la línea de tiempo.");
+        }
+        else
+        {
+            _lastTrack = session.Sequence.AudioTracks.FirstOrDefault(t => t.Clips.Any(c => session.SelectedClipIds.Contains(c.Id)))?.Id;
         }
     }
 

@@ -4,6 +4,8 @@ Todo lo que pasa en la línea de tiempo. Los atajos son los del estilo Rodaje; l
 
 ## La línea de tiempo
 
+Clic derecho en un espacio vacío de una pista lleva el cursor al cuadro pulsado y abre **Pegar aquí**, **Pegar insertando**, **Añadir marcador**, **Añadir región**, **Cerrar todos los huecos** y **Seleccionar todo**.
+
 - **Barra de herramientas** (de izquierda a derecha): herramienta normal (V), envolvente (E), selección, zoom (Z), roll (Y), slide (U), cuchilla (C), **Recorte Ripple** (B), slip (D) y rango (G), cada una con su marca junto al puntero; el selector de huecos (**Dejar huecos**, **Pista principal magnética** o **Ripple global**), **ajuste** (N) y el ámbito del ripple (pistas afectadas, todas las pistas o todas las pistas con marcadores y regiones); **fundido cruzado automático**, **bloquear envolventes** e **ignorar grupos**; las acciones cortar (S), recortar inicio (Q) y final (W), borrar (Supr), marcador (M), región (R), deshacer y rehacer; y el zoom.
 - **Pistas.** Cada cabecera tiene el nombre, ocultar o silenciar (y en las de audio, **S** de solo; Ctrl+clic, solo exclusivo) y bloquear. **Alto:** arrastra el borde de abajo de la cabecera (doble clic vuelve al de siempre) o elige Compacta, Normal, Alta o Muy alta en su menú; se guarda con el proyecto. La primera pista de video es la **principal**; las de audio muestran su volumen («Volumen 0,0 dB»). Clic derecho en una cabecera: añadir pista de subtítulos, usar una pista de video para subtítulos, grabar voz en off, ecualizador y compresor de la pista. También puedes gestionar pistas desde el menú **Secuencia** (**Añadir pista de video**, **Añadir pista de audio** y **Añadir pista de subtítulos**).
 - **Clips.** Color por tipo, nombre, tira de película o forma de onda, rombos de keyframes, envolvente de volumen y, en los de audio, las asas de fundido en las esquinas de arriba (ver [Audio](audio.md#volumen)). Delante del nombre, un indicador de velocidad cuando no es 1× («2,0×», «◀ 0,5×», «❚❚ Congelado» o la mini curva).
@@ -13,13 +15,13 @@ Todo lo que pasa en la línea de tiempo. Los atajos son los del estilo Rodaje; l
 
 ## Seleccionar
 
-Clic selecciona (dentro de una selección, deja solo ese clip; arrastrar mueve la selección entera); Ctrl+clic suma o quita; arrastrar en vacío dibuja un recuadro y marca un rango. Ctrl+A selecciona todo. Un clic en una transición la selecciona (y vacía la selección de clips).
+Clic selecciona (dentro de una selección, deja solo ese clip; arrastrar mueve la selección entera); Ctrl+clic suma o quita; Mayús+clic selecciona el tramo desde el último clip elegido; arrastrar en vacío dibuja un recuadro y marca un rango. Ctrl+A selecciona todo. Un clic en una transición la selecciona (y vacía la selección de clips).
 
 ## Cortar y borrar
 
 | Qué | Cómo |
 |---|---|
-| Cortar en el cursor | S (o Ctrl+B): corta los clips seleccionados o el de la principal bajo el cursor; si ninguno de los seleccionados pasa por el cursor, lo avisa |
+| Cortar en el cursor | S (o Ctrl+B): corta los clips seleccionados o el de la principal bajo el cursor; si no hay un clip de destino, lo avisa |
 | Cortar en todas las pistas | Ctrl+Mayús+B |
 | Recortar hasta el cursor | Q borra lo que queda a la izquierda del cursor; W, lo de la derecha |
 | Borrar | Supr o Retroceso. El selector de huecos determina si se deja un espacio, solo se imanta la pista principal o se corre lo que sigue con ripple global |
@@ -35,23 +37,28 @@ Clic selecciona (dentro de una selección, deja solo ese clip; arrastrar mueve l
 
 ## Edición con el teclado
 
+- **↑ / ↓** va al corte anterior o siguiente de pistas sin bloquear (en Clásico siguen haciendo zoom; los saltos están en Reproducción). **Mayús+M / Ctrl+Mayús+M** va al marcador anterior o siguiente y avisa si no quedan.
+
 - **J, K, L**: lanzadera hacia atrás, detener y hacia adelante; cada pulsación dobla la velocidad hasta ×8.
 - **Elegir un borde:** un clic (sin arrastrar) en el borde de un clip lo marca con una línea. **,** y **.** lo recortan un cuadro a la izquierda o a la derecha (con **Recorte Ripple**, ripple global o en la pista principal magnética, corre lo que sigue). Sin borde elegido, **,** y **.** insertan y sobrescriben desde el origen.
 - **Alt+← / Alt+→** corre la selección un cuadro (con sus enlazados y su grupo), sin pisar nada; mantenla para seguir. Los empujones seguidos son un paso del historial.
-- **Ir a tiempo (Ctrl+J**, también en el menú Reproducción**):** escribe `1:23`, `1:23.5`, `83` (segundos) o `120f` (fotogramas) e Intro lleva el cursor ahí; con `+` o `-` delante salta desde donde está (`+10`, `-2s`, `+24f`). El cursor queda al inicio del fotograma.
+- **Ir a tiempo (Ctrl+J**, también al pulsar el tiempo de posición bajo el visor o en el menú Reproducción**):** escribe `1:23`, `1:23.5`, `83` (segundos) o `120f` (fotogramas) e Intro lleva el cursor ahí; con `+` o `-` delante salta desde donde está (`+10`, `-2s`, `+24f`). El cursor queda al inicio del fotograma.
 
 ## Mover, recortar, slip, roll y slide
 
 - **Mover:** arrastra el cuerpo. No pisa nada en pistas libres; con **ajuste** (N) se pega a bordes, cursor, marcadores y regiones. Alt al arrastrar ignora el ajuste. En la principal magnética lo **reordena**: sacarlo cierra el hueco y meterlo lo abre, también en las pistas de sus enlazados; con ripple global se corre el contenido de todas las pistas según el ámbito.
+- **Pistas bloqueadas:** al intentar arrastrar un clip o la manija de una transición, un aviso indica el nombre de la pista y cómo desbloquearla.
 - **Recortar:** arrastra un borde. Un globo muestra el resultado. **Recorte Ripple** siempre corre lo que sigue; el selector de huecos controla el comportamiento del resto de las ediciones.
 - **Slip:** Alt + arrastrar el cuerpo mueve el contenido dentro del clip sin cambiar su sitio ni su duración.
 - **Estirar (velocidad):** Alt + arrastrar un borde cambia la velocidad para que el mismo material dure lo arrastrado (de 0,1× a 100×). Ver [Velocidad](#velocidad-y-reversa).
 - **Roll:** con la herramienta de roll (Y; Mayús+Y en Ágil, N en Clásico), o con **Ctrl+Alt** sobre un borde, se arrastra un corte entre dos clips pegados: uno crece lo que el otro pierde y nada más se corre. Agarrar el borde de entrada (o la mitad izquierda del clip) mueve el corte con el anterior.
 - **Slide:** con la herramienta de slide (U; Mayús+U en Ágil), o con **Ctrl+Alt** sobre el cuerpo, el clip corre entre sus vecinos pegados, que se recortan para seguir tocándolo; su contenido no cambia.
 - En los dos, el puntero lleva su marca («]|[» roll, «[↔]» slide), un globo dice cuántos cuadros se corrió y el **visor muestra lado a lado los dos cuadros del corte**: en el roll, el último del clip que sale y el primero del que entra; en el slide, el último del vecino de la izquierda y el primero del de la derecha. Van con los enlazados, se pegan al cuadro y a los puntos de ajuste y no pasan del material que haya.
-- **Esc** cancela cualquier arrastre en curso.
+- **Esc** cancela cualquier arrastre en curso. Sin arrastre, vuelve a la herramienta normal; otra pulsación quita la selección de clips, transición o borde. En campos de texto y diálogos conserva su función local.
 
 ## Copiar, duplicar y pegar
+
+- **Cortar clips (Ctrl+X):** copia la selección y la borra respetando el selector de huecos y las pistas bloqueadas. Solo borra si la copia tuvo éxito; Ctrl+Z recupera lo borrado en un paso. También está en Editar y en el menú del clip, junto a **Borrar** y **Cortar en el cursor**.
 
 - **Copiar clips (Ctrl+C)** guarda la selección con sus enlazados y su grupo (con **ignorar grupos**, solo los clips elegidos) y las transiciones que haya entre los clips copiados. Es un portapapeles de Rodaje, no el de Windows: sobrevive a abrir otro proyecto.
 - **Duplicar clip (Ctrl+D**; Ctrl+Mayús+D en Clásico**)** pone una copia de la selección justo a continuación, en sus mismas pistas, con la misma distancia entre clips y con sus transiciones; si el sitio está ocupado, avisa y no mueve nada. Las copias quedan seleccionadas.
@@ -138,7 +145,7 @@ Pestaña **Velocidad** del panel derecho (Ctrl+R la abre con el clip seleccionad
 
 ## Marcadores y regiones
 
-- **M** deja un marcador en el cursor («Marcador N»). En la regla, arrastrarlo lo mueve y clic derecho lo borra. Los marcadores se convierten en capítulos al exportar.
+- **M** deja un marcador en el cursor («Marcador N»). En la regla, arrastrarlo lo mueve y clic derecho abre el menú **Editar… / Quitar**. Los marcadores se convierten en capítulos al exportar.
 - **R** crea una región («Región N») sobre el rango marcado; si no hay, sobre la entrada y la salida de la secuencia (I y O); si no, sobre la selección o el clip bajo el cursor. Las regiones sirven como rangos de exportación.
 - La categoría **Marcadores** de la biblioteca lista marcadores y regiones en orden de tiempo, cada uno con su color: ir al marcador anterior o al siguiente, «Marcador» y «Región» para añadir, doble clic o Intro para ir ahí, F2 o el lápiz para **editar** (nombre, color y nota), Supr o la papelera para quitar. El color elegido (rojo, naranja, amarillo, verde, turquesa, azul, violeta, rosa o el de siempre) se ve en la regla, la línea y la banda de la región; una nota se marca con un icono y se lee al pasar el ratón. Cada cambio es un paso del historial.
 - **Detectar ritmo** deja un marcador «Pulso» en cada tiempo de la música (ver [Audio](audio.md#detectar-ritmo)).
@@ -152,7 +159,11 @@ Pestaña **Velocidad** del panel derecho (Ctrl+R la abre con el clip seleccionad
 
 ## Biblioteca: organizar y encontrar
 
-- **Vista:** cuadrícula con portada o **lista** (botón de la derecha) con resolución, duración, fps, códec, fecha de grabación y cámara, leídos del archivo en segundo plano. **Pasar el ratón** por una portada recorre el medio cuadro a cuadro.
+- **Importar:** los medios nuevos entran en la carpeta abierta; los que ya existían conservan su carpeta. El selector y soltar archivos avisan de los repetidos, salvo que ya haya un aviso de la importación. Las carpetas vigiladas conservan su funcionamiento.
+- **Selección:** Supr quita los medios sin uso e Intro añade las fichas en su orden (los subclips conservan su tramo); cada lote se deshace con un Ctrl+Z. Supr no borra el original de una ficha de subclip. El menú actúa sobre los medios seleccionados si se abre sobre uno de ellos: quitar, mover, favoritos, añadir y proxies. Favoritos toma como referencia el medio pulsado y los proxies se generan uno a uno.
+- **Eliminar carpetas y colecciones:** una carpeta con medios o subcarpetas pide confirmación, indica qué contenido subirá y conserva las subcarpetas. Una carpeta vacía se elimina directamente. Borrar una colección también pide confirmación: estos cambios de organización no se deshacen.
+
+- **Vista:** cuadrícula con portada o **lista** (botón de la derecha) con resolución, duración, fps, códec, fecha de grabación y cámara, leídos del archivo en segundo plano. Rodaje recuerda la vista elegida al abrirse; es una preferencia general que no cambia con el espacio de trabajo y vuelve a cuadrícula al restablecer la personalización. **Pasar el ratón** por una portada recorre el medio cuadro a cuadro.
 - **Valoración y marcas** (menú del medio, también para varios elegidos con Ctrl o Mayús): de una a cinco estrellas, **favorito** o **rechazado** (se ve atenuado y con una X). **Etiquetas…** pone etiquetas separadas por comas («boda, exteriores»).
 - **Buscar** mira nombre, archivo, etiquetas, códec, resolución, fps, fecha («2026-10») y cámara en todas las carpetas.
 - **Filtros** (botón del embudo): tipo, valoración mínima, marca, etiqueta y «Esconder rechazados». **Colecciones inteligentes:** «Guardar estos filtros como colección…» las guarda con nombre; son reglas, no listas, así que lo que se importe o se marque después entra solo.

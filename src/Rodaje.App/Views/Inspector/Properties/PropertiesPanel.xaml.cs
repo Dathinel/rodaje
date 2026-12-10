@@ -48,6 +48,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
     public PropertiesPanel()
     {
         InitializeComponent();
+        PlayheadNote.Text = KeyframeHint.OutsideClip;
         GraphParameterBox.RetryWhenClosed(_graphRetry, Refresh);
         _videoRows = [XRow, YRow, ScaleRow, ScaleXRow, ScaleYRow, RotationRow, OpacityRow, AnchorXRow, AnchorYRow, SkewXRow, SkewYRow, ShutterRow, PhaseRow,
             SamplesRow, HdrRow];

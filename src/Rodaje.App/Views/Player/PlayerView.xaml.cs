@@ -96,6 +96,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         AttachImageTools();
         Meters.Attach(services);
         AttachScopes(services);
+        SetZoom(services.Settings.Current.ViewerZoom switch { 0.5 => ZoomHalfItem, 1 => ZoomFullItem, _ => ZoomFitItem });
         UpdateFormat();
         UpdateToolTips();
         Bindings.Update();
@@ -134,6 +135,12 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         _bindings.Add(router.Bind(PlayerActionIds.ShuttleForward, () => _engine!.ShuttleKey(ShuttleKey.Forward)));
         _bindings.Add(router.Bind(PlayerActionIds.FullScreen, () => SetFullScreen(!IsFullScreen)));
         _bindings.Add(router.Bind(PlayerActionIds.SafeAreas, ToggleSafeZones));
+        _bindings.Add(router.Bind(PlayerShortcuts.Scopes, () => ShowScopes(ScopesButton.IsChecked != true)));
+        _bindings.Add(router.Bind(PlayerShortcuts.Compare, () =>
+        {
+            CompareButton.IsChecked = CompareButton.IsChecked != true;
+            UpdateCompare();
+        }));
     }
 
     private void OnPanelSizeChanged()
@@ -248,11 +255,18 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         }
 
         SetToolTip(PreviousFrameButton, "Fotograma anterior", ActionIds.PreviousFrame);
+        SetToolTip(PositionButton, "Ir a tiempo…", ActionIds.GoToTime);
         SetToolTip(PlayButton, "Reproducir o pausar", ActionIds.TogglePlay);
         SetToolTip(NextFrameButton, "Fotograma siguiente", ActionIds.NextFrame);
         SetToolTip(CaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
         SetToolTip(FullScreenButton, "Pantalla completa (Esc o doble clic para salir)", PlayerActionIds.FullScreen);
         SetToolTip(SafeAreasButton, SafeZonesToolTip(), PlayerActionIds.SafeAreas);
+        SetToolTip(ScopesButton, "Monitores de imagen: forma de onda, desfile RGB, vectorscopio e histograma", PlayerShortcuts.Scopes);
+        SetToolTip(CompareButton, "Antes y después: divide la imagen con una cortina; a la izquierda se ve sin color, LUT, ruedas ni curvas (solo vista previa)", PlayerShortcuts.Compare);
+        SetToolTip(OverlayPreviousButton, "Fotograma anterior", ActionIds.PreviousFrame);
+        SetToolTip(OverlayNextButton, "Fotograma siguiente", ActionIds.NextFrame);
+        SetToolTip(OverlayCaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
+        SetToolTip(OverlayExitButton, "Salir de pantalla completa (Esc)", PlayerActionIds.FullScreen);
     }
 
     private void SetToolTip(FrameworkElement element, string label, string actionId)
@@ -261,10 +275,20 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         ToolTipService.SetToolTip(element, keys.Length == 0 ? label : $"{label} ({keys})");
     }
 
+    private void OnGoToTimeClick(object sender, RoutedEventArgs e) => _shortcuts?.Invoke(ActionIds.GoToTime);
+
     private void ShowError(string message)
     {
+        if (_error is not null)
+        {
+            return;
+        }
+
         _error = message;
-        SetStatus("Error: " + message);
+        const string help = "El reproductor se detuvo. Puedes guardar el proyecto (Ctrl+S) y volver a abrir Rodaje para recuperar la vista previa.";
+        SetStatus(help + " Detalle: " + message);
+        Session?.Notify(NotificationSeverity.Error, "El reproductor se detuvo", help,
+            new NotificationAction("Guardar", () => _shortcuts?.Invoke(ActionIds.Save)));
     }
 
     private void OnZoomClick(object sender, RoutedEventArgs e) =>
@@ -290,6 +314,11 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         (_zoom, string label) = ReferenceEquals(item, ZoomHalfItem) ? (0.5, "50 %") : ReferenceEquals(item, ZoomFullItem) ? (1.0, "100 %") : (0.0, "Ajustar");
         ZoomButton.Content = label;
         _engine?.SetZoom(_zoom);
+        if (_services is { } services)
+        {
+            services.Settings.Current.ViewerZoom = _zoom;
+            services.Settings.SaveIfChanged();
+        }
         UpdateSafeAreas();
         UpdateTitleHandles();
         UpdateCropHandles();

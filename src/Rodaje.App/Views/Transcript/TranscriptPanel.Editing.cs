@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Settings;
+using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Shell;
 using Rodaje.App.Views.Inspector;
 using Rodaje.Core.Editing;
@@ -83,16 +84,57 @@ internal sealed partial class TranscriptPanel
         {
             if (!Model.IsSelected(word)) Model.SelectWord(word);
             SelectionChanged();
-            var correct = new MenuFlyoutItem { Text = "Corregir palabra · F2", IsEnabled = Model.SelectionCount == 1 };
+            var correct = new MenuFlyoutItem { Text = TranscriptShortcuts.MenuLabel("Corregir palabra", TranscriptShortcuts.CorrectWord), IsEnabled = Model.SelectionCount == 1 };
+            AutomationProperties.SetName(correct, correct.Text);
             correct.Click += (_, _) => ShowWordEditor();
             var paragraph = new MenuFlyoutItem { Text = "Empezar párrafo aquí" };
+            AutomationProperties.SetName(paragraph, paragraph.Text);
             paragraph.Click += (_, _) => DispatcherQueue.RunAfterEvent(() => _services?.Session.ExecuteTranscript(Model.SplitParagraph()));
             menu.Items.Add(correct);
             menu.Items.Add(paragraph);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(WordAction("Quitar y cerrar el hueco", TranscriptShortcuts.Delete, () => DeleteWords(true)));
+            menu.Items.Add(WordAction("Quitar dejando el hueco", TranscriptShortcuts.Lift, () => DeleteWords(false)));
+            menu.Items.Add(WordAction("Cortar", TranscriptShortcuts.Cut, CutWords));
+            menu.Items.Add(WordAction("Pegar aquí", TranscriptShortcuts.Paste, PasteWords));
+            var speakers = new MenuFlyoutSubItem { Text = "Hablante", IsEnabled = !Model.SelectionCrossesMedia };
+            AutomationProperties.SetName(speakers, "Hablante");
+            for (int i = 0; i < Model.Speakers.Count; i++)
+            {
+                int number = i + 1;
+                speakers.Items.Add(WordAction(Model.Speakers[i].Name, TranscriptShortcuts.AssignSpeaker + number, () => AssignSpeaker(number)));
+            }
+
+            speakers.Items.Add(WordAction("Quitar hablante", TranscriptShortcuts.AssignSpeaker + "0", () => AssignSpeaker(0)));
+            menu.Items.Add(speakers);
         }
         else return;
         menu.ShowAt(text, point);
         args.Handled = true;
+    }
+
+    private MenuFlyoutItem WordAction(string text, string shortcut, Action action)
+    {
+        var item = new MenuFlyoutItem { Text = TranscriptShortcuts.MenuLabel(text, shortcut) };
+        AutomationProperties.SetName(item, item.Text);
+        TranscriptDocument document = Model.Document;
+        item.Click += (_, _) => DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (ReferenceEquals(document, Model.Document)) action();
+        });
+        return item;
+    }
+
+    private void DeleteWords(bool closeGap) => _services?.Session.ExecuteTranscript(Model.DeleteSelection(closeGap));
+    private void CutWords() => Model.Cut();
+    private void PasteWords() => _services?.Session.ExecuteTranscript(Model.Paste(Model.SelectionFirst < 0 ? Model.Document.Words.Count : Model.SelectionFirst));
+
+    private void AssignSpeaker(int number)
+    {
+        if (Model.SelectionCrossesMedia)
+            _services?.Session.Notify(NotificationSeverity.Informational, "Transcripción", "Elige palabras de un solo medio para asignarles hablante.");
+        else
+            _services?.Session.ExecuteTranscript(Model.AssignSpeaker(number));
     }
 
     private void OnSpeakersClick(object sender, RoutedEventArgs args)

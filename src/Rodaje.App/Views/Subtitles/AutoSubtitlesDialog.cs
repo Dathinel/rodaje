@@ -32,7 +32,6 @@ internal static class AutoSubtitlesDialog
     public const string Glyph = "";
     private const string Title = "Subtítulos automáticos";
 
-    private static string _language = "auto";
 
     /// <summary>Lo que llama el menú, como acción larga: un fallo se avisa, no cierra la app.</summary>
     public static void Run(EditorServices services)
@@ -105,7 +104,7 @@ internal static class AutoSubtitlesDialog
             Header = "Idioma de la voz",
             Width = AnalysisUi.PreviewWidth,
             ItemsSource = AutoSubtitles.Languages.Select(l => l.Name).ToList(),
-            SelectedIndex = Math.Max(0, AutoSubtitles.Languages.ToList().FindIndex(l => l.Id == _language)),
+            SelectedIndex = Math.Max(0, AutoSubtitles.Languages.ToList().FindIndex(l => l.Id == services.Settings.Current.SubtitleLanguage)),
         };
         panel.Children.Add(language);
         var advice = new Views.Shared.AiAdvicePanel();
@@ -218,7 +217,8 @@ internal static class AutoSubtitlesDialog
                 segments.Sort((a, b) => a.Start.CompareTo(b.Start));
                 IReadOnlyList<SubtitleCue> cues = AutoSubtitles.Cues(segments, frameRate);
                 draft.Complete(wanted, segments, cues);
-                _language = wanted;
+                services.Settings.Current.SubtitleLanguage = wanted;
+                services.Settings.SaveIfChanged();
                 Show(cues);
                 string origin = fromStored ? " de la transcripción guardada" : "";
                 status.Text = cues.Count == 0

@@ -278,6 +278,19 @@ internal sealed partial class TrackingPanel : UserControl, IEditorView
             ? ColorHelper.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
             : ColorHelper.FromArgb(255, 0xFF, 0xD5, 0x4F);
 
+    private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Delete || e.Handled || List.SelectedItem is not TrackItem item
+            || (XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox or RichEditBox or PasswordBox))
+        {
+            return;
+        }
+
+        string id = item.EffectId;
+        e.Handled = true;
+        DispatcherQueue.RunAfterEvent(() => Remove(id));
+    }
+
     private void OnListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_updating && List.SelectedItem is TrackItem item && item.EffectId != _trackId)
@@ -310,11 +323,39 @@ internal sealed partial class TrackingPanel : UserControl, IEditorView
 
     private void OnItemMenuClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string id } button || CurrentClip() is not { } clip || clip.Effects.Find(x => x.Id == id) is not { } track)
+        if (sender is FrameworkElement { Tag: string id } anchor)
+        {
+            ShowItemMenu(anchor, id);
+        }
+    }
+
+    private void OnListContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (!args.Handled && !args.TryGetPosition(List, out _) && List.SelectedItem is TrackItem item
+            && List.ContainerFromItem(item) is FrameworkElement anchor)
+        {
+            args.Handled = true;
+            ShowItemMenu(anchor, item.EffectId);
+        }
+    }
+
+    private void OnItemContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (!args.Handled && sender is FrameworkElement { Tag: string id } anchor)
+        {
+            args.Handled = true;
+            ShowItemMenu(anchor, id);
+        }
+    }
+
+    private void ShowItemMenu(FrameworkElement anchor, string id)
+    {
+        if (CurrentClip() is not { } clip || clip.Effects.Find(x => x.Id == id) is not { } track)
         {
             return;
         }
 
+        List.SelectedItem = Items.FirstOrDefault(i => i.EffectId == id);
         var menu = new MenuFlyout();
         void Item(string text, Action action)
         {
@@ -324,11 +365,24 @@ internal sealed partial class TrackingPanel : UserControl, IEditorView
             menu.Items.Add(item);
         }
 
-        Item("Renombrar…", () => Rename(button, clip, track));
+        Item("Renombrar…", () => Rename(anchor, clip, track));
         Item("Borrar lo seguido", () => Session.Execute(TrackEdits.SetSamples(Session.SequenceId, clip.Id, id, null, "Borrar lo seguido")));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Quitar", () => Session.Execute(Edits.RemoveEffect(Session.SequenceId, clip.Id, id, description: "Quitar seguimiento")));
-        menu.ShowAt(button);
+        Item("Quitar (Supr)", () => Remove(id));
+        menu.ShowAt(anchor);
+    }
+
+    private void Remove(string id)
+    {
+        int index = Items.ToList().FindIndex(i => i.EffectId == id);
+        if (CurrentClip() is { } clip)
+        {
+            Session.Execute(Edits.RemoveEffect(Session.SequenceId, clip.Id, id, description: "Quitar seguimiento"));
+        }
+        if (index >= 0 && Items.Count > 0)
+        {
+            List.SelectedIndex = Math.Min(index, Items.Count - 1);
+        }
     }
 
     private void Rename(FrameworkElement anchor, Clip clip, EffectInstance track)

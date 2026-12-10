@@ -1,5 +1,7 @@
 # Personalización
 
+Preferencias vuelve a la última pestaña visitada durante la sesión.
+
 Todo lo que se puede ajustar al gusto está en **Archivo › Preferencias…**, pestañas **Personalización** y **Temas**. Se guarda en `ajustes.json` y se aplica sin reiniciar (la escala, al pulsar Guardar). Nada se confirma hasta pulsar **Guardar**: Cancelar deshace la vista previa, los temas editados, borrados o renombrados, el perfil importado y «Restablecer todo».
 
 ## Apariencia

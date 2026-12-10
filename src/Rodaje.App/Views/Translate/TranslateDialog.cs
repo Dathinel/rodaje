@@ -23,7 +23,6 @@ internal static class TranslateDialog
 {
     public const string ActionId = "tools.translateTrack";
 
-    private static string _lastTarget = "en";
 
     public static async Task ShowAsync(EditorServices services, LongActionScope? scope = null)
     {
@@ -64,7 +63,7 @@ internal static class TranslateDialog
         source.SelectedIndex = 0;
         var target = new ComboBox { Header = "Traducir a", Width = AnalysisUi.PreviewWidth };
         target.ItemsSource = targets.Select(l => l.Name).ToArray();
-        int last = targets.ToList().FindIndex(l => l.Code == _lastTarget);
+        int last = targets.ToList().FindIndex(l => l.Code == services.Settings.Current.TranslationTarget);
         target.SelectedIndex = last >= 0 ? last : 1;
 
         const string Intro = "Se crea una pista nueva encima con los mismos tiempos; la original no cambia.";
@@ -180,7 +179,8 @@ internal static class TranslateDialog
             return;
         }
 
-        _lastTarget = d.Target.Code;
+        services.Settings.Current.TranslationTarget = d.Target.Code;
+        services.Settings.SaveIfChanged();
         if (session.AddTranslatedTrack(d.TrackId, d.Result.Texts, d.Target) && d.Result.Untranslated.Count > 0)
         {
             session.Notify(NotificationSeverity.Warning, "Traducir pista",

@@ -113,7 +113,15 @@ internal static partial class InterchangeCommands
         }
 
         string suggested = Path.GetFileNameWithoutExtension(session.SuggestedFileName);
-        string? path = FileDialogs.Save(Owner(services), ExportTitle, suggested, "otio", services.Settings.Current.LastProjectFolder, Otio, Fcpxml, Edl);
+        string extension = services.Settings.Current.LastTimelineExportFormat is "edl" or "fcpxml" ? services.Settings.Current.LastTimelineExportFormat : "otio";
+        (string Name, string Spec)[] filters = extension switch
+        {
+            "edl" => [Edl, Otio, Fcpxml],
+            "fcpxml" => [Fcpxml, Otio, Edl],
+            _ => [Otio, Fcpxml, Edl],
+        };
+        string? path = FileDialogs.Save(Owner(services), ExportTitle, suggested, extension,
+            FileDialogFolderPolicy.SaveFolder(services.Settings.Current, SaveDialogKind.Timeline), filters);
         if (path is null || InterchangeFiles.FormatOf(path) is not { } format)
         {
             return;
@@ -130,9 +138,12 @@ internal static partial class InterchangeCommands
         using LongActionScope? scope = services.LongActions.TryBegin(
             "interchange.exportar", ExportTitle, "Escribiendo «" + Path.GetFileName(path) + "»", showAfter: LongActionService.QuickOperationDelay);
         (IReadOnlyList<string> files, InterchangeReport report) = await InterchangeService.ExportAsync(path, session.Project, sequence.Id, options);
+        FileDialogFolderPolicy.RememberSave(services.Settings.Current, SaveDialogKind.Timeline, path);
+        services.Settings.Current.LastTimelineExportFormat = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        services.Settings.SaveIfChanged();
         string names = string.Join(", ", files.Select(Path.GetFileName));
         session.Notify(NotificationSeverity.Success, ExportTitle, $"«{sequence.Name}» en {names}.",
-            report.IsEmpty ? null : new NotificationAction("Ver informe", () => UiTask.Run(InterchangeReportDialog.ShowAsync(services, ExportTitle, report, sequence, options))));
+            report.IsEmpty ? ExplorerCommands.OpenFolder(session, files[0]) : new NotificationAction("Ver informe", () => UiTask.Run(InterchangeReportDialog.ShowAsync(services, ExportTitle, report, sequence, options))));
     }
 
     internal static nint Owner(EditorServices services) =>

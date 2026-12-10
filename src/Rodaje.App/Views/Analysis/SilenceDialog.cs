@@ -21,6 +21,9 @@ namespace Rodaje.App.Views.Analysis;
 /// </summary>
 internal static class SilenceDialog
 {
+    private static SilenceOptions _last = new();
+    private static bool _lastRipple = true;
+
     internal static IVoiceActivityDetector Detector { get; set; } = new EnergyVoiceDetector();
 
     public static async Task ShowAsync(EditorServices services, LongActionScope? scope = null)
@@ -48,7 +51,7 @@ internal static class SilenceDialog
         IReadOnlyList<TimeRange>? voice = null;
         SilenceAnalysis? result = null;
         bool ready = false;
-        var options = new SilenceOptions();
+        SilenceOptions options = _last;
         Slider? threshold = null, minimum = null, margin = null;
         ContentDialog dialog = AnalysisUi.Dialog(root, "Quitar silencios", "Quitar", panel);
         void Refresh()
@@ -69,7 +72,7 @@ internal static class SilenceDialog
                 ? SilenceDetector.Detect(envelope, options)
                 : SilenceDetector.DetectFromVoice(voice, duration, options);
             AnalysisUi.DrawRanges(preview, result.Duration, result.Cuts, ThemeResources.Color("CutMarkColor"));
-            status.Text = string.Create(SpanishNumbers.Format,
+            status.Text = result.Cuts.Count == 0 ? AnalysisChoices.NoSilence(useVad) : string.Create(SpanishNumbers.Format,
                 $"{result.Cuts.Count} {(result.Cuts.Count == 1 ? "tramo" : "tramos")}; el clip pasa de {AnalysisUi.Sec(result.Duration)} a {AnalysisUi.Sec(result.Duration - result.CutSeconds)}. Detección: {method}.");
             dialog.IsPrimaryButtonEnabled = result.Cuts.Count > 0;
         }
@@ -80,7 +83,7 @@ internal static class SilenceDialog
         }
         minimum = AnalysisUi.Slider(panel, "Silencio más corto que se quita", 0.1, 3, options.MinimumSilence, 0.05, AnalysisUi.Sec, Refresh);
         margin = AnalysisUi.Slider(panel, "Margen que se deja a cada lado", 0, 0.5, options.PaddingBefore, 0.01, AnalysisUi.Ms, Refresh);
-        var ripple = new CheckBox { Content = "Cerrar los huecos (ripple)", IsChecked = true };
+        var ripple = new CheckBox { Content = "Cerrar los huecos (ripple)", IsChecked = _lastRipple };
         panel.Children.Add(ripple);
 
         using var cancel = new CancellationTokenSource();
@@ -102,6 +105,8 @@ internal static class SilenceDialog
         }
 
         List<(Time Start, Time End)> spans = ClipAudioMap.ToTimeline(clip, result.Cuts);
+        _last = options;
+        _lastRipple = ripple.IsChecked == true;
         session.Execute(Edits.RemoveSilences(session.SequenceId, clip.Id, spans, ripple.IsChecked == true, session.Timeline.RippleScope));
 
         async Task Analyze()

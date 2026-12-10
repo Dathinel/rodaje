@@ -176,7 +176,22 @@ internal sealed partial class LibraryView
 
     private void OnFavoritesToggleClick(object sender, RoutedEventArgs e) => ApplyFilter();
 
-    private void OnDetailsToggleClick(object sender, RoutedEventArgs e) => ApplyFilter();
+    private void OnDetailsToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is { } services)
+        {
+            services.Settings.Current.LibraryDetails = DetailsToggle.IsChecked == true;
+            services.Settings.Save();
+        }
+
+        ApplyFilter();
+    }
+
+    internal void ApplyViewSettings()
+    {
+        DetailsToggle.IsChecked = _services?.Settings.Current.LibraryDetails == true;
+        ApplyFilter();
+    }
 
     private void OpenFolder(string? folderId)
     {
@@ -217,7 +232,7 @@ internal sealed partial class LibraryView
         menu.Items.Add(MenuItem("Abrir", "", (_, _) => OpenFolder(item.Id)));
         menu.Items.Add(MenuItem("Renombrar…", "", (_, _) => UiTask.Run(RenameFolderAsync(item.Id))));
         menu.Items.Add(new MenuFlyoutSeparator());
-        MenuFlyoutItem delete = MenuItem("Eliminar carpeta", "", (_, _) => DeleteFolder(item.Id));
+        MenuFlyoutItem delete = MenuItem("Eliminar carpeta", "", (_, _) => UiTask.Run(DeleteFolderAsync(item.Id)));
         ToolTipService.SetToolTip(delete, "Sus medios y carpetas pasan a la carpeta de arriba; ningún medio sale del proyecto.");
         menu.Items.Add(delete);
         if (args.TryGetPosition(element, out Point point))
@@ -230,13 +245,40 @@ internal sealed partial class LibraryView
         }
     }
 
-    private void DeleteFolder(string folderId)
+    private async Task DeleteFolderAsync(string folderId)
     {
-        if (_organization.DeleteFolder(folderId))
+        if (_services is null || _organization.FindFolder(folderId) is not { } folder)
+        {
+            return;
+        }
+
+        LibraryOrganization organization = _organization;
+        string? notice = LibraryFilter.DeleteFolderNotice(_services.Session.Project.Media, organization, folderId);
+        if (notice is not null && !await ConfirmOrganizationDeleteAsync($"Eliminar «{folder.Name}»", notice))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(organization, _organization) && _organization.FindFolder(folderId) is not null && _organization.DeleteFolder(folderId))
         {
             SaveOrganization();
             ApplyFilter();
         }
+    }
+
+    private async Task<bool> ConfirmOrganizationDeleteAsync(string title, string content)
+    {
+        if (XamlRoot is null || DialogGate.IsOpen)
+        {
+            return false;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = title, Content = content,
+            PrimaryButtonText = "Eliminar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close,
+        };
+        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     /// <summary>Pide el nombre nuevo; el diálogo no se cierra con un nombre vacío o repetido y dice por qué.</summary>
@@ -343,18 +385,18 @@ internal sealed partial class LibraryView
     }
 
     /// <summary>«Mover a»: la raíz, cada carpeta (sangrada según su profundidad) y una carpeta nueva.</summary>
-    private void FillMoveMenu(MediaItem item)
+    private void FillMoveMenu()
     {
         _moveItem.Items.Clear();
-        string? current = _organization.FolderOf(item.Id);
+        List<string> ids = TargetIds();
         MenuFlyoutItem root = MenuItem(RootName, "", (_, _) => MoveTarget(null));
-        root.IsEnabled = current is not null;
+        root.IsEnabled = ids.Any(id => _organization.FolderOf(id) is not null);
         _moveItem.Items.Add(root);
         foreach ((LibraryFolder folder, int depth) in _organization.Tree())
         {
             string id = folder.Id;
             MenuFlyoutItem entry = MenuItem(new string(' ', depth * 2) + folder.Name, "", (_, _) => MoveTarget(id));
-            entry.IsEnabled = id != current;
+            entry.IsEnabled = ids.Any(mediaId => _organization.FolderOf(mediaId) != id);
             _moveItem.Items.Add(entry);
         }
 
@@ -364,21 +406,18 @@ internal sealed partial class LibraryView
 
     private void MoveTarget(string? folderId)
     {
-        if (_menuTarget is { } item)
-        {
-            MoveMedia([item.Id], folderId);
-        }
+        MoveMedia(TargetIds(), folderId);
     }
 
     private async Task MoveTargetToNewFolderAsync()
     {
-        if (_menuTarget is not { } item)
+        if (_menuTarget is null)
         {
             return;
         }
 
         LibraryFolder folder = _organization.CreateFolder(_folderId);
-        _organization.MoveMedia([item.Id], folder.Id);
+        _organization.MoveMedia(TargetIds(), folder.Id);
         SaveOrganization();
         ApplyFilter();
         await RenameFolderAsync(folder.Id);
@@ -391,18 +430,8 @@ internal sealed partial class LibraryView
             return;
         }
 
-        bool favorite = _organization.ToggleFavorite(item.Id);
-        if (_itemsById.TryGetValue(item.Id, out MediaItem? shown))
-        {
-            shown.IsFavorite = favorite;
-        }
-
-        item.IsFavorite = favorite;
-        SaveOrganization();
-        if (FavoritesToggle.IsChecked == true)
-        {
-            ApplyFilter();
-        }
+        bool favorite = !_organization.IsFavorite(item.Id);
+        ForTargets(id => _organization.SetFavorite(id, favorite));
     }
 
     /// <summary>

@@ -2,12 +2,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services.Audio;
 using Rodaje.App.Services.Inspector;
 using Rodaje.App.Theme;
 using Rodaje.App.Views.Inspector;
 using Rodaje.Core.Model;
+using Windows.System;
 
 namespace Rodaje.App.Views.Mixer;
 
@@ -26,6 +28,9 @@ internal interface IStripHost
     void FaderChanging(MixerStrip strip, string parameter, double value);
 
     void FaderCompleted(MixerStrip strip, string parameter);
+
+    /// <summary>Corta la fusión de cambios sueltos del historial.</summary>
+    void BreakMerge();
 
     void ToggleMute(MixerStrip strip);
 
@@ -252,8 +257,16 @@ internal sealed partial class StripView : UserControl
 
         _db.Style = ThemeResources.Style("TimecodeTextStyle");
         _db.FontSize = ThemeResources.Size("CaptionFontSize");
-        Grid.SetRow(_db, 6);
-        stack.Children.Add(_db);
+        var editDb = new Button
+        {
+            Content = _db, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch, Background = ThemeResources.Brush("TransparentBrush"),
+        };
+        AutomationProperties.SetName(editDb, "Escribir volumen en dB");
+        editDb.Click += (_, _) => ShowGainEditor(editDb);
+        Grid.SetRow(editDb, 6);
+        stack.Children.Add(editDb);
+        ToolTipService.SetToolTip(_fader, "Doble clic: 0 dB. Mayús: ajuste fino. Rueda con Ctrl o con el foco. Clic en el número para escribirlo.");
 
         var faderRow = new Grid { ColumnSpacing = 4, MinHeight = 160 };
         faderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -271,6 +284,45 @@ internal sealed partial class StripView : UserControl
     }
 
     public MixerStrip Strip { get; private set; }
+
+    private void ShowGainEditor(Button anchor)
+    {
+        var box = new NumberBox
+        {
+            Header = "Volumen (dB)", Minimum = MixerModel.FaderMinDb,
+            Maximum = Strip.Kind == StripKind.Master ? 24 : MixerModel.FaderMaxDb,
+            Value = Strip.GainDb, NumberFormatter = new TypedNumberFormatter(1), Width = 240,
+            Description = Strip.GainAutomated ? "Intro: fija un keyframe en el cursor; conserva los demás." : "Intro: aplicar. Esc: cancelar.",
+        };
+        AutomationProperties.SetName(box, "Volumen en dB");
+        var flyout = new Flyout { Content = box };
+        box.AddHandler(KeyDownEvent, new KeyEventHandler((_, args) =>
+        {
+            if (args.Key == VirtualKey.Escape)
+            {
+                flyout.Hide();
+                args.Handled = true;
+            }
+            else if (args.Key == VirtualKey.Enter
+                && TypedNumber.Parse((box.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as TextBox : null)?.Text ?? box.Text) is { } value)
+            {
+                value = Math.Clamp(value, box.Minimum, box.Maximum);
+                flyout.Hide();
+                DispatcherQueue.RunAfterEvent(() =>
+                {
+                    // Lo escrito es un paso propio: no se funde con una muesca anterior ni con la siguiente.
+                    _host.BreakMerge();
+                    _host.FaderStarted(Strip, BuiltInEffects.AudioParameters.GainDb, nudge: true);
+                    _host.FaderChanging(Strip, BuiltInEffects.AudioParameters.GainDb, value);
+                    _host.FaderCompleted(Strip, BuiltInEffects.AudioParameters.GainDb);
+                    _host.BreakMerge();
+                });
+                args.Handled = true;
+            }
+        }), handledEventsToo: true);
+        flyout.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+        flyout.ShowAt(anchor);
+    }
 
     public LevelMeter Meter { get; }
 

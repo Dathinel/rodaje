@@ -41,7 +41,7 @@
                                     MinWidth="0" ValueChanged="OnSliderValueChanged" />
                             <TextBox x:Name="RateBox" Grid.Column="1" MinWidth="0" Height="28" MinHeight="28" FontSize="{StaticResource BodyFontSize}"
                                      TextAlignment="Right" AutomationProperties.Name="Velocidad"
-                                     ToolTipService.ToolTip="Escribe la velocidad, por ejemplo 1,5 o 150 %"
+                                     ToolTipService.ToolTip="Escribe la velocidad, por ejemplo 1,5 o 150 % (entre 0,1× y 100×)"
                                      KeyDown="OnBoxKeyDown" LostFocus="OnRateBoxLostFocus" />
                         </Grid>
                         <Grid Margin="0,-4,28,0">

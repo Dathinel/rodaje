@@ -29,7 +29,9 @@ public static class ShortcutGuide
         [ShortcutGroups.Edit] =
             "**Pegar en el cursor** tiene dos teclas que hacen lo mismo: **Ctrl+Mayús+V**, la de fábrica, y **Ctrl+V**, la de costumbre. " +
             "Con el foco en una lista (las fichas de la biblioteca, los marcadores), Ctrl+C y Ctrl+V son de la lista, como Supr y Ctrl+A, " +
-            "y no copian ni pegan clips; Ctrl+Mayús+V pega en el cursor desde cualquier sitio salvo un campo de texto.",
+            "y no copian ni pegan clips; Ctrl+Mayús+V pega en el cursor desde cualquier sitio salvo un campo de texto. " +
+            "Ctrl+X corta clips en la línea de tiempo y cede a los campos de texto, las listas y la transcripción cuando tienen el foco. " +
+            "En las fichas de la biblioteca, Supr quita los medios seleccionados sin uso e Intro los añade en orden a la línea de tiempo, en un paso del historial.",
     };
 
     /// <summary>La guía entera en Markdown, con saltos de línea LF.</summary>

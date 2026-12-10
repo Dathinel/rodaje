@@ -16,6 +16,9 @@ public sealed partial class EditorSession
 
     public bool CanPaste => Clipboard is { Items.Count: > 0 };
 
+    /// <summary>Copia los clips y, solo si se copiaron, los borra en un paso del historial.</summary>
+    public bool CutSelection() => CopySelection() && DeleteSelection();
+
     /// <summary>
     /// Copia la selección (con enlazados y grupos; con «ignorar grupos», solo ella), las transiciones entre lo copiado y
     /// sus medios. <c>false</c> si no hay nada que copiar.

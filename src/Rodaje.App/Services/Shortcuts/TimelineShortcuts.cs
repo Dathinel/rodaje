@@ -29,6 +29,10 @@ public static class TimelineShortcuts
     public const string CloseGaps = "timeline.closeGaps";
     public const string NextGap = "timeline.nextGap";
     public const string PreviousGap = "timeline.previousGap";
+    public const string NextCut = "timeline.nextCut";
+    public const string PreviousCut = "timeline.previousCut";
+    public const string NextMarker = "timeline.nextMarker";
+    public const string PreviousMarker = "timeline.previousMarker";
     public const string RenderCache = "sequence.renderCache";
     public const string ReplaceSource = "edit.replaceSource";
     public const string FitToFillSource = "edit.fitToFillSource";
@@ -44,6 +48,10 @@ public static class TimelineShortcuts
 
     public static IReadOnlyList<ShortcutAction> Catalog { get; } =
     [
+        new(PreviousCut, "Ir al corte anterior", ShortcutGroups.Playback, ["↑"], classic: []),
+        new(NextCut, "Ir al corte siguiente", ShortcutGroups.Playback, ["↓"], classic: []),
+        new(PreviousMarker, "Ir al marcador anterior", ShortcutGroups.Playback, ["Mayús+M"]),
+        new(NextMarker, "Ir al marcador siguiente", ShortcutGroups.Playback, ["Ctrl+Mayús+M"]),
         new(AutoCrossfade, "Fundido cruzado automático", ShortcutGroups.Timeline, []) { ShortLabel = "Fundido auto", Description = "Fundido cruzado en cada corte entre clips pegados de la pista principal." },
         new(LockEnvelopes, "Bloquear envolventes", ShortcutGroups.Timeline, []) { ShortLabel = "Bloq. envolv.", Description = "Las envolventes viajan con su clip y no se editan por accidente." },
         new(IgnoreGroups, "Ignorar grupos", ShortcutGroups.Timeline, []) { ShortLabel = "Sin grupos", Description = "Mover y recortar solo el clip agarrado, sin su audio o video enlazado." },

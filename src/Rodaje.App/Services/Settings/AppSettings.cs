@@ -24,6 +24,19 @@ public sealed partial class AppSettings
     /// <summary>Última carpeta de la que se importaron medios.</summary>
     public string? LastMediaFolder { get; set; }
 
+    public string SubtitleLanguage { get; set; } = "auto";
+
+    public string TranslationTarget { get; set; } = "en";
+
+    public string? VoiceOverDevice { get; set; }
+
+    public bool VoiceOverMuteTarget { get; set; } = true;
+
+    public VoicePreferences Voice { get; set; } = new();
+
+    /// <summary>0: ajustar; 0,5: 50 %; 1: 100 % de los píxeles del proyecto.</summary>
+    public double ViewerZoom { get; set; }
+
     /// <summary>Última carpeta usada por un diálogo de abrir.</summary>
     public string? LastOpenFolder { get; set; }
 
@@ -38,6 +51,12 @@ public sealed partial class AppSettings
 
     /// <summary>Última carpeta elegida al exportar un fotograma.</summary>
     public string? LastStillExportFolder { get; set; }
+
+    public string? LastSubtitleExportFolder { get; set; }
+
+    public string? LastTimelineExportFolder { get; set; }
+
+    public string LastTimelineExportFormat { get; set; } = "otio";
 
     /// <summary>Carpeta para las capturas directas de fotogramas; <c>null</c> para «Capturas» junto al proyecto.</summary>
     public string? StillCaptureFolder { get; set; }
@@ -67,6 +86,9 @@ public sealed partial class AppSettings
 
     /// <summary>Ancho de la biblioteca (con el riel de íconos), en píxeles independientes del DPI.</summary>
     public double LibraryWidth { get; set; } = DefaultLibraryWidth;
+
+    /// <summary>Lista con datos en lugar de cuadrícula; los ajustes antiguos conservan la cuadrícula.</summary>
+    public bool LibraryDetails { get; set; }
 
     public double InspectorWidth { get; set; } = DefaultInspectorWidth;
 
@@ -188,6 +210,12 @@ public sealed partial class AppSettings
 
         Version = Math.Max(Version, CurrentVersion);
         TimelineHeight = null;
+
+        SubtitleLanguage = string.IsNullOrWhiteSpace(SubtitleLanguage) ? "auto" : SubtitleLanguage;
+        TranslationTarget = string.IsNullOrWhiteSpace(TranslationTarget) ? "en" : TranslationTarget;
+        Voice ??= new();
+        Voice.Normalize();
+        ViewerZoom = ViewerZoom is 0.5 or 1 ? ViewerZoom : 0;
 
         LibraryWidth = Clamp(LibraryWidth, 220, 900, DefaultLibraryWidth);
         InspectorWidth = Clamp(InspectorWidth, 240, 900, DefaultInspectorWidth);

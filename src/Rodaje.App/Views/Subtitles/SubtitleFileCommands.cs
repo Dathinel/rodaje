@@ -93,14 +93,17 @@ internal static partial class SubtitleFileCommands
         IReadOnlyList<SubtitleCue> cues = SubtitleEdits.CuesOf(track);
         string suggested = SubtitleFiles.SuggestedFileName(session.ProjectName, track.Name);
         string? path = FileDialogs.Save(Owner(services), "Exportar subtítulos", suggested, "srt",
-            services.Settings.Current.LastProjectFolder, Srt, Vtt);
+            FileDialogFolderPolicy.SaveFolder(services.Settings.Current, SaveDialogKind.Subtitles), Srt, Vtt);
         if (path is null)
         {
             return Task.CompletedTask;
         }
 
         SubtitleFiles.Write(path, cues);
-        session.Notify(NotificationSeverity.Success, "Exportar subtítulos", $"{cues.Count} subtítulos de «{track.Name}» en {Path.GetFileName(path)}.");
+        FileDialogFolderPolicy.RememberSave(services.Settings.Current, SaveDialogKind.Subtitles, path);
+        services.Settings.SaveIfChanged();
+        session.Notify(NotificationSeverity.Success, "Exportar subtítulos", $"{cues.Count} subtítulos de «{track.Name}» en {Path.GetFileName(path)}.",
+            ExplorerCommands.OpenFolder(session, path));
         return Task.CompletedTask;
     }
 

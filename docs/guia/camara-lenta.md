@@ -1,5 +1,7 @@
 # Cámara lenta y cuadros intermedios
 
+Si escribes una velocidad o una duración que Rodaje no entiende, aparece un aviso con ejemplos y la caja recupera su valor anterior. La velocidad admite «2×», «50 %» o «0,5» y el rango es de 0,1× a 100×; si lo sobrepasas, se ajusta al límite con un aviso. La duración admite «3,5 s» o «1:05,3».
+
 Al ralentizar un video (por ejemplo a 0,5× o 0,25×), aplicar una curva de velocidad o colocar un clip grabado a 24 cuadros/s en una secuencia de 30, el editor debe mostrar cuadros en instantes temporales que no existen en el archivo original. En la pestaña **Velocidad** del inspector (**Ctrl+R**), el desplegable **Cuadros intermedios** permite elegir cómo se calculan esos cuadros.
 
 ## Modos de cuadros intermedios

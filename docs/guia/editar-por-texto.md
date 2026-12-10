@@ -59,3 +59,5 @@ Las palabras del medio que ya no están en la pista guía no se ven por omisión
 Dentro del `.rodaje`: la transcripción viaja con el proyecto, en tiempo del origen del medio (una hora de habla, unas 9 000 palabras, ocupa ~0,5 MB). El archivo sube al formato 16 solo cuando hay alguna transcripción; sin ella sigue en el formato anterior y lo abre Rodaje 1.0.x. Quitar el medio quita su transcripción (**Ctrl+Z** la devuelve); reenlazarlo la conserva. El detalle está en [El formato del proyecto](../formato-proyecto.md).
 
 *Pendiente medir la transcripción del medio entero en el RTX 3050 con `parallel` 4; se apunta aquí cuando se mida.*
+
+El menú de clic derecho sobre una palabra ofrece «Quitar y cerrar el hueco», «Quitar dejando el hueco», «Cortar», «Pegar aquí» y el submenú «Hablante», con las mismas teclas que el panel. La asignación de hablante se desactiva si la selección cruza varios medios.

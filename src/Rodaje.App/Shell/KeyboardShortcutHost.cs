@@ -114,7 +114,11 @@ internal sealed partial class KeyboardShortcutHost : IDisposable
         chord.Modifiers == KeyModifiers.None
         && (VirtualKey)chord.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
             or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown
-        && _root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Slider { FocusState: FocusState.Keyboard };
+        && _root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is { } focused
+        && (focused is Slider { FocusState: FocusState.Keyboard }
+            // Arriba y abajo también eligen en un desplegable, un árbol o un grupo de opciones al que se llegó con el teclado.
+            || ((VirtualKey)chord.Key is VirtualKey.Up or VirtualKey.Down
+                && focused is Control { FocusState: FocusState.Keyboard } and (ComboBox or TreeViewItem or RadioButton)));
 
     private bool FocusedKeyboardButton() =>
         _root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is ButtonBase { FocusState: FocusState.Keyboard };
