@@ -850,6 +850,14 @@ public sealed partial class EditorSession : ObservableObject
         }
     }
 
+    /// <summary>El historial de la sala cambió sin tocar el proyecto (un paso propio confirmado o a la espera): el menú se rehace.</summary>
+    internal void RefreshCollabHistory()
+    {
+        VerifyAccess();
+        RaiseHistoryProperties();
+        RaiseEach(HistoryChanged, handler => ((EventHandler)handler)(this, EventArgs.Empty));
+    }
+
     private void RaiseHistoryProperties()
     {
         OnPropertyChanged(nameof(IsDirty));

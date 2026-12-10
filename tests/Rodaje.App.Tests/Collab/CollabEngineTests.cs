@@ -449,16 +449,20 @@ public sealed class CollabEngineTests
         await guest.Edit(p => p.Sequences[0].VideoTracks.SelectMany(t => t.Clips).First(c => c.Id == "c2").Enabled = false, "Apagar c2");
         await CollabHarness.Until(() => held.Count == 3, "las tres confirmaciones retenidas");
 
-        // La sala responde «ya-confirmado» a p0 antes de que llegue su confirmación: p1 ya no cabe, p2 sí.
+        // La sala responde «ya-confirmado» a p0 antes de que llegue su confirmación: p1 ya no cabe, p2 sí. p1 ya salió y el
+        // anfitrión lo ordenó, así que sigue pendiente en vez de ir a «Cambios que no entraron».
         held.TryPeek(out Ordenado? first);
+        int refreshes = Volatile.Read(ref guest.Refreshes);
         guest.Rejected(new Rechazo(first!.Id, "ya-confirmado", null));
-        await CollabHarness.Until(() => guest.Engine.Unsettled.Items.Count > 0, "el pendiente que no cabe, apartado");
-        await Task.Delay(300);
-        Assert.Equal(["Encender c3"], guest.Engine.Unsettled.Items.Select(i => i.Description));
+        await CollabHarness.Until(() => Volatile.Read(ref guest.Refreshes) > refreshes, "lo vivo vuelve a lo confirmado");
+        await guest.Ui.Post(() => { });
+        Assert.Empty(guest.Engine.Unsettled.Items);
         Assert.False(await guest.ClipEnabled("c2"), "el cambio independiente sigue en lo vivo");
 
         guest.ReleaseHeld();
         await Settled(host, guest, "mismo estado compartido");
+        Assert.True(await guest.ClipEnabled("c3"), "p1 entró al confirmarse");
+        Assert.Empty(guest.Engine.Unsettled.Items);
         Assert.Empty(guest.Desyncs);
     }
 }

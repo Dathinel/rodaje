@@ -95,7 +95,9 @@ public sealed class CollabConvergenceTests
         Assert.True(first);
         Assert.False(second);
         Assert.DoesNotContain(guest.Notices, n => n.Contains("otra persona cambió ese elemento", StringComparison.Ordinal));
-        Assert.True(guest.Engine.CanUndo);
+        // Mientras espera, Deshacer y Rehacer salen desactivados en el menú en vez de no hacer nada.
+        Assert.False(guest.Engine.CanUndo);
+        Assert.False(guest.Engine.CanRedo);
 
         await CollabHarness.Until(() => held.Count == 1, "la confirmación del deshacer retenida");
         guest.ReleaseHeld();
@@ -339,5 +341,137 @@ public sealed class CollabConvergenceTests
         Assert.Contains("martes", a.Engine.CaptureForGuest().Json, StringComparison.Ordinal);
         Assert.Equal(waiting.Id, Assert.Single(a.Engine.Unsettled.Items).Id);
         Assert.Empty(a.Desyncs);
+    }
+
+    [SalaFact]
+    public async Task En_el_invitado_la_separacion_conserva_los_ultimos_pasos_de_cada_autor_sigue_enviando_y_avisa_al_ser_superada()
+    {
+        // Repaso del defecto 1, lado invitado y con el registro real en disco: pasado el tope, lo ajeno no desaloja lo
+        // propio, el registro se sigue guardando, lo propio sigue saliendo y, si la sala es superada, se ofrecen los
+        // últimos pasos propios con un aviso de que los más antiguos ya no están.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        b.Engine.OnConnectionLost();
+        string me = b.Room.State.MyKey, ana = a.Room.State.MyKey;
+        ProjectParseResult start = ProjectWire.TryParse(b.Engine.CaptureForGuest().Json);
+        Project shadow = start.Project!;
+        ElementVersions versions = start.Versions!;
+        int own = CollabJournal.MaxEntries + 1, foreign = CollabEngine.MaxBranch + 44;
+        List<string> ownIds = [];
+        long seq = 0;
+        void Order(string author, Action<Project> change)
+        {
+            Project next = shadow.Clone();
+            change(next);
+            Patch step = PatchDiff.Create(SharedState.Capture(shadow), SharedState.Capture(next), versions,
+                new PatchHeader(Guid.NewGuid().ToString("N"), seq, author, "Paso de prueba"))!;
+            Assert.True(PatchApply.TryApply(shadow, versions, step).IsAccepted);
+            if (author == me) ownIds.Add(step.Id);
+            b.Engine.Apply(new Ordenado(0, ++seq, Guid.NewGuid(), author, JsonDocument.Parse(PatchWire.ToJson(step)).RootElement.Clone()));
+        }
+        for (int i = 1; i <= own; i++)
+        {
+            int n = i;
+            Order(me, p => p.Media[0].Name = "paso " + n);
+            if (i <= foreign) Order(ana, p => p.Sequences[0].Name = "de Ana " + n);
+        }
+        await CollabHarness.Until(() => b.Live.Media[0].Name == "paso " + own, "los pasos confirmados en lo vivo", 120);
+
+        CollabJournal journal = new(b.Room.RoomFolder);
+        JournalState saved = journal.Load(() => Assert.Fail("registro válido"))!;
+        Assert.Equal(own + foreign, saved.Seq);
+        Assert.Equal(ownIds.TakeLast(CollabEngine.MaxBranch), saved.Entries.Where(e => e.Kind == "branch").Select(e => e.Patch.Id));
+
+        // El anfitrión no llega a responder: el cambio propio sale y queda sin respuesta.
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        a.BeforeValidation(ct => release.Task.WaitAsync(ct));
+        await b.Edit(p => p.Media.Add(Medium("mz")), "Añadir mz");
+        await CollabHarness.Until(() => b.Engine.SendAttempts == 1, "el cambio propio sale hacia la sala");
+        Assert.DoesNotContain(b.Notices, n => n.Contains("no se enviará", StringComparison.Ordinal));
+        Assert.Single(journal.Load(() => Assert.Fail("registro válido"))!.Entries, e => e.Kind == "pending");
+
+        await b.Engine.HandleSupersededAsync();
+        string[] offered = [.. b.Engine.Unsettled.Items.Select(i => i.Id)];
+        Assert.Equal(CollabEngine.MaxBranch + 1, offered.Length);
+        Assert.Contains(ownIds[^1], offered);
+        Assert.DoesNotContain(ownIds[0], offered);
+        await b.Ui.Post(() => { });
+        Assert.Contains(b.Notices, n => n.Contains("más cambios tuyos de los que se guardan", StringComparison.Ordinal));
+        JournalState after = journal.Load(() => Assert.Fail("registro válido"))!;
+        Assert.Equal(CollabEngine.MaxSeparatedPerAuthor, after.Entries.Count(e => e.Kind == "separated"));
+        release.TrySetResult();
+    }
+
+    [SalaFact]
+    public async Task Tras_un_cierre_inesperado_se_adopta_el_registro_aunque_el_archivo_abierto_sea_un_guardado_anterior()
+    {
+        // Repaso del defecto 7: tras un cierre inesperado se abre lo último guardado en disco, que no es ni el último vivo
+        // ni lo confirmado. Es un estado por el que pasó esa sala, así que el registro manda y no se pierde lo confirmado
+        // después. (El cierre ordenado seguido de edición a solas lo cubre la prueba de arriba.)
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        await a.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("guardado")), "Antes de guardar");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 1 && a.Engine.UndoDescription == "Antes de guardar", "el paso que se guardó");
+        Project file = null!;
+        await a.Ui.Post(() => file = a.Live.Clone());
+        await a.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("despues", 2)), "Después de guardar");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 2 && a.Engine.UndoDescription == "Después de guardar", "el paso posterior al guardado");
+        await b.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("de-luis", 3)), "De Luis");
+        await CollabHarness.Until(() => a.Engine.CaptureForGuest().Seq == 3 && a.HashOnUi() == b.HashOnUi(), "el paso de Luis en el anfitrión");
+
+        string path = Path.Combine(a.Room.RoomFolder, "registro.jsonl");
+        // Lo vivo que guarda el registro no va un paso por detrás: el último paso fue ajeno y se guardó antes de llegar a la interfaz.
+        await CollabHarness.Until(() => new CollabJournal(a.Room.RoomFolder).Load(() => { })?.LiveHash == a.HashOnUi(), "lo vivo del registro al día");
+        await a.Ui.Post(() =>
+        {
+            // El registro queda como lo dejó el último paso, sin el guardado final de un cierre ordenado.
+            byte[] crashed = File.ReadAllBytes(path);
+            a.Engine.Dispose();
+            File.WriteAllBytes(path, crashed);
+            a.Attach(file);
+            a.Engine.StartAsHost(3);
+        });
+        await a.Ui.Post(() => { });
+
+        Assert.Equal(["guardado", "despues", "de-luis"], a.Live.Sequences[0].Markers.Select(m => m.Id));
+        Assert.Contains("de-luis", a.Engine.CaptureForGuest().Json, StringComparison.Ordinal);
+        Assert.Empty(a.Engine.Unsettled.Items);
+        Assert.Empty(a.Desyncs);
+    }
+
+    [SalaFact]
+    public async Task Un_paso_enviado_que_no_cabe_al_volver_a_lo_confirmado_sigue_pendiente_y_al_entrar_queda_como_propio()
+    {
+        // Repaso del defecto 5 (los «lost» de Remount): un paso ya enviado que no cabía al volver a lo confirmado se apartaba
+        // con «dependía de otro»; si el anfitrión lo aceptaba, entraba como ajeno, sin poder deshacerse. Ahora sigue
+        // pendiente, como en ConvergeToConfirmed. El rechazo del primero es simulado (como un envío que falla aunque llegó):
+        // con un anfitrión real esa combinación no se fuerza a voluntad.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        await guest.Edit(p => ClipOf(p, "c3").Enabled = false, "Apagar c3");
+        await CollabHarness.Until(() => held.Count == 1, "el primero ordenado y retenido");
+        await guest.Edit(p => ClipOf(p, "c3").Enabled = true, "Encender c3");
+        await CollabHarness.Until(() => held.Count == 2, "el segundo ordenado y retenido");
+
+        guest.Rejected(new Rechazo(held.First().Id, "conflicto", null));
+        await CollabHarness.Until(() => guest.Engine.Unsettled.Items.Count == 1, "el rechazado apartado");
+        await guest.Ui.Post(() => { });
+        Assert.Equal("Apagar c3", Assert.Single(guest.Engine.Unsettled.Items).Description);
+        Assert.DoesNotContain(guest.Notices, n => n.Contains("Tampoco entró", StringComparison.Ordinal));
+
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "Encender c3", "los dos confirmados como pasos propios");
+        Assert.Empty(guest.Engine.Unsettled.Items);
+        await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi(), "mismo estado compartido");
+
+        bool undone = false;
+        await guest.Ui.Post(() => undone = guest.Engine.Undo());
+        Assert.True(undone);
+        await CollabHarness.Until(() => !ClipOf(host.Live, "c3").Enabled && host.HashOnUi() == guest.HashOnUi(), "el deshacer llega a todos");
+        Assert.Empty(guest.Desyncs);
     }
 }

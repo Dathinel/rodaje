@@ -40,6 +40,9 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         public bool Attempted { get; set; }
 
+        // Ya salió pero no cabe sobre lo confirmado: sigue esperando el veredicto sin estar en lo vivo (solo desde ui).
+        public bool Unprojected { get; set; }
+
         public string Description { get; } = description;
 
         public bool IsUndo { get; } = isUndo;
@@ -121,9 +124,21 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     /// <summary>Envíos intentados hacia la sala (solo para las pruebas).</summary>
     internal int SendAttempts => _sendAttempts;
 
-    public bool CanUndo => _history.CanUndo;
+    // Con un paso propio sin respuesta, Replay no hace nada: el menú lo muestra desactivado.
+    public bool CanUndo => _history.CanUndo && !HasPending;
 
-    public bool CanRedo => _history.CanRedo;
+    public bool CanRedo => _history.CanRedo && !HasPending;
+
+    /// <summary>Cambió lo que muestran <see cref="CanUndo"/> y <see cref="CanRedo"/> (en <c>ui</c>).</summary>
+    public event Action? HistoryStateChanged;
+
+    private bool HasPending
+    {
+        get
+        {
+            lock (_m) return _pending.Count > 0;
+        }
+    }
 
     public string? UndoDescription => _history.UndoDescription;
 
@@ -138,7 +153,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         _room.SnapshotNeeded -= OnSnapshotNeeded;
         _room.StateChanged -= OnRoomChanged;
         _room.DirectReceived -= OnRecoveryDirect;
-        lock (_m) { if (_started) Persist(); }
+        lock (_m)
+        {
+            // Un cierre ordenado no deja rastro de estados anteriores: solo un cierre inesperado puede reabrirse con un archivo más viejo.
+            _liveTrail.Clear();
+            if (_started) Persist();
+        }
         _outbox.Writer.TryComplete();
         _stop.Cancel();
         _stop.Dispose();
@@ -174,10 +194,11 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
                 if (restored.Project is { } confirmed && confirmed.Id == mirror.Id && restored.Versions is { } confirmedVersions)
                 {
                     // El registro puede ser de una sala anterior de este proyecto: solo manda si el proyecto abierto sigue
-                    // como lo dejó (su último vivo o su confirmado). Si se editó a solas después, lo confirmado es lo
-                    // abierto, y lo que quedó sin respuesta se ofrece sin aplicarlo.
+                    // como lo dejó (su último vivo o su confirmado) o, tras un cierre inesperado, como estuvo en algún
+                    // momento de esa sala (el último guardado en disco). Si se editó a solas después, lo confirmado es
+                    // lo abierto, y lo que quedó sin respuesta se ofrece sin aplicarlo.
                     string open = SharedState.Capture(mirror).Hash;
-                    if (open == saved.LiveHash || open == SharedState.Capture(confirmed).Hash)
+                    if (open == saved.LiveHash || open == SharedState.Capture(confirmed).Hash || saved.LiveTrail?.Contains(open) == true)
                     {
                         _mirror = confirmed;
                         _mirrorVersions = confirmedVersions;
@@ -265,10 +286,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }
 
         // La pila solo cambia cuando la sala confirma: con un paso propio sin respuesta se planificaría sobre una pila atrasada.
-        lock (_m)
-        {
-            if (_pending.Count > 0) return false;
-        }
+        if (HasPending) return false;
 
         string text = redo ? "Rehacer" : "Deshacer";
         SharedState current = SharedState.Capture(_live);
@@ -328,6 +346,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }
 
         _outbox.Writer.TryWrite(pending);
+        HistoryStateChanged?.Invoke();
     }
 
     private PatchHeader Header(string description)
@@ -547,9 +566,15 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
                                 settled = Unsettled.Remove(patch.Id);
                                 if (_separation is not null)
                                 {
-                                    // La separación no se cierra sola: se conservan los últimos y el más antiguo sale, en
-                                    // vez de crecer hasta que el registro deje de guardarse.
-                                    if (_branch.Count >= MaxBranch) _branch.RemoveAt(0);
+                                    // La separación no se cierra sola: de cada autor se conservan los últimos, para que lo
+                                    // ajeno no desaloje lo propio ni el registro crezca hasta dejar de guardarse. Si se
+                                    // suelta algo propio, HandleSupersededAsync lo avisa.
+                                    string author = ordered.Autor;
+                                    if (_branch.Count(e => e.Patch.Author == author) >= MaxBranch)
+                                    {
+                                        _branch.RemoveAt(_branch.FindIndex(e => e.Patch.Author == author));
+                                        _branchTrimmed |= author == _room.State.MyKey;
+                                    }
                                     _branch.Add(new JournalEntry("branch", patch with { Author = ordered.Autor }, ordered.Seq));
                                 }
                                 if (_superseded && ordered.Autor == _room.State.MyKey)
@@ -680,8 +705,23 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         if (own is not null)
         {
-            // Lo propio ya está en lo vivo: solo se confirma.
+            // Lo propio ya está en lo vivo: solo se confirma. Lo que no cupo al volver a lo confirmado entra ahora.
             Done(own);
+            if (own.Unprojected && (_deferred.Count > 0 || _isBusy()))
+            {
+                // shortcut: tras lo ajeno retenido por un gesto entra como ajeno, sin poder deshacerse; basta mientras sea tan raro.
+                _deferred.Enqueue(patch);
+                ScheduleRetry();
+                HistoryStateChanged?.Invoke();
+                return;
+            }
+
+            if (own.Unprojected && !ApplyUnprojected(own))
+            {
+                HistoryStateChanged?.Invoke();
+                return;
+            }
+
             if (own.IsUndo)
             {
                 _history.CommitUndo();
@@ -696,6 +736,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             }
 
             ReconcileLiveOrders();
+            HistoryStateChanged?.Invoke();
             return;
         }
 
@@ -713,6 +754,23 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }
 
         ApplyRemote(patch);
+    }
+
+    /// <summary>Un paso propio ya enviado que no cupo en lo vivo y la sala aceptó: se aplica como uno ajeno. <c>false</c> si chocó.</summary>
+    private bool ApplyUnprojected(Pending own)
+    {
+        SharedState before = SharedState.Capture(_live);
+        if (!PatchApply.TryApply(_live, _liveVersions, own.Patch).IsAccepted)
+        {
+            // Lo confirmado ya lo trae: lo vivo vuelve a él.
+            ConvergeToConfirmed();
+            return false;
+        }
+
+        own.Before = before;
+        own.After = _baseline = SharedState.Capture(_live);
+        _liveChanged();
+        return true;
     }
 
     private void ScheduleRetry()
@@ -770,17 +828,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     private void ReconcileLiveOrders()
     {
         SharedState wanted;
-        lock (_m)
-        {
-            Project target = _mirror.Clone();
-            ElementVersions versions = _mirrorVersions.Clone();
-            foreach (Pending p in _pending)
-            {
-                _ = PatchApply.TryApply(target, versions, p.Patch);
-            }
-
-            wanted = SharedState.Capture(target);
-        }
+        lock (_m) wanted = Projected();
 
         SharedState current = SharedState.Capture(_live);
         if (wanted.Hash == current.Hash)
@@ -831,8 +879,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
     /// <summary>
     /// Lo vivo vuelve a lo confirmado y se montan encima, en orden, todos los pasos propios sin respuesta (también los que
-    /// salieron antes del que falló: su confirmación da por hecho que ya están en lo vivo). Los que ya no caben se quitan y
-    /// quedan en «Cambios que no entraron». <c>null</c> si no hay vuelta segura. Solo desde <c>ui</c>.
+    /// salieron antes del que falló: su confirmación da por hecho que ya están en lo vivo). Los que ya no caben y aún no
+    /// salieron se quitan y quedan en «Cambios que no entraron». <c>null</c> si no hay vuelta segura. Solo desde <c>ui</c>.
     /// </summary>
     private List<Pending>? Remount()
     {
@@ -844,10 +892,11 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         List<Pending> lost = [];
         foreach (Pending next in SnapshotPending().Where(p => !p.Confirmed))
         {
-            if (!Reproject(next))
-            {
-                lost.Add(next);
-            }
+            next.Unprojected = false;
+            if (Reproject(next)) continue;
+            // Lo que ya salió sigue pendiente, como en ConvergeToConfirmed: si el anfitrión lo acepta, entra entonces.
+            if (next.Sent.Task.IsCompletedSuccessfully && next.Sent.Task.Result != Guid.Empty) next.Unprojected = true;
+            else lost.Add(next);
         }
 
         if (lost.Count > 0)

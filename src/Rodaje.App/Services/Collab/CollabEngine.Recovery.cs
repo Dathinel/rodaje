@@ -21,7 +21,13 @@ public sealed partial class CollabEngine
     internal const int MaxSeparatedBytes = 64 * 1024 * 1024;
     // Con los separados (la mitad del registro como mucho) deja sitio a los pendientes y a los que no entraron.
     internal const int MaxBranch = CollabJournal.MaxEntries / 4;
+    internal const int MaxLiveTrail = 1024;
+    // Bajo _m. Los estados por los que pasó lo vivo en esta sala (sus huellas), para reconocer tras un cierre inesperado un archivo guardado antes.
+    private readonly Queue<string> _liveTrail = new();
+    private string? _liveTrailLast;
     private long _separatedBytes;
+    // Bajo _m. Durante la separación se soltó algún paso propio confirmado por el tope de _branch.
+    private bool _branchTrimmed;
     private long? _separation;
     private bool _superseded;
     private int _recovering;
@@ -44,14 +50,29 @@ public sealed partial class CollabEngine
         List<JournalEntry> entries = [.. _pending.Where(p => !p.Confirmed).Select(p => new JournalEntry("pending", p.Patch)),
             .. Unsettled.Items.Select(i => new JournalEntry("unsettled", i.Patch, Reason: i.Reason)),
             .. _branch.Where(e => e.Patch.Author == _room.State.MyKey), .. _separated];
-        // _baseline es lo vivo tras el último paso; se lee sin pasar por ui y puede ir un paso por detrás.
-        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, _baseline?.Hash);
+        // Lo vivo tal como queda tras este paso (lo confirmado con lo propio sin respuesta encima), sin esperar a la interfaz.
+        string? liveHash = _baseline is null ? null : Projected().Hash;
+        if (liveHash is not null && liveHash != _liveTrailLast && Volatile.Read(ref _disposed) == 0)
+        {
+            _liveTrail.Enqueue(_liveTrailLast = liveHash);
+            if (_liveTrail.Count > MaxLiveTrail) _liveTrail.Dequeue();
+        }
+        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, liveHash, _liveTrail.ToArray());
         bool saved = SaveJournal?.Invoke(state) ?? _journal!.Save(state);
         if (!saved && !_persistenceFailed)
             _ = _ui(() => _notice("No se pudo guardar el registro de la sala. Conserva el proyecto abierto y comprueba el espacio y los permisos de su carpeta antes de cerrar.", true));
         _persistenceFailed = !saved;
         if (!saved && Interlocked.Exchange(ref _persistRetryScheduled, 1) == 0) UiTask.Run(RetryPersistAsync());
         return saved;
+    }
+
+    // Bajo _m. Lo confirmado con los pasos propios sin respuesta encima: lo vivo en cuanto la interfaz se pone al día.
+    private SharedState Projected()
+    {
+        Project target = _mirror.Clone();
+        ElementVersions versions = _mirrorVersions.Clone();
+        foreach (Pending p in _pending) _ = PatchApply.TryApply(target, versions, p.Patch);
+        return SharedState.Capture(target);
     }
 
     // Un guardado que falló se reintenta solo con pausas crecientes: Windows retiene el archivo un instante (antivirus,
@@ -204,6 +225,8 @@ public sealed partial class CollabEngine
         {
             _superseded = true;
             branch = [.. _branch.Where(e => e.Seq > (_separation ?? _seq))];
+            if (_branchTrimmed)
+                _ = _ui(() => _notice("Durante el corte se confirmaron más cambios tuyos de los que se guardan. Los más antiguos no están en «Cambios que no entraron». Conserva una copia del proyecto anterior para recuperarlos.", true));
             foreach (JournalEntry entry in branch.Where(e => e.Patch.Author == _room.State.MyKey))
                 Unsettled.Add(entry.Patch, "Otra copia de la sala quedó al mando durante el corte. Este cambio quedó en la copia anterior. Vuelve a entrar y elige conservarlo como uno nuevo o descartarlo.");
             foreach (Pending pending in _pending.Where(p => !p.Confirmed))
@@ -212,6 +235,7 @@ public sealed partial class CollabEngine
                 AddSeparated(entry.Patch);
             _pending.Clear();
             _branch.Clear();
+            _branchTrimmed = false;
             if (!Persist()) _notice("No se pudo guardar «Cambios que no entraron». Conserva el proyecto abierto y comprueba el espacio y los permisos antes de cerrar.", true);
         }
         _ = _ui(() => UnsettledChanged?.Invoke());

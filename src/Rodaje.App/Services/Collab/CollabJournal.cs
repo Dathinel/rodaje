@@ -6,7 +6,7 @@ namespace Rodaje.App.Services.Collab;
 
 internal sealed record JournalEntry(string Kind, Patch Patch, long Seq = 0, string Reason = "");
 internal sealed record JournalState(long Seq, string Snapshot, long? Separation, IReadOnlyList<string> Accepted, IReadOnlyList<JournalEntry> Entries,
-    IReadOnlyList<string>? RecoveryHosts = null, string? LiveHash = null);
+    IReadOnlyList<string>? RecoveryHosts = null, string? LiveHash = null, IReadOnlyList<string>? LiveTrail = null);
 
 /// <summary>Instantánea JSONL acotada. Nunca se modifica el archivo publicado hasta cerrar y vaciar el temporal.</summary>
 internal sealed class CollabJournal(string folder)
@@ -77,7 +77,14 @@ internal sealed class CollabJournal(string folder)
             }
             // Opcional: un registro de una versión anterior no lo trae.
             string? liveHash = h.TryGetProperty("liveHash", out JsonElement live) && live.ValueKind == JsonValueKind.String && live.GetString() is { Length: <= 128 } hash ? hash : null;
-            return new JournalState(seq, snapshot, separation, accepted, entries, recoveryHosts, liveHash);
+            List<string> liveTrail = [];
+            if (h.TryGetProperty("liveTrail", out JsonElement trail))
+                foreach (JsonElement item in trail.EnumerateArray())
+                {
+                    if (liveTrail.Count >= CollabEngine.MaxLiveTrail || item.GetString() is not { Length: <= 128 } past) throw new InvalidDataException();
+                    liveTrail.Add(past);
+                }
+            return new JournalState(seq, snapshot, separation, accepted, entries, recoveryHosts, liveHash, liveTrail);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException
             or KeyNotFoundException or FormatException or ArgumentException or OverflowException)
@@ -112,6 +119,12 @@ internal sealed class CollabJournal(string folder)
                     foreach (string key in state.RecoveryHosts ?? []) writer.WriteStringValue(key);
                     writer.WriteEndArray();
                     if (state.LiveHash is { } liveHash) writer.WriteString("liveHash", liveHash);
+                    if (state.LiveTrail is { Count: > 0 } liveTrail)
+                    {
+                        writer.WriteStartArray("liveTrail");
+                        foreach (string past in liveTrail) writer.WriteStringValue(past);
+                        writer.WriteEndArray();
+                    }
                     writer.WriteEndObject();
                 }
                 file.WriteByte((byte)'\n');
