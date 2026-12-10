@@ -356,7 +356,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         {
             // Se deshizo (lo vivo volvió a lo confirmado) antes de salir: no se manda lo que la persona ya no ve.
             pending.Sent.TrySetResult(Guid.Empty);
-            _presence.Done(pending.Keys);
+            Done(pending);
             return;
         }
 
@@ -380,7 +380,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             if (dropped)
             {
                 pending.Sent.TrySetResult(Guid.Empty);
-                _presence.Done(pending.Keys);
+                Done(pending);
                 return;
             }
 
@@ -617,6 +617,21 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }));
     }
 
+    /// <summary>
+    /// Terminó un paso propio: sus reservas se sueltan salvo las que lleve otro paso que sigue sin respuesta (el anfitrión
+    /// rechazaría su carga si «proyecto» se soltara antes de que saliera).
+    /// </summary>
+    private void Done(Pending done)
+    {
+        string[] free;
+        lock (_m)
+        {
+            free = [.. done.Keys.Except(_pending.Where(p => p != done && !p.Confirmed).SelectMany(p => p.Keys))];
+        }
+
+        _presence.Done(free);
+    }
+
     private List<Pending> SnapshotPending()
     {
         lock (_m)
@@ -643,7 +658,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         if (own is not null)
         {
             // Lo propio ya está en lo vivo: solo se confirma.
-            _presence.Done(own.Keys);
+            Done(own);
             if (own.IsUndo)
             {
                 _history.CommitUndo();
@@ -778,7 +793,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             }
         }
 
-        _presence.Done(pending.Keys);
+        Done(pending);
         SaveUnsettled(pending.Patch, unsettledReason ?? "El envío del cambio no se pudo completar. Puedes conservarlo como un cambio nuevo o descartarlo.");
         if (Remount() is not { } lost)
         {
@@ -821,7 +836,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
             foreach (Pending p in lost)
             {
-                _presence.Done(p.Keys);
+                Done(p);
                 SaveUnsettled(p.Patch, "Este cambio dependía de otro que no entró. Puedes conservarlo como un cambio nuevo o descartarlo.");
             }
         }

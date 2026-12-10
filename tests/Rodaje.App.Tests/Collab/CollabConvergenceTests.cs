@@ -194,4 +194,42 @@ public sealed class CollabConvergenceTests
         await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi() && !ClipOf(host.Live, "c3").Enabled, "mismo estado compartido");
         Assert.Empty(guest.Desyncs);
     }
+
+    [SalaFact]
+    public async Task La_reserva_del_proyecto_no_se_suelta_mientras_otro_cambio_propio_la_necesita()
+    {
+        // Defecto 4: al confirmarse el primer cambio global se soltaba «proyecto» aunque el segundo ya la había pedido y
+        // aún no había salido; el anfitrión lo rechazaba por «reserva».
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        string me = guest.Room.State.MyKey;
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("uno")), "Marcador uno");
+        await CollabHarness.Until(() => held.Count == 1, "la confirmación del primero retenida");
+
+        // El segundo ya tiene su respuesta de reserva pero su carga aún no ha salido.
+        TaskCompletionSource reserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.Engine.EnsureReservations = async (keys, ct) =>
+        {
+            ReservationBlock? block = await guest.Presence.EnsureAsync(keys, ct);
+            reserved.TrySetResult();
+            await release.Task.WaitAsync(ct);
+            return block;
+        };
+        await guest.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("dos", 2)), "Marcador dos");
+        await reserved.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "Marcador uno", "el primero confirmado");
+        await Task.Delay(500);   // tiempo de sobra para que un «soltar» llegara al anfitrión
+        Assert.Equal(me, host.Room.Reservations.GetValueOrDefault(PatchReservations.Project));
+
+        release.TrySetResult();
+        await CollabHarness.Until(() => host.Live.Sequences[0].Markers.Any(m => m.Id == "dos"), "el segundo marcador en el anfitrión");
+        await CollabHarness.Until(() => !host.Room.Reservations.ContainsKey(PatchReservations.Project), "la reserva suelta al confirmarse el último");
+        Assert.Empty(guest.Engine.Unsettled.Items);
+        Assert.Empty(guest.Notices);
+    }
 }

@@ -422,7 +422,7 @@ public sealed partial class CollabEngine
             Pending? pending = _pending.FirstOrDefault(p => p.Patch.Id == patch.Id);
             if (pending is null) return;
             _pending.Remove(pending);
-            _presence.Done(pending.Keys);
+            Done(pending);
             Persist();
         }
         // Una carga repetida se confirma sin volver a aplicar el efecto sobre lo vivo.
@@ -452,7 +452,7 @@ public sealed partial class CollabEngine
                     if (!ResetToConfirmed()) return;
                     foreach (Pending pending in _pending.ToArray())
                     {
-                        if (IsReflected(pending.Patch)) { _pending.Remove(pending); _presence.Done(pending.Keys); continue; }
+                        if (IsReflected(pending.Patch)) { _pending.Remove(pending); Done(pending); continue; }
                         // Conserva el parche exacto y su id: no se rebasa silenciosamente una edición antigua.
                         if (!PatchApply.TryApply(_live, _liveVersions, pending.Patch).IsAccepted)
                         {
