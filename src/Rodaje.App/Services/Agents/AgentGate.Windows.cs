@@ -1,3 +1,4 @@
+using Rodaje.App.Services.Crashes;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -166,7 +167,7 @@ internal sealed class AgentGate : IAsyncDisposable
                     continue;
                 }
 
-                _ = ServeAsync(pipe);
+                UiTask.Run(ServeAsync(pipe));
                 pipe = null;
             }
         }
@@ -220,15 +221,25 @@ internal sealed class AgentGate : IAsyncDisposable
         });
         host.Register("consultar", (call, cancel) => CallAsync(call, cancel, query: true));
         host.Register("ejecutar", (call, cancel) => CallAsync(call, cancel, query: false));
-        _ = Task.Delay(AuthTimeout, connection.Token).ContinueWith(
-            t =>
+        UiTask.Run(RequireAuthAsync());
+
+        async Task RequireAuthAsync()
+        {
+            try
             {
-                if (!t.IsCanceled && !state.Authenticated)
-                {
-                    Cut(connection, TimeSpan.Zero);
-                }
-            },
-            TaskScheduler.Default);
+                await Task.Delay(AuthTimeout, connection.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+                return; // La conexión terminó antes del plazo.
+            }
+
+            if (!state.Authenticated)
+            {
+                Cut(connection, TimeSpan.Zero);
+            }
+        }
+
         try
         {
             await host.RunAsync(pipe, connection.Token).ConfigureAwait(false);

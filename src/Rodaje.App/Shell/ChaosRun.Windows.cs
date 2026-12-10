@@ -300,7 +300,7 @@ internal static partial class ChaosRun
         {
             _agent ??= new AgentDispatcher(Session, window.Settings, new AgentPaths([]), action =>
             {
-                if (!window.DispatcherQueue.TryEnqueue(() => action())) throw new InvalidOperationException("La ventana se está cerrando.");
+                if (!window.DispatcherQueue.RunLater(action)) throw new InvalidOperationException("La ventana se está cerrando.");
             }, AgentCatalog.Orders);
             JsonObject sequence = await _agent.ExecuteAsync("secuencia");
             JsonObject state = await _agent.ExecuteAsync("estado");

@@ -32,6 +32,9 @@ public sealed partial class AsyncSafetyTests
     {
         ["Rodaje.App/Views/Relink/RelinkDialog.cs"] = (1, "s_reopen es un Func<Task>: ReopenAsync devuelve la tarea a quien la espera."),
         ["Rodaje.Modules.Protocol/ModuleHost.cs"] = (1, "new Task<Task>(async …): se arranca después y se espera con Unwrap."),
+        ["Rodaje.App/Services/Agents/AgentCatalog.Exportar.cs"] = (1, "AgentOrder.Run es un Func<…, Task<JsonObject>>: el despachador espera la tarea."),
+        ["Rodaje.App/Services/Agents/AgentCatalog.Medios.cs"] = (1, "AgentOrder.Run es un Func<…, Task<JsonObject>>: el despachador espera la tarea."),
+        ["Rodaje.App/Services/Agents/AgentCatalog.Proyecto.cs"] = (3, "AgentOrder.Run es un Func<…, Task<JsonObject>>: el despachador espera la tarea."),
     };
 
     // Llamadas que reciben una lambda async como Func<…Task> (la tarea no se pierde).
