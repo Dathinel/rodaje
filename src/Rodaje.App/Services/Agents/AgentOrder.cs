@@ -35,7 +35,12 @@ internal interface IAgentPaths
 }
 
 /// <summary>Con qué corre una consulta o una acción. Siempre en el hilo de la interfaz.</summary>
-internal sealed record AgentRunContext(EditorSession Session, AppSettings Settings, IAgentPaths Paths, bool Confirmed);
+internal sealed record AgentRunContext(EditorSession Session, AppSettings Settings, IAgentPaths Paths, bool Confirmed)
+{
+    public AgentJobs Jobs { get; init; } = new();
+    public Views.Export.IExportRunner? ExportRunner { get; init; }
+    public Func<string, CancellationToken, Rodaje.Media.Export.ExportReport>? InspectExport { get; init; }
+}
 
 /// <summary>
 /// Una orden del catálogo (docs/api-agentes.md). Las de edición dan <see cref="Build"/>; las consultas y las acciones,

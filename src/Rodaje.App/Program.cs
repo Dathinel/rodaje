@@ -43,18 +43,23 @@ internal static partial class Program
     {
         if (args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
         {
+            using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
             try
             {
-                using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-                using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
-                using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
                 Console.SetOut(error);
                 Console.SetError(error);
-                return AgentCli.RunAsync(args, input, output, error).GetAwaiter().GetResult();
+                AgentCli.Options? background = null;
+                int code = AgentCli.RunAsync(args, input, output, error, background: options => background = options).GetAwaiter().GetResult();
+                if (background is null) return code;
+                // El hilo STA que entró en Main arranca WinUI; los hijos heredan NUL, no la salida JSON.
+                using var silence = new AgentCliOutput();
+                return RunApplication([], new(background, input, output, error));
             }
             catch (Exception)
             {
-                return AgentCli.InternalFailure(Console.Out, Console.Error);
+                return AgentCli.InternalFailure(output, error);
             }
         }
 
@@ -65,7 +70,7 @@ internal static partial class Program
 
     // El JIT tampoco debe resolver tipos de WinUI cuando solo se pide el cliente.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunApplication(string[] args)
+    private static int RunApplication(string[] args, AgentCli.BackgroundRun? cliRun = null)
     {
         InitializeWindowsAppSdk();
         Metrics.Milestone("main");
@@ -90,7 +95,7 @@ internal static partial class Program
         InstallCrashReporting();
         try
         {
-            AppOptions options = AppOptions.Parse(args);
+            AppOptions options = AppOptions.Parse(args) with { CliRun = cliRun };
             if (options.ChaosSeed is not null || options.ScriptPath is not null)
             {
                 // El caos no deja rastro fuera de su carpeta: sin RODAJE_DATOS escribiría en los datos del usuario.
@@ -107,7 +112,7 @@ internal static partial class Program
                 AppendErrorFile("autoprueba: la versión del informe de fallos es «?» (falta AssemblyInformationalVersionAttribute en el exe).");
             }
 
-            var settings = new SettingsStore(SettingsStore.DefaultPath);
+            var settings = new SettingsStore(SettingsStore.DefaultPath) { ReadOnly = cliRun is not null };
             string? settingsWarning = settings.Load();
             Metrics.Milestone("ajustes");
             if (OperatingSystem.IsWindowsVersionAtLeast(7))
@@ -142,6 +147,7 @@ internal static partial class Program
             StartupSplash.Close();
             AppendErrorFile(ex.ToString());
             Crashes.Write(CrashKind.Startup, ex, fatal: true);
+            if (cliRun is not null) return AgentCli.InternalFailure(cliRun.Output, cliRun.Error);
             return 3;
         }
 

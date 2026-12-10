@@ -33,6 +33,6 @@ internal sealed class AgentPaths(IEnumerable<string> folders) : IAgentPaths
             return full;
         }
 
-        throw new AgentException(AgentErrorCodes.OutsideFolder, $"«{full}» no está en una carpeta autorizada para agentes.");
+        throw new AgentException(AgentErrorCodes.OutsideFolder, $"«{full}» no está en una carpeta autorizada para agentes. Autorízala en Preferencias › Agentes o, sin Rodaje abierto, con --carpeta.");
     }
 }

@@ -7,9 +7,10 @@ internal static partial class AgentCatalog
 
     public static IReadOnlyList<AgentOrder> Orders { get; } = Array.AsReadOnly<AgentOrder>(
     [
-        StateOrder(), SequenceOrder(), OrdersOrder(), NewProjectOrder(), OpenProjectOrder(), SaveProjectOrder(),
+        StateOrder(), SequenceOrder(), OrdersOrder(), EffectsOrder(), NewProjectOrder(), OpenProjectOrder(), SaveProjectOrder(),
         ImportOrder(), RemoveMediaOrder(), AppendOrder(), SplitOrder(), TrimOrder(), MoveOrder(), DeleteOrder(),
-        TransitionOrder(), AddEffectOrder(), ParameterOrder(), TitleOrder(), ExportOrder(), UndoOrder(), RedoOrder(),
+        TransitionOrder(), AddEffectOrder(), ParameterOrder(), TitleOrder(), ExportOrder(),
+        JobStateOrder(), JobsOrder(), CancelJobOrder(), UndoOrder(), RedoOrder(),
     ]);
 
     public static AgentOrder? Find(string name) => Orders.FirstOrDefault(o => o.Name == name);

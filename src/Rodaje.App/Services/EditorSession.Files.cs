@@ -159,6 +159,13 @@ public sealed partial class EditorSession
     /// <summary>Guarda en el archivo del proyecto; si nunca se guardó, pregunta dónde.</summary>
     public Task<bool> SaveAsync() => FilePath is { } path ? SaveToAsync(path) : SaveAsAsync();
 
+    /// <summary>Para los agentes: si el archivo del proyecto cambió en disco desde que se abrió o guardó aquí.</summary>
+    internal async Task<bool> ChangedOnDiskAsync() =>
+        FilePath is { } path && await _diskWrite is { } known && LastWriteOf(path) is { } onDisk && onDisk != known;
+
+    /// <summary>Para los agentes, ya confirmado: guarda encima aunque el archivo haya cambiado fuera.</summary>
+    internal Task<bool> SaveOverAsync() => SaveToAsync(FilePath!, overwrite: true);
+
     /// <summary>Guarda en otro archivo (sin ruta, se pregunta) y desde entonces el proyecto es ese archivo.</summary>
     public async Task<bool> SaveAsAsync(string? path = null)
     {

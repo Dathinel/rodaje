@@ -80,6 +80,7 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
 
     public void ProjectSavedAs(string path)
     {
+        if (settings.ReadOnly) return;
         FileDialogFolderPolicy.RememberSave(settings.Current, SaveDialogKind.Project, path);
         Remember(path, project: true, updateOpen: false);
     }

@@ -20,7 +20,8 @@ internal static partial class AgentCatalog
         {
             if (!allowed.Contains(property.Name, StringComparer.Ordinal) || !seen.Add(property.Name))
             {
-                throw ArgumentsError($"El argumento «{property.Name}» sobra o está repetido.");
+                throw ArgumentsError($"El argumento «{property.Name}» sobra o está repetido. "
+                    + (allowed.Length == 0 ? "No admite argumentos." : $"Admite: {string.Join(", ", allowed)}."));
             }
         }
     }

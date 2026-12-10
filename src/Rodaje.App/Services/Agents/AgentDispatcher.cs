@@ -23,6 +23,17 @@ internal sealed class AgentDispatcher(
     // Los pasos del historial que puso el agente: «deshacer» solo toca estos.
     private readonly ConditionalWeakTable<ICommand, object> _own = [];
 
+    // La ventana puede cerrar sus trabajos sin depender de la puerta ni de una conexión concreta.
+    private static readonly ConditionalWeakTable<EditorSession, AgentJobs> SessionJobs = new();
+    public AgentJobs Jobs => SessionJobs.GetValue(session, _ => new AgentJobs(Note));
+    public Views.Export.IExportRunner? ExportRunner { get; init; }
+    public Func<string, CancellationToken, Rodaje.Media.Export.ExportReport>? InspectExport { get; init; }
+
+    public static int ActiveJobs(EditorSession session) => SessionJobs.TryGetValue(session, out AgentJobs? jobs) && jobs.IsRunning ? 1 : 0;
+
+    public static Task CloseJobsAsync(EditorSession session) => SessionJobs.TryGetValue(session, out AgentJobs? jobs)
+        ? jobs.CloseAsync() : Task.CompletedTask;
+
     /// <summary>Cuánto puede tardar la interfaz en empezar una orden. Si vence antes, la orden no se hace.</summary>
     public TimeSpan StartTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -66,7 +77,7 @@ internal sealed class AgentDispatcher(
     private async Task<JsonObject> RunAsync(string name, JsonElement arguments, bool simulate, bool confirm, string? project, CancellationToken cancellationToken)
     {
         AgentOrder order = orders.FirstOrDefault(o => o.Name == name)
-            ?? throw new AgentException(AgentErrorCodes.UnknownOrder, $"No existe la orden «{name}».");
+            ?? throw new AgentException(AgentErrorCodes.UnknownOrder, $"No existe la orden «{name}». Pide «ordenes» para ver el catálogo.");
         if (arguments.ValueKind != JsonValueKind.Object)
         {
             throw new AgentException(AgentErrorCodes.Arguments, "Los argumentos tienen que ser un objeto JSON.");
@@ -108,7 +119,10 @@ internal sealed class AgentDispatcher(
         }
     }
 
-    private AgentRunContext Context(bool confirmed) => new(session, settings, paths, confirmed);
+    private AgentRunContext Context(bool confirmed) => new(session, settings, paths, confirmed)
+    {
+        Jobs = Jobs, ExportRunner = ExportRunner, InspectExport = InspectExport,
+    };
 
     /// <summary>Anota en el registro algo que no es una orden (una conexión negada, por ejemplo).</summary>
     public void Note(string what, string result) => audit?.Write(what, null, false, result);

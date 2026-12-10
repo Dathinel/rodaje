@@ -22,6 +22,8 @@ public sealed class SettingsStore
 
     public string Path { get; }
 
+    public bool ReadOnly { get; init; }
+
     public AppSettings Current { get; private set; } = new();
 
     /// <summary>
@@ -63,7 +65,7 @@ public sealed class SettingsStore
             return $"No se pudieron leer los ajustes ({ex.Message}); se usan los de fábrica.";
         }
 
-        string? aside = AppDataPaths.SetAside(Path, ".dañado");
+        string? aside = ReadOnly ? null : AppDataPaths.SetAside(Path, ".dañado");
         return "El archivo de ajustes estaba dañado; se usan los de fábrica" + (aside is null ? "." : $" y el archivo quedó en {aside}.");
     }
 
@@ -72,6 +74,7 @@ public sealed class SettingsStore
     /// <summary>Guarda solo si algo cambió desde lo último que se leyó o escribió; <c>true</c> si escribió.</summary>
     public bool SaveIfChanged(bool force = false)
     {
+        if (ReadOnly) return false;
         Current.Normalize();
         string text = JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings);
         if (!force && text == _written)

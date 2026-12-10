@@ -14,7 +14,8 @@ internal static class AgentCli
     internal const string PipePrefix = "Rodaje.Agentes.";
 
     public static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output, TextWriter error, string? dataRoot = null,
-        TimeSpan? pingInterval = null, TimeSpan? silenceTimeout = null, TimeSpan? connectTimeout = null)
+        TimeSpan? pingInterval = null, TimeSpan? silenceTimeout = null, TimeSpan? connectTimeout = null,
+        Action<Options>? background = null)
     {
         List<Instance> instances = [];
         try
@@ -28,6 +29,12 @@ internal static class AgentCli
             if (!options.Batch && !options.List)
             {
                 CheckSize(options.Order!.ToJsonString());
+            }
+            if (options.InBackground)
+            {
+                if (background is null) return InternalFailure(output, error);
+                background(options);
+                return 0;
             }
             instances = Discover(dataRoot ?? AppDataPaths.Root);
             if (options.List)
@@ -83,37 +90,7 @@ internal static class AgentCli
                 }
             }
 
-            if (!options.Batch)
-            {
-                return await Execute(options.Order!).ConfigureAwait(false);
-            }
-
-            int exit = 0;
-            while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
-            {
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-
-                int code;
-                try
-                {
-                    code = await Execute(ParseOrder(line)).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is JsonException or UsageException)
-                {
-                    code = Fail(2, "uso", "La línea del lote no es una orden JSON válida.");
-                }
-
-                exit = Math.Max(exit, code);
-                if (code == 3 || (code != 0 && !options.Continue))
-                {
-                    break;
-                }
-            }
-
-            return exit;
+            return await RunOrdersAsync(options, input, Execute, Fail).ConfigureAwait(false);
 
             async Task<int> Execute(JsonObject order)
             {
@@ -125,16 +102,8 @@ internal static class AgentCli
                     return Fail(1, "no-simulable", "Solo se pueden simular órdenes de edición.");
                 }
 
-                JsonObject parameters = new() { [query ? "que" : "orden"] = name, ["args"] = order["args"]?.DeepClone() ?? new JsonObject() };
-                if (!query)
-                {
-                    parameters["simular"] = order["simular"]?.DeepClone();
-                    parameters["confirmar"] = order["confirmar"]?.DeepClone();
-                }
-
+                JsonObject parameters = Parameters(order, query);
                 string function = query ? "consultar" : "ejecutar";
-                // El marco también cuenta: reservar el id más largo evita desbordar al crecer el lote.
-                CheckSize(new JsonObject { ["type"] = "invoke", ["id"] = long.MaxValue, ["function"] = function, ["parameters"] = parameters.DeepClone() }.ToJsonString());
                 if (client.Completion.IsCompleted)
                 {
                     return Fail(3, "sin-puerta", "La puerta se cerró antes de enviar la orden.");
@@ -176,7 +145,7 @@ internal static class AgentCli
         }
         catch (Exception ex) when (ex is JsonException or UsageException)
         {
-            return Fail(2, "uso", "Uso: --cli <orden> [--args <objeto JSON>] [--simular] [--confirmar] [--instancia <pid>], --cli --lote [--seguir] [--instancia <pid>], o --cli --instancias.");
+            return Fail(2, "uso", (ex is UsageException { Message: var why } ? why + " " : "") + "Uso: --cli <orden> [--args <objeto JSON>] [--simular] [--confirmar] [--instancia <pid>], --cli --lote [--seguir] [--instancia <pid>], o --cli --instancias; sin Rodaje abierto, añade --proyecto <archivo.rodaje> o --carpeta <dir>.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ModuleException or OperationCanceledException or TimeoutException or System.ComponentModel.Win32Exception)
         {
@@ -224,6 +193,70 @@ internal static class AgentCli
                 throw new ClientException();
             }
         }
+    }
+
+    internal static async Task<int> RunOrdersAsync(Options options, TextReader input, Func<JsonObject, Task<int>> execute,
+        Func<int, string, string, int> fail)
+    {
+        if (!options.Batch) return await Execute(options.Order!).ConfigureAwait(false);
+        int exit = 0;
+        while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            int code;
+            try { code = await Execute(ParseOrder(line)).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is JsonException or UsageException)
+            {
+                code = fail(2, "uso", "La línea del lote no es una orden JSON válida." + (ex is UsageException { Message: var why } ? " " + why : ""));
+            }
+            exit = Math.Max(exit, code);
+            if (code == 3 || (code != 0 && !options.Continue)) break;
+        }
+        return exit;
+
+        async Task<int> Execute(JsonObject order)
+        {
+            try { return await execute(order).ConfigureAwait(false); }
+            catch (UsageException) { return fail(2, "uso", "La orden supera 1 MiB."); }
+        }
+    }
+
+    private static JsonObject Parameters(JsonObject order, bool query)
+    {
+        JsonObject parameters = new() { [query ? "que" : "orden"] = order["orden"]!.DeepClone(), ["args"] = order["args"]?.DeepClone() ?? new JsonObject() };
+        if (!query)
+        {
+            parameters["simular"] = order["simular"]?.DeepClone();
+            parameters["confirmar"] = order["confirmar"]?.DeepClone();
+        }
+        // También en el proceso local se reserva el mismo marco que en la puerta.
+        CheckSize(new JsonObject { ["type"] = "invoke", ["id"] = long.MaxValue,
+            ["function"] = query ? "consultar" : "ejecutar", ["parameters"] = parameters.DeepClone() }.ToJsonString());
+        return parameters;
+    }
+
+    internal static async Task<int> ExecuteLocalAsync(AgentDispatcher dispatcher, JsonObject order, TextWriter output, TextWriter error)
+    {
+        string name = order["orden"]!.GetValue<string>();
+        bool query = dispatcher.Orders.Any(o => o.Name == name && o.Kind == AgentOrderKind.Query);
+        JsonObject parameters = Parameters(order, query);
+        try
+        {
+            JsonObject result = await dispatcher.ExecuteAsync(name, Element(parameters["args"]!.AsObject()),
+                order["simular"]?.GetValue<bool>() == true, order["confirmar"]?.GetValue<bool>() == true).ConfigureAwait(false);
+            output.WriteLine(new JsonObject { ["ok"] = true, ["resultado"] = result }.ToJsonString());
+            output.Flush();
+            return 0;
+        }
+        catch (AgentException ex) { return Failure(output, error, 1, ex.Code, ex.Message); }
+    }
+
+    internal static int Failure(TextWriter output, TextWriter error, int code, string name, string message)
+    {
+        output.WriteLine(new JsonObject { ["ok"] = false, ["error"] = new JsonObject { ["codigo"] = name, ["mensaje"] = message } }.ToJsonString());
+        output.Flush();
+        error.WriteLine(message);
+        return code;
     }
 
     internal static int InternalFailure(TextWriter output, TextWriter error)
@@ -306,14 +339,16 @@ internal static class AgentCli
     {
         bool cli = false, batch = false, list = false, keepGoing = false;
         int? pid = null;
+        string? project = null;
+        List<string> folders = [];
         JsonObject order = new();
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
-            if (arg.StartsWith("--", StringComparison.Ordinal) && !seen.Add(arg))
+            if (arg.StartsWith("--", StringComparison.Ordinal) && !seen.Add(arg) && !arg.Equals("--carpeta", StringComparison.OrdinalIgnoreCase))
             {
-                throw new UsageException();
+                throw new UsageException($"La opción «{arg}» está repetida.");
             }
 
             switch (arg.ToLowerInvariant())
@@ -324,12 +359,29 @@ internal static class AgentCli
                 case "--seguir": keepGoing = true; break;
                 case "--simular": order["simular"] = true; break;
                 case "--confirmar": order["confirmar"] = true; break;
-                case "--args":
-                    if (++i == args.Length) throw new UsageException();
-                    CheckSize(args[i]);
-                    if (JsonNode.Parse(args[i]) is not JsonObject arguments)
+                case "--proyecto":
+                case "--carpeta":
+                    if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-')) throw new UsageException($"Falta la ruta de {arg}.");
+                    string path;
+                    try { path = Path.GetFullPath(args[i]); }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { throw new UsageException($"La ruta de {arg} no es válida."); }
+                    if (arg.Equals("--proyecto", StringComparison.OrdinalIgnoreCase)) project = path;
+                    else
                     {
-                        throw new UsageException();
+                        if (!Directory.Exists(path)) throw new UsageException("No existe la carpeta de --carpeta.");
+                        folders.Add(path);
+                    }
+                    break;
+                case "--args":
+                    if (++i == args.Length) throw new UsageException("Falta el objeto JSON de --args.");
+                    CheckSize(args[i]);
+                    // El texto de --args no se repite en el mensaje: puede llevar rutas.
+                    JsonNode? parsed;
+                    try { parsed = JsonNode.Parse(args[i]); }
+                    catch (JsonException) { parsed = null; }
+                    if (parsed is not JsonObject arguments)
+                    {
+                        throw new UsageException("--args no es un objeto JSON válido; si el shell se come las comillas, manda la orden por --lote.");
                     }
 
                     order["args"] = arguments;
@@ -337,7 +389,7 @@ internal static class AgentCli
                 case "--instancia":
                     if (++i == args.Length || !int.TryParse(args[i], NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value <= 0)
                     {
-                        throw new UsageException();
+                        throw new UsageException("--instancia pide el número de proceso de un Rodaje abierto.");
                     }
 
                     pid = value;
@@ -345,7 +397,7 @@ internal static class AgentCli
                 default:
                     if (arg.StartsWith('-') || string.IsNullOrWhiteSpace(arg) || order.ContainsKey("orden"))
                     {
-                        throw new UsageException();
+                        throw new UsageException(arg.StartsWith('-') ? $"Opción desconocida «{arg}»." : "Solo se admite una orden por llamada; para varias, --lote.");
                     }
 
                     order["orden"] = arg;
@@ -356,10 +408,11 @@ internal static class AgentCli
         if (!cli || (list && (batch || keepGoing || pid is not null || order.Count != 0)) ||
             (batch && order.Count != 0) || (!batch && keepGoing) || (!batch && !list && !order.ContainsKey("orden")))
         {
-            throw new UsageException();
+            throw new UsageException(!cli || batch || list || keepGoing ? "Esas opciones no van juntas." : "Falta la orden.");
         }
 
-        return new(batch, list, keepGoing, pid, order);
+        if ((project is not null || folders.Count > 0) && (pid is not null || list)) throw new UsageException("--proyecto y --carpeta trabajan sin Rodaje abierto: no van con --instancia ni --instancias.");
+        return new(batch, list, keepGoing, pid, order, project, folders);
     }
 
     private static JsonObject ParseOrder(string text)
@@ -383,11 +436,11 @@ internal static class AgentCli
             };
             if (!valid || !seen.Add(property.Name))
             {
-                throw new UsageException();
+                throw new UsageException($"El campo «{property.Name}» no se admite, está repetido o no tiene el tipo esperado.");
             }
         }
 
-        return seen.Contains("orden") ? JsonNode.Parse(text)!.AsObject() : throw new UsageException();
+        return seen.Contains("orden") ? JsonNode.Parse(text)!.AsObject() : throw new UsageException("Falta el campo «orden».");
     }
 
     private static List<Instance> Discover(string root)
@@ -434,7 +487,11 @@ internal static class AgentCli
     }
 
     private sealed record Instance(int Pid, int ApiVersion, string Pipe, string Token);
-    private sealed record Options(bool Batch, bool List, bool Continue, int? Pid, JsonObject? Order);
-    private sealed class UsageException : Exception;
+    internal sealed record Options(bool Batch, bool List, bool Continue, int? Pid, JsonObject? Order, string? Project, IReadOnlyList<string> Folders)
+    {
+        public bool InBackground => Project is not null || Folders.Count > 0;
+    }
+    internal sealed record BackgroundRun(Options Options, TextReader Input, TextWriter Output, TextWriter Error);
+    private sealed class UsageException(string message = "") : Exception(message);
     private sealed class ClientException : Exception;
 }
