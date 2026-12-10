@@ -474,6 +474,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         Patch? patch = null;
         string? desync = null;
         bool duplicate = false;
+        bool settled = false;
         lock (_m)
         {
             if (!_started)
@@ -523,6 +524,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
                             if (!duplicate)
                             {
                                 RememberAccepted(patch.Id);
+                                // Un paso apartado que al final entró ya no se ofrece: «Conservar» lo duplicaría.
+                                settled = Unsettled.Remove(patch.Id);
                                 if (_separation is not null)
                                 {
                                     // La separación no se cierra sola: se conservan los últimos y el más antiguo sale, en
@@ -550,6 +553,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             return;
         }
 
+        if (settled) _ = _ui(() => UnsettledChanged?.Invoke());
         Patch ordered1 = patch;
         if (duplicate)
         {
@@ -874,14 +878,18 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     {
         lock (_m)
         {
-            foreach (Pending pending in _pending.Where(p => !p.Confirmed))
+            // Lo que ya salió sigue pendiente: el anfitrión aún puede aceptarlo y su confirmación tiene que encontrarlo aquí
+            // como propio. Si ya no cabe sobre lo confirmado, Remount lo aparta.
+            foreach (Pending pending in _pending.Where(p => !p.Confirmed && !(p.Sent.Task.IsCompletedSuccessfully && p.Sent.Task.Result != Guid.Empty)).ToArray())
+            {
+                _pending.Remove(pending);
                 SaveUnsettled(pending.Patch, "Otra persona cambió lo mismo. Puedes conservar tu cambio como uno nuevo o descartarlo.");
-            _pending.Clear();
+            }
             _generation++;   // los envíos que esperaban una reserva ya no salen (revisión B12, hallazgo 6)
             Persist();
         }
 
-        if (ResetToConfirmed())
+        if (Remount() is not null)
         {
             _liveChanged();
         }

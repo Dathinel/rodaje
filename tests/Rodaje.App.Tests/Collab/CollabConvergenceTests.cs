@@ -232,4 +232,46 @@ public sealed class CollabConvergenceTests
         Assert.Empty(guest.Engine.Unsettled.Items);
         Assert.Empty(guest.Notices);
     }
+
+    [SalaFact]
+    public async Task Un_choque_no_aparta_lo_que_ya_salio_y_su_confirmacion_entra_como_propia()
+    {
+        // Defecto 5: el choque mandaba a «Cambios que no entraron» también lo ya enviado; el anfitrión lo aceptaba, entraba
+        // como ajeno (sin deshacer) y «Conservar» lo duplicaba.
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        await host.Edit(p => p.Sequences[0].Name = "De Ana", "Renombrar secuencia");
+        await CollabHarness.Until(() => held.Count == 1, "el cambio de Ana retenido en el invitado");
+
+        // P2 (apagar c3) sale y el anfitrión lo ordena; P1 (renombrar la secuencia) se queda esperando su reserva.
+        guest.Engine.EnsureReservations = async (keys, ct) =>
+        {
+            if (keys.Contains(PatchReservations.Project)) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return await guest.Presence.EnsureAsync(keys, ct);
+        };
+        await guest.Edit(p => ClipOf(p, "c3").Enabled = false, "Apagar c3");
+        await CollabHarness.Until(() => held.Count == 2, "P2 ordenado por el anfitrión");
+        await guest.Edit(p => p.Sequences[0].Name = "De Luis", "Renombrar a mi manera");
+
+        Assert.True(held.TryDequeue(out Ordenado? fromAna));
+        guest.Engine.Apply(fromAna);
+        await CollabHarness.Until(() => guest.Engine.Unsettled.Items.Count > 0, "el choque con el cambio de Ana");
+        await guest.Ui.Post(() => { });
+        Assert.Equal(["Renombrar a mi manera"], guest.Engine.Unsettled.Items.Select(i => i.Description));
+        Assert.False(await guest.ClipEnabled("c3"), "lo ya enviado sigue en lo vivo");
+        string sentId = "";
+        await guest.Ui.Post(() => sentId = PatchWire.TryParse(held.First().Datos.GetRawText()).Patch!.Id);
+
+        guest.ReleaseHeld();
+        await CollabHarness.Until(() => guest.Engine.UndoDescription == "Apagar c3", "P2 confirmado como paso propio que se puede deshacer");
+        Assert.DoesNotContain(guest.Engine.Unsettled.Items, i => i.Id == sentId);
+        bool kept = true;
+        await guest.Ui.Post(() => kept = guest.Engine.KeepUnsettled(sentId));
+        Assert.False(kept);
+        Assert.DoesNotContain(guest.Live.Sequences[0].VideoTracks, t => t.Name == "Cambios recuperados");
+        await CollabHarness.Until(() => host.HashOnUi() == guest.HashOnUi() && !ClipOf(host.Live, "c3").Enabled, "mismo estado compartido");
+        Assert.Empty(guest.Desyncs);
+    }
 }
