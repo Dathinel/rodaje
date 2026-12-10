@@ -1,5 +1,6 @@
 using Rodaje.App.Services;
 using Rodaje.App.Services.Agents;
+using Rodaje.App.Views.Inspector;
 using Rodaje.Media;
 
 namespace Rodaje.App.Shell;
@@ -21,7 +22,7 @@ internal static class ScriptRun
             string output = Path.GetFullPath(EnvironmentVariables.Read("RODAJE_GUION_SALIDA") ?? Path.Combine(root, "salida"));
             Directory.CreateDirectory(output);
             dispatcher = new AgentDispatcher(window.Session, window.Settings, new AgentPaths([media, output]),
-                action => window.DispatcherQueue.TryEnqueue(() => action()), AgentCatalog.Orders, new AgentAudit(root));
+                action => window.DispatcherQueue.RunLater(action), AgentCatalog.Orders, new AgentAudit(root));
             using var reader = File.OpenText(scriptPath);
             AgentScriptReport report = await new AgentScript(dispatcher, media, output).RunAsync(reader, step => log.WriteLine(step.ToString()));
             Program.ExitCode = report.ExitCode;

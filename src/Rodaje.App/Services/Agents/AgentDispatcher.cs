@@ -1,3 +1,4 @@
+using Rodaje.App.Services.Crashes;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -259,23 +260,24 @@ internal sealed class AgentDispatcher(
         StartFlag flag = new();
         try
         {
-            post(() => _ = StartAsync());
+            post(() => UiTask.Run(StartAsync()));
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
             throw new AgentException(AgentErrorCodes.TimedOut, "La ventana de Rodaje se está cerrando.");
         }
 
-        _ = Task.Delay(StartTimeout, CancellationToken.None).ContinueWith(
-            _ =>
-            {
-                if (flag.TryExpire())
-                {
-                    done.TrySetException(new AgentException(AgentErrorCodes.TimedOut, "Rodaje no llegó a empezar la orden a tiempo. No se hizo."));
-                }
-            },
-            TaskScheduler.Default);
+        UiTask.Run(ExpireAsync());
         return done.Task;
+
+        async Task ExpireAsync()
+        {
+            await Task.Delay(StartTimeout, CancellationToken.None).ConfigureAwait(false);
+            if (flag.TryExpire())
+            {
+                done.TrySetException(new AgentException(AgentErrorCodes.TimedOut, "Rodaje no llegó a empezar la orden a tiempo. No se hizo."));
+            }
+        }
 
         async Task StartAsync()
         {
