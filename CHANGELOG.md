@@ -6,7 +6,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ---
 
-## [Sin publicar]
+## [1.0.6] - 2026-12-10
 
 ### Añadido
 - **Rodaje para agentes (primera parte):** en **Preferencias → Agentes** se puede abrir una puerta para que un agente de IA maneje el Rodaje abierto con órdenes (importar, añadir, cortar, mover, transiciones, efectos, títulos, exportar), sin tocar la pantalla. Está apagada por defecto, solo acepta rutas de las carpetas que se autoricen, pregunta antes de quitar un medio o reemplazar un archivo, y lo que hace el agente queda en el historial («Agente · …»), se deshace con Ctrl+Z y se anota en un registro. Detalle en `docs/api-agentes.md`.
@@ -19,6 +19,10 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ### Corregido
 - **Colaboración, revisión a fondo (46 arreglos con sus pruebas):** la separación entre copias ya no se llena a los 1024 cambios; deshacer con pasos sin confirmar espera a la confirmación; un choque no aparta ni duplica lo que ya salió; reabrir la sala no pierde lo editado a solas; un corte a mitad de la entrada se reintenta y el anfitrión que reabre avisa al invitado adelantado; con la sala terminada no se empieza a editar y los diálogos de entrada se enteran; «Cancelar» al invitar ya no abre la sala; «Exportar en el anfitrión» espera su turno de diálogo; el panel de la sala no se rehace entero con cada aviso; una copia ligera grande y un medio importado con la sala abierta se pueden pedir.
+- **Autoprueba en máquina limpia:** la CI de distribución vuelve a pasar. El borrado de texto con ripple se mide en la pista del clip (el proyecto de ejemplo dura más por sus subtítulos) y el render en caché cuenta el último cuadro incompleto, como el plan.
+- **Quitar fondo:** abrir un proyecto ya no lanza solo el cálculo de IA de los tramos que faltaban; esperan a que el clip cambie o a volver a usarlo.
+- **Proxies:** la marca de medio lento (`lentos.txt`) caduca a los 30 días.
+- **Línea de tiempo:** Mayús+clic en otra pista mueve el ancla, así el siguiente Mayús+clic en esa pista toma el rango.
 
 ### Seguridad
 - **Colaboración:** solo quien edita y se proclama a sí mismo puede pasar a ser anfitrión con una época mayor, y «sincronizar» tiene cuota (Sala); las copias de «pedir-proyecto» no se acumulan; un original recibido solo conserva extensiones de medio conocidas; dos personas con el mismo nombre se distinguen en las aprobaciones; `dathinel-red` con serde 1.0.230 (RUSTSEC-2026-0649, -0650 y -0659).

@@ -18,6 +18,8 @@ Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0
 
 ## Para retomar (23-nov)
 
+- **1.0.6 (10-dic):** agentes fases 1-3 (#748, #749, #751: puerta, `--cli`, modo sin app y exportar como trabajo), colaboración revisada a fondo (#752, con Sala #29), calidad de vida en tres lotes (#753) y los bugs anotados (#754; la CI de distribución vuelve a verde). Lo nuevo va a la 1.0.7; fases 4 (`--mcp`) y 5 del plan de agentes pendientes.
+
 - **v1.0.5 publicada (3-dic):** release `v1.0.5` (latest) sobre `dd7a9352` con instalador (72,2 MB), portable (111,6 MB), completo (1,38 GB) y `SHA256SUMS.txt`; los digests de GitHub coinciden; autoprueba del exe final 44,8 s. Sin catálogo nuevo (sigue el **v10**). `externo/sala` en `d3e6b50` (curve25519-dalek 5.1.0 por RUSTSEC-2026-0620; `cargo deny` limpio). Lo que Daniel encuentre va a la 1.0.6.
 - **1.0.5 (3-dic):** integración de #741-#745 en #746 (proxies según el equipo, secciones y notas, arreglos del reel, exportación de cuadros variables sin congelar, Quitar fondo que sigue al clip) más el repaso con ratón del 2-dic (`docs/repaso-raton-2-dic.md`): aviso de recuperación que no se repite e Intro en Exportar. Revisión independiente sin BLOQUEA; lo anotado sin tocar está al final de ese repaso. Ojo al probar con control de pantalla: un panel de la app de Claude queda encima a la derecha y se traga los clics.
 
