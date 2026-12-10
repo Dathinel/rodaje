@@ -62,5 +62,7 @@ internal sealed partial class MainWindow
         };
         box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
         await DialogGate.ShowAsync(dialog);
+        // Sin esto el foco queda en la barra de título y las flechas abren el menú Archivo en vez de saltar entre cortes.
+        Timeline.TakeKeyboardFocus();
     }
 }
