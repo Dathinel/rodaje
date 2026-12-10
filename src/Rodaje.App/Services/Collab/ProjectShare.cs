@@ -75,6 +75,9 @@ public sealed partial class ProjectShareHost : IDisposable
         room.DirectReceived += OnDirect;
     }
 
+    /// <summary>Cada cuánto oye quien espera turno que su pedido sigue vivo (su espera se reinicia con cada aviso).</summary>
+    public TimeSpan QueueSignal { get; init; } = TimeSpan.FromSeconds(15);
+
     public void Dispose()
     {
         _room.DirectReceived -= OnDirect;
@@ -113,7 +116,12 @@ public sealed partial class ProjectShareHost : IDisposable
     {
         try
         {
-            await _one.WaitAsync(_stop.Token).ConfigureAwait(false);
+            while (!await _one.WaitAsync(QueueSignal, _stop.Token).ConfigureAwait(false))
+            {
+                // Quien espera turno oye que su pedido sigue vivo: sin esto su espera caducaba mientras se preparaba
+                // la copia de otra persona.
+                await TellAsync(to, 0, 1).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
