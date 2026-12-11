@@ -88,6 +88,6 @@ Medidas en banco de pruebas estándar (AMD Ryzen 7 7435HS, NVIDIA RTX 3050 Lapto
 
 ## Licencia
 
-Publicado bajo licencia [GNU General Public License v3.0 con términos adicionales](LICENSE) (Sección 7): código abierto para estudiar, modificar y redistribuir con crédito conservado. Los complementos que interactúan mediante las interfaces públicas pueden conservar la licencia que defina su autor.
+Publicado bajo licencia [GNU General Public License v3.0 con términos adicionales](LICENSE) (Sección 7): código abierto para estudiar, modificar y redistribuir con crédito conservado. Los complementos que interactúan mediante las interfaces públicas pueden conservar la licencia que defina su autor. Un permiso adicional de la Sección 7 ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)) permite distribuirlo junto al Windows App SDK, el Windows SDK, WebView2 y el runtime de Visual C++, que siguen bajo sus términos de Microsoft.
 
 Marcas y logotipos sujetos a [TRADEMARK.md](TRADEMARK.md). Avisos de terceros en [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
