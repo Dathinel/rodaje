@@ -87,6 +87,9 @@ los términos de licencia de Microsoft y no quedan sujetos a la GPLv3 de Rodaje.
 $((Get-Content -LiteralPath (Join-Path $Raiz 'LICENSE') -Raw -Encoding UTF8).TrimEnd())
 
 ======================================================================
+$((Get-Content -LiteralPath (Join-Path $Raiz 'LICENSE-EXCEPTION') -Raw -Encoding UTF8).TrimEnd())
+
+======================================================================
 $($marca.TrimEnd())
 "@
 [System.IO.File]::WriteAllText($licencia, $texto.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))

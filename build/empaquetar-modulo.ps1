@@ -88,6 +88,7 @@ try {
             if (Test-Path -LiteralPath $origen) { Copy-Item -LiteralPath $origen -Destination $carpeta -Force }
         }
         Copy-Item -LiteralPath (Join-Path $Raiz 'LICENSE') -Destination $carpeta -Force
+        Copy-Item -LiteralPath (Join-Path $Raiz 'LICENSE-EXCEPTION') -Destination $carpeta -Force
         $licencias = Join-Path $dir.FullName 'licencias'
         if (Test-Path -LiteralPath $licencias) {
             New-Item -ItemType Directory -Force -Path (Join-Path $carpeta 'licencias') | Out-Null
