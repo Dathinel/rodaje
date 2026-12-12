@@ -40,6 +40,22 @@ public static class SubtitleStyles
     };
 
     /// <summary>
+    /// Un subtítulo nuevo para <paramref name="sequence"/>: la referencia del estilo toma la forma de la secuencia con el
+    /// lado corto en 1080, así la letra mide lo mismo respecto al lado corto en horizontal, vertical y cuadrado. Con la
+    /// referencia 1920×1080 de siempre, en 1080×1920 salía a 0,56 de su tamaño (38 px).
+    /// </summary>
+    public static ClipGenerator NewSubtitle(Sequence sequence, string text = TitleStyles.DefaultText)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ClipGenerator subtitle = NewSubtitle(text);
+        const int Short = 1080;
+        subtitle.Style!.Reference = sequence.Width >= sequence.Height
+            ? new StyleReference { Width = (int)Math.Round((double)Short * sequence.Width / sequence.Height), Height = Short }
+            : new StyleReference { Width = Short, Height = (int)Math.Round((double)Short * sequence.Height / sequence.Width) };
+        return subtitle;
+    }
+
+    /// <summary>
     /// Por qué un estilo de subtítulo puede costar leerlo, o <c>null</c> si cumple: letra chica para la secuencia, sin
     /// fondo ni borde, o con poco contraste entre el texto y ellos.
     /// </summary>

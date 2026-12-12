@@ -252,6 +252,31 @@ public sealed class InstallContractTests : IDisposable
         Assert.Empty(PackageFolders());
     }
 
+    [Fact]
+    public void Una_entrada_con_el_contenido_cambiado_no_se_instala()
+    {
+        string path = _folder.Combine("cambiado.paquete");
+        byte[] content = new byte[4096];
+        Array.Fill(content, (byte)0xA7);
+        using (var stream = new FileStream(path, FileMode.Create))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+        {
+            WriteEntry(zip, "paquete.json", System.Text.Encoding.UTF8.GetBytes(Samples.Manifest()));
+            WriteEntry(zip, "transiciones/deslizar.json", "{}"u8.ToArray());
+            WriteEntry(zip, "grande.bin", content, CompressionLevel.NoCompression);
+        }
+
+        // Un byte del contenido cambia; tamaños y CRC declarados quedan como estaban.
+        byte[] bytes = File.ReadAllBytes(path);
+        int at = bytes.AsSpan().IndexOf(content.AsSpan(0, 64));
+        Assert.True(at > 0);
+        bytes[at + 10] ^= 0xFF;
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Throws<PackageInstallException>(() => _installer.Install(path));
+        Assert.Empty(PackageFolders());
+    }
+
     // «Se lee y valida `paquete.json` con sus archivos»
     [Fact]
     public void El_manifiesto_se_valida_con_sus_archivos()

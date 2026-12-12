@@ -10,6 +10,25 @@ namespace Rodaje.App.Tests.Audio;
 /// <summary>La lógica del mezclador sin interfaz: tiras, curva del fader, reordenar inserciones y la escritura del modo «tocar».</summary>
 public sealed class MixerModelTests
 {
+    [Fact]
+    public void NumericFaderEditKeepsOtherKeyframesAndUndoesInOneStep()
+    {
+        Project project = Fixture();
+        var stack = new UndoStack(project);
+        Time at = Time.FromSeconds(1);
+        stack.Execute(Edits.SetFader("s", "voz", A.GainDb, -6, at));
+        Parameter gain = project.Sequences[0].AudioTracks[0].Effects[1].Parameters[A.GainDb];
+        Assert.Equal(3, gain.Keyframes.Count);
+        Assert.Equal(-10, gain.Evaluate(Time.Zero));
+        Assert.Equal(-6, gain.Evaluate(at));
+        Assert.Equal(0, gain.Evaluate(Time.FromSeconds(2)));
+        Assert.True(stack.Undo());
+        gain = project.Sequences[0].AudioTracks[0].Effects[1].Parameters[A.GainDb];
+        Assert.Equal(2, gain.Keyframes.Count);
+        Assert.Equal(-5, gain.Evaluate(at));
+        Assert.False(stack.Undo());
+    }
+
     private static Project Fixture() => new()
     {
         Id = "p",

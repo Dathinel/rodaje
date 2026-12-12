@@ -6,6 +6,21 @@ public class ShortcutRouterTests
 {
     private static KeyChord K(string text) => KeyChord.Parse(text);
 
+    [Theory]
+    [InlineData("↑", TimelineShortcuts.PreviousCut)]
+    [InlineData("↓", TimelineShortcuts.NextCut)]
+    [InlineData("Ctrl+X", ActionIds.CutClips)]
+    public void NewActionsLeaveTextAndListNavigationAlone(string key, string action)
+    {
+        var router = new ShortcutRouter(ShortcutCatalog.CreateRegistry());
+        int calls = 0;
+        router.Bind(action, () => calls++);
+        Assert.False(router.Dispatch(K(key), false, KeyFocus.List));
+        Assert.False(router.Dispatch(K(key), false, KeyFocus.TextInput));
+        Assert.True(router.Dispatch(K(key), false, KeyFocus.Other));
+        Assert.Equal(1, calls);
+    }
+
     private static ShortcutRouter Router()
     {
         var registry = new ShortcutRegistry();
@@ -68,6 +83,46 @@ public class ShortcutRouterTests
 
         Assert.Equal(0, plays);
         Assert.Equal(1, saves);
+    }
+
+    [Fact]
+    public void EnUnaLista_CtrlCYCtrlVSonDeLaListaPeroCtrlMayusVPega()
+    {
+        ShortcutRouter router = Router();
+        router.Registry.Register(new ShortcutAction("copy", "Copiar clips", "E", ["Ctrl+C"]));
+        router.Registry.Register(new ShortcutAction("paste", "Pegar en el cursor", "E", ["Ctrl+Mayús+V", "Ctrl+V"]));
+        var invoked = new List<string>();
+        router.Bind("copy", () => invoked.Add("copy"));
+        router.Bind("paste", () => invoked.Add("paste"));
+
+        Assert.False(router.Dispatch(K("Ctrl+C"), false, KeyFocus.List));
+        Assert.False(router.Dispatch(K("Ctrl+V"), false, KeyFocus.List));
+        Assert.True(router.Dispatch(K("Ctrl+Mayús+V"), false, KeyFocus.List));
+        Assert.True(router.Dispatch(K("Ctrl+C"), false, KeyFocus.Other));
+        Assert.True(router.Dispatch(K("Ctrl+V"), false, KeyFocus.Other));
+
+        Assert.Equal(["paste", "copy", "paste"], invoked);
+        Assert.Contains(K("Ctrl+C"), ShortcutRouter.ListKeys);
+        Assert.Contains(K("Ctrl+V"), ShortcutRouter.ListKeys);
+    }
+
+    [Fact]
+    public void EnUnaLista_SuprYCtrlASonDeLaLista()
+    {
+        ShortcutRouter router = Router();
+        router.Registry.Register(new ShortcutAction("all", "Seleccionar todo", "E", ["Ctrl+A"]));
+        var invoked = new List<string>();
+        router.Bind("delete", () => invoked.Add("delete"));
+        router.Bind("all", () => invoked.Add("all"));
+        router.Bind("play", () => invoked.Add("play"));
+
+        Assert.False(router.Dispatch(K("Supr"), false, KeyFocus.List));
+        Assert.False(router.Dispatch(K("Ctrl+A"), false, KeyFocus.List));
+        Assert.True(router.Dispatch(K("Espacio"), false, KeyFocus.List));
+        Assert.True(router.Dispatch(K("Supr"), false, KeyFocus.Other));
+        Assert.True(router.Dispatch(K("Ctrl+A"), false, KeyFocus.Other));
+
+        Assert.Equal(["play", "delete", "all"], invoked);
     }
 
     [Fact]

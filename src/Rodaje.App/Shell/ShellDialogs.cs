@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Settings;
+using Rodaje.App.Views.Inspector;
 
 namespace Rodaje.App.Shell;
 
@@ -24,7 +25,6 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
             SecondaryButtonText = "No guardar",
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = ElementTheme.Dark,
         };
         return await DialogGate.ShowAsync(dialog) switch
         {
@@ -34,7 +34,11 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
         };
     }
 
-    public async Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    public Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
+        ConfirmAsync(title, message, confirmText, CancellationToken.None);
+
+    /// <summary>Como <see cref="ConfirmAsync(string, string, string)"/>, pero la pregunta se retira sola (como un «no») si se cancela <paramref name="withdrawn"/>.</summary>
+    public async Task<bool> ConfirmAsync(string title, string message, string confirmText, CancellationToken withdrawn)
     {
         if (window.Content?.XamlRoot is not { } root)
         {
@@ -50,9 +54,11 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
             PrimaryButtonText = confirmText,
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ElementTheme.Dark,
         };
-        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary;
+        // Se cancela desde el hilo de la sala: el diálogo se cierra en el de la interfaz.
+        Microsoft.UI.Dispatching.DispatcherQueue dispatcher = window.DispatcherQueue;
+        using CancellationTokenRegistration hide = withdrawn.Register(() => dispatcher.RunLater(dialog.Hide));
+        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary && !withdrawn.IsCancellationRequested;
     }
 
     public Task<string?> PickProjectToOpenAsync()
@@ -69,9 +75,14 @@ internal sealed class ShellDialogs(Window window, nint hwnd, SettingsStore setti
         string? path = FileDialogs.Save(hwnd, "Guardar proyecto", suggestedFileName, "rodaje",
             FileDialogFolderPolicy.SaveFolder(settings.Current, SaveDialogKind.Project,
                 currentProjectPath() is { } project ? Path.GetDirectoryName(project) : null), FileDialogs.ProjectFilter);
+        return Task.FromResult(path);
+    }
+
+    public void ProjectSavedAs(string path)
+    {
+        if (settings.ReadOnly) return;
         FileDialogFolderPolicy.RememberSave(settings.Current, SaveDialogKind.Project, path);
         Remember(path, project: true, updateOpen: false);
-        return Task.FromResult(path);
     }
 
     public Task<IReadOnlyList<string>> PickMediaFilesAsync()

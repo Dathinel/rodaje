@@ -1,5 +1,12 @@
 Rodaje {{VERSION}} ({{FECHA}}): editor de video nativo para Windows, compilado de antemano (Native AOT). No necesita .NET ni nada instalado aparte.
 
+## Novedades de la {{VERSION}}
+
+- **Rodaje para agentes y desde la línea de órdenes:** en Preferencias › Agentes se abre una puerta para que un agente de IA maneje el Rodaje abierto con órdenes (importar, cortar, mover, transiciones, efectos, títulos, exportar). `Rodaje.exe --cli` manda órdenes y responde en JSON; con `--proyecto` o `--carpeta` trabaja sin Rodaje abierto. Apagado por defecto, solo en las carpetas autorizadas, pregunta antes de borrar o reemplazar y todo queda en el historial y se deshace con Ctrl+Z.
+- **Calidad de vida (38 mejoras):** Supr, Intro y menús sobre la selección en la biblioteca; saltos a cortes y marcadores, «Ir a tiempo…» y Esc por niveles en la línea de tiempo; menú, antes/después y zonas seguras en el visor; diálogos que recuerdan lo último; dB escribible en el mezclador; carpetas recordadas al exportar, porcentaje en Trabajos y avisos de cola y de disco.
+- **Colaboración más sólida:** 46 arreglos tras una revisión a fondo: los cambios ya no se pierden ni se duplican al chocar, deshacer o reabrir la sala; la entrada se reintenta tras un corte; los diálogos se enteran de que la sala terminó; y quien solo mira ya no puede quitarle la sala al anfitrión.
+- **Correcciones:** Quitar fondo no calcula solo al abrir un proyecto; la marca de medio lento caduca a los 30 días; Mayús+clic en otra pista mueve el ancla; los paquetes se comprueban archivo por archivo al instalar.
+
 ## Qué trae
 
 - **Edición por capas** al cuadro exacto: cuchilla, ripple, roll, slip, slide y rango; edición de tres y cuatro puntos con insertar, sobrescribir, reemplazar, ajustar y superponer; grupos, colores de clip, búsqueda y cierre de huecos, aviso y arreglo de desincronía; multicámara y sincronía de audio externo por forma de onda. Todo se deshace con Ctrl+Z, con autoguardado y recuperación.

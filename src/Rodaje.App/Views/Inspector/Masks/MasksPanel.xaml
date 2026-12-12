@@ -76,6 +76,7 @@
                             <MenuFlyoutItem Text="Estrella de 5 puntas" Tag="star" Click="OnAddClick" />
                             <MenuFlyoutItem Text="Línea (pluma de dos puntos)" Tag="line" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Sujeto (Quitar fondo)" Tag="removeBackground" Click="OnAddClick" />
                             <MenuFlyoutItem x:Name="FromSubjectItem" Text="Sujeto de «Quitar fondo» como Bézier" Tag="subject" Click="OnAddClick" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Desenfocar una zona (caras, matrículas)" Tag="blur" Click="OnAddClick" />
@@ -87,7 +88,7 @@
 
             <inspector:InspectorSection x:Name="ListSection" Key="mascaras-lista" Title="Máscaras del clip">
                 <StackPanel>
-                    <ListView x:Name="List" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="232"
+                    <ListView x:Name="List" KeyDown="OnListKeyDown" ContextRequested="OnListContextRequested" ItemsSource="{x:Bind Items}" SelectionMode="Single" MaxHeight="232"
                               CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnDragItemsCompleted"
                               SelectionChanged="OnListSelectionChanged">
                         <ListView.ItemContainerStyle>
@@ -101,7 +102,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="local:MaskItem">
-                                <Grid ColumnSpacing="6">
+                                <Grid ColumnSpacing="6" Background="Transparent" Tag="{x:Bind EffectId}" ContextRequested="OnItemContextRequested">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
@@ -184,8 +185,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="WeightLabel" Text="Puntos" Style="{StaticResource LabelTextStyle}" />
                             <Slider x:Name="WeightSlider" Grid.Column="1" Minimum="0" Maximum="4" StepFrequency="0.05" VerticalAlignment="Center"
-                                    AutomationProperties.Name="Borde de los puntos elegidos" ValueChanged="OnWeightChanged"
-                                    PointerCaptureLost="OnWeightReleased" />
+                                    AutomationProperties.Name="Borde de los puntos elegidos" ValueChanged="OnWeightChanged" />
                             <TextBlock x:Name="WeightText" Grid.Column="2" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>

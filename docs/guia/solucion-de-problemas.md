@@ -1,5 +1,7 @@
 # Preguntas frecuentes y solución de problemas
 
+Si aparece «El reproductor se detuvo», usa «Guardar» en el aviso (o Ctrl+S) y vuelve a abrir Rodaje para recuperar la vista previa. El detalle técnico queda al final del mensaje del visor.
+
 ## La app no abre
 
 - **SmartScreen bloquea el archivo.** Es el aviso de Windows para programas sin firma: «Más información» → «Ejecutar de todas formas». Detalle en [Instalar](instalar.md#el-aviso-de-smartscreen).

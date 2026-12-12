@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rodaje.Core.Model;
 using Rodaje.Media.Probe;
 
@@ -84,6 +85,7 @@ public sealed class MediaSourceResolver : IDisposable
     private readonly Dictionary<string, SourceState> _sources = new(StringComparer.OrdinalIgnoreCase);
     private readonly ProxyGenerator? _generator;
     private readonly string? _unavailableReason;
+    private readonly HashSet<string> _slow = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     /// <param name="store">Almacén donde se buscan los proxies.</param>
@@ -103,9 +105,52 @@ public sealed class MediaSourceResolver : IDisposable
         _unavailableReason = generator is null
             ? unavailableReason ?? "No hay un ffmpeg.exe LGPL junto a las DLL de FFmpeg; no se pueden generar proxies."
             : null;
+        try
+        {
+            if (File.Exists(SlowListPath))
+            {
+                string[] lines = File.ReadAllLines(SlowListPath);
+                DateTime now = Store.Time.GetUtcNow().UtcDateTime;
+                var kept = new List<string>();
+                foreach (string line in lines.Where(l => l.Length > 0))
+                {
+                    string[] parts = line.Split('\t', 2);
+                    // Las líneas de la 1.0.5 solo traen la ruta: cuentan desde hoy.
+                    (DateTime since, string path) = parts.Length == 2 && DateTime.TryParseExact(parts[0], SlowDateFormat,
+                        CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime d)
+                        ? (d, parts[1]) : (now, line);
+                    if (now - since < SlowMemory && _slow.Add(path))
+                    {
+                        kept.Add(SlowLine(since, path));
+                    }
+                }
+
+                if (!kept.SequenceEqual(lines))
+                {
+                    File.WriteAllLines(SlowListPath, kept);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     public event EventHandler<ProxyStatusChangedEventArgs>? StatusChanged;
+
+    /// <summary>Cuánto se recuerda que un original fue lento en este equipo (un tirón pasajero o un equipo mejor no lo marcan para siempre).</summary>
+    public static readonly TimeSpan SlowMemory = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Originales que este equipo no reprodujo a tiempo (<see cref="ReportSlow"/>), uno por línea con la fecha delante
+    /// («aaaa-mm-dd», tabulador, ruta); se recuerda entre sesiones durante <see cref="SlowMemory"/>.
+    /// </summary>
+    private string SlowListPath => Path.Combine(Store.Directory, "lentos.txt");
+
+    private const string SlowDateFormat = "yyyy-MM-dd";
+
+    private static string SlowLine(DateTime since, string path) =>
+        since.ToString(SlowDateFormat, CultureInfo.InvariantCulture) + "\t" + path;
 
     public ProxyStore Store { get; }
 
@@ -178,6 +223,13 @@ public sealed class MediaSourceResolver : IDisposable
         lock (_gate)
         {
             SourceState state = StateOf(source);
+            state.Candidate = candidate;
+            if (_slow.Contains(source) && !candidate.IsStillImage && !recommendation.Reasons.HasFlag(ProxyReasons.SlowDecode))
+            {
+                recommendation = new ProxyRecommendation(recommendation.Reasons | ProxyReasons.SlowDecode,
+                    [.. recommendation.Explanations, "Este equipo perdió cuadros al reproducirlo."]);
+            }
+
             ProxyState next = state.Status.State switch
             {
                 ProxyState.Unknown or ProxyState.NotNeeded or ProxyState.Recommended =>
@@ -199,6 +251,39 @@ public sealed class MediaSourceResolver : IDisposable
         }
 
         return recommendation;
+    }
+
+    /// <summary>
+    /// La vista previa perdió cuadros reproduciendo el original: desde ahora la política lo recomienda en este equipo
+    /// (y se encola como cualquier recomendado), también en las próximas sesiones.
+    /// </summary>
+    public void ReportSlow(string sourcePath)
+    {
+        string source = Path.GetFullPath(sourcePath);
+        ProxyCandidate? candidate;
+        lock (_gate)
+        {
+            if (_disposed || !_slow.Add(source))
+            {
+                return;
+            }
+
+            candidate = _sources.TryGetValue(source, out SourceState? state) ? state.Candidate : null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Store.Directory);
+            File.AppendAllLines(SlowListPath, [SlowLine(Store.Time.GetUtcNow().UtcDateTime, source)]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        if (candidate is not null)
+        {
+            Assess(source, candidate);
+        }
     }
 
     /// <summary>Evalúa con lo que dice el archivo y, si se tienen, las medidas de estructura y velocidad.</summary>
@@ -467,6 +552,9 @@ public sealed class MediaSourceResolver : IDisposable
         public ProxyStatus Status { get; set; } = status;
 
         public SourceFingerprint? Fingerprint { get; set; }
+
+        /// <summary>Lo último que se evaluó, para repetirlo cuando <see cref="ReportSlow"/> cambia la respuesta.</summary>
+        public ProxyCandidate? Candidate { get; set; }
 
         public Job? Job { get; set; }
     }

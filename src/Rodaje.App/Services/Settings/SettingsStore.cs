@@ -10,6 +10,7 @@ public sealed class SettingsStore
     public const string FileName = "ajustes.json";
 
     private string? _written;
+    private bool _failureReported;
 
     public SettingsStore(string path)
     {
@@ -21,7 +22,15 @@ public sealed class SettingsStore
 
     public string Path { get; }
 
+    public bool ReadOnly { get; init; }
+
     public AppSettings Current { get; private set; } = new();
+
+    /// <summary>
+    /// No se pudo escribir (la USB de <c>RODAJE_DATOS</c> se quitó, carpeta de solo lectura): el aviso en español, una vez
+    /// hasta que vuelva a guardar bien. Los ajustes siguen valiendo en memoria.
+    /// </summary>
+    public event Action<string>? SaveFailed;
 
     /// <summary>
     /// Lee el archivo; sin archivo quedan los de fábrica. Devuelve <c>null</c> si todo fue bien o el aviso en español si
@@ -30,6 +39,7 @@ public sealed class SettingsStore
     public string? Load()
     {
         Current = new AppSettings();
+        Current.Normalize();
         if (!File.Exists(Path))
         {
             return null;
@@ -55,7 +65,7 @@ public sealed class SettingsStore
             return $"No se pudieron leer los ajustes ({ex.Message}); se usan los de fábrica.";
         }
 
-        string? aside = AppDataPaths.SetAside(Path, ".dañado");
+        string? aside = ReadOnly ? null : AppDataPaths.SetAside(Path, ".dañado");
         return "El archivo de ajustes estaba dañado; se usan los de fábrica" + (aside is null ? "." : $" y el archivo quedó en {aside}.");
     }
 
@@ -64,6 +74,7 @@ public sealed class SettingsStore
     /// <summary>Guarda solo si algo cambió desde lo último que se leyó o escribió; <c>true</c> si escribió.</summary>
     public bool SaveIfChanged(bool force = false)
     {
+        if (ReadOnly) return false;
         Current.Normalize();
         string text = JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings);
         if (!force && text == _written)
@@ -71,8 +82,23 @@ public sealed class SettingsStore
             return false;
         }
 
-        AppDataPaths.WriteAllTextAtomic(Path, text);
+        try
+        {
+            AppDataPaths.WriteAllTextAtomic(Path, text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!_failureReported)
+            {
+                _failureReported = true;
+                SaveFailed?.Invoke($"No se pudieron guardar los ajustes en {Path} ({ex.Message}); siguen valiendo hasta cerrar Rodaje.");
+            }
+
+            return false;
+        }
+
         _written = text;
+        _failureReported = false;
         return true;
     }
 }

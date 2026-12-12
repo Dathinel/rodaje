@@ -54,24 +54,25 @@ internal sealed partial class LibraryView
         {
             int value = stars;
             var item = new RadioMenuFlyoutItem { Text = stars == 0 ? "Sin valorar" : new string('★', stars), GroupName = "valoracion", Tag = value };
-            item.Click += (_, _) => ForTargets(id => _organization.SetRating(id, value));
+            // Valorar, rechazar o quitar puede rehacer la cuadrícula y quitar el ancla del menú: después del clic (tarea 91).
+            item.Click += (_, _) => DispatcherQueue.RunAfterEvent(() => ForTargets(id => _organization.SetRating(id, value)));
             _ratingItem.Items.Add(item);
         }
 
-        _rejectItem.Click += (_, _) =>
+        _rejectItem.Click += (_, _) => DispatcherQueue.RunAfterEvent(() =>
         {
             bool reject = _menuTarget is { } target && _organization.MarkOf(target.Id) != MediaMark.Rejected;
             ForTargets(id => _organization.SetMark(id, reject ? MediaMark.Rejected : MediaMark.None));
-        };
+        });
         _tagsItem.Click += (_, _) => UiTask.Run(EditTagsAsync());
         _subclipItem.Click += (_, _) => UiTask.Run(CreateSubclipAsync());
-        _removeSubclipItem.Click += (_, _) =>
+        _removeSubclipItem.Click += (_, _) => DispatcherQueue.RunAfterEvent(() =>
         {
             if (_menuTarget?.Subclip is { } subclip && _organization.RemoveSubclip(subclip.Id))
             {
                 OrganizationChanged();
             }
-        };
+        });
         _relinkItem.Click += (_, _) => UiTask.Run(RelinkTargetAsync());
         _multicamItem.Click += (_, _) => UiTask.Run(CreateMulticamAsync());
         _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_moveItem), _ratingItem);
@@ -105,20 +106,28 @@ internal sealed partial class LibraryView
     /// <summary>Los medios elegidos en la vista que se ve (sin subclips, sin repetir).</summary>
     private List<MediaItem> SelectedMedia()
     {
-        ListViewBase view = DetailsToggle.IsChecked == true ? MediaList : MediaGrid;
-        return [.. view.SelectedItems.OfType<MediaItem>().Where(i => !i.IsSubclip).DistinctBy(i => i.Id)];
+        return [.. SelectedItems().Where(i => !i.IsSubclip).DistinctBy(i => i.Id)];
     }
+
+    private List<MediaItem> SelectedItems()
+    {
+        ListViewBase view = AudioPanel.Visibility == Visibility.Visible ? AudioGrid : DetailsToggle.IsChecked == true ? MediaList : MediaGrid;
+        return [.. view.Items.OfType<MediaItem>().Where(view.SelectedItems.Contains)];
+    }
+
+    private List<MediaItem> TargetItems()
+    {
+        List<MediaItem> selected = SelectedItems();
+        return _menuTarget is { } target && !selected.Contains(target) ? [target] : selected;
+    }
+
+    // Mover y marcar un subclip conserva el comportamiento previo: se organiza su medio original.
+    private List<string> TargetIds() => LibrarySelection.TargetIds(SelectedItems().Select(i => i.Id), _menuTarget?.Id);
 
     /// <summary>Aplica a los medios elegidos (o al del menú, si no está entre ellos) y guarda.</summary>
     private void ForTargets(Action<string> change)
     {
-        List<string> ids = [.. SelectedMedia().Select(i => i.Id)];
-        if (_menuTarget is { } target && !ids.Contains(target.Id))
-        {
-            ids = [target.Id];
-        }
-
-        foreach (string id in ids)
+        foreach (string id in TargetIds())
         {
             change(id);
         }
@@ -256,12 +265,7 @@ internal sealed partial class LibraryView
         if (_organization.FindCollection(_collectionId) is { } open)
         {
             var delete = new MenuFlyoutItem { Text = $"Borrar «{open.Name}»" };
-            delete.Click += (_, _) =>
-            {
-                _organization.RemoveCollection(open.Id);
-                _collectionId = null;
-                OrganizationChanged();
-            };
+            delete.Click += (_, _) => UiTask.Run(DeleteCollectionAsync(open.Id));
             collections.Items.Add(delete);
         }
 
@@ -292,6 +296,27 @@ internal sealed partial class LibraryView
             FiltersChanged();
         };
         return item;
+    }
+
+    private async Task DeleteCollectionAsync(string id)
+    {
+        LibraryOrganization organization = _organization;
+        if (organization.FindCollection(id) is not { } collection
+            || !await ConfirmOrganizationDeleteAsync($"Borrar «{collection.Name}»", "Se perderán las reglas de esta colección. No se puede deshacer."))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(organization, _organization) && organization.FindCollection(id) is not null)
+        {
+            organization.RemoveCollection(id);
+            if (_collectionId == id)
+            {
+                _collectionId = null;
+            }
+
+            OrganizationChanged();
+        }
     }
 
     private void FiltersChanged()
@@ -405,7 +430,6 @@ internal sealed partial class LibraryView
             PrimaryButtonText = accept,
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = ElementTheme.Dark,
         };
         return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary ? box.Text : null;
     }

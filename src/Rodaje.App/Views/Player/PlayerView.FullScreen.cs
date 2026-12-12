@@ -19,7 +19,7 @@ namespace Rodaje.App.Views.Player;
 /// </summary>
 internal sealed partial class PlayerView
 {
-    public const string SecondScreenActionId = "view.secondScreen";
+    public const string SecondScreenActionId = PlayerShortcuts.SecondScreen;
 
     private readonly OverlayAutoHide _overlay = new(OverlayAutoHide.DefaultDelay);
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -36,6 +36,8 @@ internal sealed partial class PlayerView
         _overlayTimer.Interval = TimeSpan.FromMilliseconds(250);
         _overlayTimer.Tick += (_, _) => UpdateOverlay();
         ViewerArea.AddHandler(PointerMovedEvent, new PointerEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
+        FullScreenControls.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
+        FullScreenControls.AddHandler(KeyDownEvent, new KeyEventHandler((_, _) => OnOverlayPointerMoved()), handledEventsToo: true);
         FullScreenControls.PointerEntered += (_, _) => _overlay.Hovered = true;
         FullScreenControls.PointerExited += (_, _) => _overlay.Hovered = false;
         services.Session.TransportChanged += (_, _) =>
@@ -45,7 +47,6 @@ internal sealed partial class PlayerView
                 ShowOverlayTransport();
             }
         };
-        services.ShortcutRegistry.Register(new ShortcutAction(SecondScreenActionId, "Visor en otra pantalla (abrir o cerrar)", ShortcutGroups.Windows, []));
         _bindings.Add(services.Shortcuts.Bind(SecondScreenActionId, ToggleExternal));
         _engine!.ExternalSwapChainCreated += swapChain => DispatcherQueue.RunLater(() =>
         {
@@ -135,7 +136,7 @@ internal sealed partial class PlayerView
             return;
         }
 
-        AppWindow main = AppWindow.GetFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+        AppWindow main = AppWindow.GetFromWindowId(XamlRoot!.ContentIslandEnvironment!.AppWindowId);
         IReadOnlyList<DisplayArea> displays = DisplayArea.FindAll();
         var screens = new List<ScreenRect>();
         for (int i = 0; i < displays.Count; i++)

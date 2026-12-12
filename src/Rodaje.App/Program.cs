@@ -1,8 +1,11 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Rodaje.App.Diagnostics;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Agents;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Settings;
 using Rodaje.App.Shell;
@@ -12,28 +15,95 @@ using Rodaje.Engine.Timeline;
 namespace Rodaje.App;
 
 /// <summary>Entrada propia (DISABLE_XAML_GENERATED_MAIN) para medir el arranque y poner el motor en marcha antes que WinUI.</summary>
-internal static class Program
+internal static partial class Program
 {
-    public static Metrics Metrics { get; } = new();
+    public static Metrics Metrics => RuntimeState.Metrics;
 
     public static int ExitCode { get; set; }
+
+    private static string? s_errorFolder = AppContext.BaseDirectory;
 
     public static App? Instance { get; private set; }
 
     /// <summary>Las últimas líneas de la sesión, para el informe de un fallo.</summary>
-    public static SessionLog Log { get; } = new();
+    public static SessionLog Log => RuntimeState.Log;
 
     /// <summary>Informes de fallo en <c>%LOCALAPPDATA%\Rodaje\fallos\</c>.</summary>
-    public static CrashReporter Crashes { get; } = new(CrashReporter.DefaultFolder, ReadVersion(), Log, DescribeGpu);
+    public static CrashReporter Crashes => RuntimeState.Crashes;
+
+    private static class RuntimeState
+    {
+        internal static readonly Metrics Metrics = new();
+        internal static readonly SessionLog Log = new();
+        internal static readonly CrashReporter Crashes = new(CrashReporter.DefaultFolder, ReadVersion(), Log, DescribeGpu);
+    }
 
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
+        {
+            using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+            using StreamReader input = new(Console.OpenStandardInput(), Encoding.UTF8);
+            try
+            {
+                Console.SetOut(error);
+                Console.SetError(error);
+                AgentCli.Options? background = null;
+                int code = AgentCli.RunAsync(args, input, output, error, background: options => background = options).GetAwaiter().GetResult();
+                if (background is null) return code;
+                // El hilo STA que entró en Main arranca WinUI; los hijos heredan NUL, no la salida JSON.
+                using var silence = new AgentCliOutput();
+                return RunApplication([], new(background, input, output, error));
+            }
+            catch (Exception)
+            {
+                return AgentCli.InternalFailure(output, error);
+            }
+        }
+
+        return RunApplication(args);
+    }
+
+    static partial void InitializeWindowsAppSdk();
+
+    // El JIT tampoco debe resolver tipos de WinUI cuando solo se pide el cliente.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunApplication(string[] args, AgentCli.BackgroundRun? cliRun = null)
+    {
+        InitializeWindowsAppSdk();
         Metrics.Milestone("main");
+        if (args.Contains("--guion", StringComparer.OrdinalIgnoreCase))
+        {
+            s_errorFolder = Rodaje.Media.EnvironmentVariables.Read(AppDataPaths.OverrideVariable);
+            if (s_errorFolder is null)
+            {
+                Console.Error.WriteLine("--guion exige RODAJE_DATOS (la carpeta de la corrida).");
+                return 3;
+            }
+
+            // Los proxies y el render en caché tampoco salen de la carpeta de la corrida.
+            foreach (string name in new[] { Rodaje.Media.EnvironmentVariables.Proxies, Rodaje.Media.EnvironmentVariables.Render })
+            {
+                if (Rodaje.Media.EnvironmentVariables.Read(name) is null)
+                {
+                    Environment.SetEnvironmentVariable(name, Path.Combine(s_errorFolder, name.ToLowerInvariant()));
+                }
+            }
+        }
         InstallCrashReporting();
         try
         {
-            AppOptions options = AppOptions.Parse(args);
+            AppOptions options = AppOptions.Parse(args) with { CliRun = cliRun };
+            if (options.ChaosSeed is not null || options.ScriptPath is not null)
+            {
+                // El caos no deja rastro fuera de su carpeta: sin RODAJE_DATOS escribiría en los datos del usuario.
+                AppDataPaths.Sandbox = Rodaje.Media.EnvironmentVariables.Read(AppDataPaths.OverrideVariable) is not null
+                    ? AppDataPaths.Root
+                    : throw new InvalidOperationException("--caos y --guion exigen RODAJE_DATOS (la carpeta de la corrida).");
+            }
+
             // Con las opciones ya leídas: una corrida automática no abre la copia del registro ni recupera sesiones.
             _ = Crashes.BeginSession(options.IsAutomated);
             if (options.SelfTest && Crashes.Version == "?")
@@ -42,10 +112,16 @@ internal static class Program
                 AppendErrorFile("autoprueba: la versión del informe de fallos es «?» (falta AssemblyInformationalVersionAttribute en el exe).");
             }
 
-            var settings = new SettingsStore(SettingsStore.DefaultPath);
+            var settings = new SettingsStore(SettingsStore.DefaultPath) { ReadOnly = cliRun is not null };
             string? settingsWarning = settings.Load();
             Metrics.Milestone("ajustes");
-            StartupSplash.Show(settings.Current);
+            if (OperatingSystem.IsWindowsVersionAtLeast(7))
+            {
+                // Antes del primer dispositivo y del perfil de la GPU: los dos usan el adaptador elegido.
+                Rodaje.Media.Gpu.GpuAdapterChoice.Preferred = settings.Current.GpuAdapter;
+            }
+
+            StartupSplash.Show(settings.Current, options.RunsInBackground);
             // Sin archivos que abrir, el motor (FFmpeg y la GPU) arranca después del primer cuadro de la ventana (MainWindow):
             // cargar sus DLL a la vez que las de WinUI se disputa el cargador de Windows y el disco, y en frío retrasaba la
             // ventana medio segundo. Con archivos, el primer cuadro del video manda: arranca ya (200 ms antes).
@@ -58,16 +134,8 @@ internal static class Program
             // Los archivos de la línea de comandos se leen mientras WinUI levanta la ventana.
             var prober = new PrefetchingProber(new FfmpegMediaProber());
             prober.Prefetch(options.Files.Where(f => !ProjectPaths.IsProjectFile(f)));
-            WinRT.ComWrappersSupport.InitializeComWrappers();
-            Metrics.Milestone("winui_start");
-            Application.Start(_ =>
-            {
-                // Envuelto: una excepción en una continuación del hilo de la interfaz deja informe y aviso en vez de
-                // cerrar la app con un error «stowed» de WinRT.
-                SynchronizationContext.SetSynchronizationContext(new GuardedSynchronizationContext(
-                    new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()), OnDispatcherException));
-                Instance = new App(options, engine, prober, settings, settingsWarning);
-            });
+            RunInterface(() => Instance = new App(options, engine, prober, settings, settingsWarning));
+            ChaosRun.Mark("interfaz terminada");
             // Application.Exit (o la última ventana cerrada) vuelve aquí: cierre limpio antes de soltar el motor, que
             // puede tardar o quedar a medias si alguien mata el proceso mientras tanto.
             Crashes.EndSession();
@@ -79,10 +147,12 @@ internal static class Program
             StartupSplash.Close();
             AppendErrorFile(ex.ToString());
             Crashes.Write(CrashKind.Startup, ex, fatal: true);
+            if (cliRun is not null) return AgentCli.InternalFailure(cliRun.Output, cliRun.Error);
             return 3;
         }
 
         Crashes.EndSession();
+        ChaosRun.Mark("Main termina");
         return ExitCode;
     }
 
@@ -135,11 +205,44 @@ internal static class Program
     /// </summary>
     private static void ReportHandlerException(Exception exception, bool notify)
     {
+        if (IgnoreAfterWindowClosed(exception))
+        {
+            return;
+        }
+
         string? path = ReportException(CrashKind.DispatcherCallback, exception, fatal: false, out bool repeated);
         if (notify && !repeated)
         {
             Instance?.NotifyUnexpectedError(path);
         }
+    }
+
+    /// <summary>
+    /// Con la ventana cerrada el árbol de XAML está desmontado y tocarlo lanza E_UNEXPECTED: es el final tardío de una tarea
+    /// (una descarga que falla, una miniatura), no un fallo de la app. Solo va al registro (modo caos, rondas 1 y 3).
+    /// </summary>
+    /// <summary>Cierra la sesión del registro y termina el proceso con <see cref="ExitCode"/> sin desmontar la interfaz.</summary>
+    internal static void ExitAfterWindowClosed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Crashes.EndSession();
+        ChaosRun.Mark("salida sin desmontar XAML");
+        Services.Crashes.NativeCrashHandler.TerminateNow(ExitCode);
+    }
+
+    internal static bool IgnoreAfterWindowClosed(Exception exception)
+    {
+        if (!Views.Inspector.DispatcherQueueLater.WindowClosed || exception is not System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x8000FFFF) })
+        {
+            return false;
+        }
+
+        Log.Append("Tras cerrar la ventana: " + exception.Message);
+        return true;
     }
 
     internal static bool OnDispatcherException(Exception exception) =>
@@ -153,7 +256,14 @@ internal static class Program
         Log.Append("Error: " + FirstLine(text));
         try
         {
-            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "rodaje-error.txt"), $"{DateTime.Now:O}\n{text}\n\n");
+            if (s_errorFolder is not { } folder)
+            {
+                Console.Error.WriteLine(text);
+                return;
+            }
+
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "rodaje-error.txt"), $"{DateTime.Now:O}\n{text}\n\n");
         }
         catch (IOException)
         {

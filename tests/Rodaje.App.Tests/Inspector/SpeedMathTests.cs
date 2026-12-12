@@ -6,6 +6,29 @@ namespace Rodaje.App.Tests.Inspector;
 public class SpeedMathTests
 {
     [Theory]
+    [InlineData("200", 100, true)]
+    [InlineData("0,01", 0.1, true)]
+    [InlineData("20000 %", 100, true)]
+    [InlineData("50 %", 0.5, false)]
+    [InlineData("0,1×", 0.1, false)]
+    [InlineData("100×", 100, false)]
+    public void ReportsWhenTheWrittenRateWasClamped(string text, double expected, bool limited)
+    {
+        Assert.Equal(expected, SpeedMath.ParseRate(text, out bool clamped)?.ToDouble());
+        Assert.Equal(limited, clamped);
+    }
+
+    [Theory]
+    [InlineData("2 veces")]
+    [InlineData("-1")]
+    [InlineData("1h")]
+    public void InvalidInputIsNotReportedAsClamping(string text)
+    {
+        Assert.Null(SpeedMath.ParseRate(text, out bool clamped));
+        Assert.False(clamped);
+    }
+
+    [Theory]
     [InlineData(0.1, 0)]
     [InlineData(1, 1000.0 / 3)]
     [InlineData(10, 2000.0 / 3)]

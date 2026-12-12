@@ -387,7 +387,7 @@ public class PackageInstallerFuzzTests(ITestOutputHelper output)
             return "duplicado";
         }
 
-        if (m.Contains("comprimido de forma sospechosa", StringComparison.Ordinal) || m.Contains("más grande de lo que declara", StringComparison.Ordinal)
+        if (m.Contains("comprimido de forma sospechosa", StringComparison.Ordinal) || m.Contains("más grande de lo que declara", StringComparison.Ordinal) || m.Contains("no coincide con lo que declara", StringComparison.Ordinal)
             || m.Contains("ocupa más de", StringComparison.Ordinal) || m.Contains("archivos.", StringComparison.Ordinal))
         {
             return "tamaño o compresión";

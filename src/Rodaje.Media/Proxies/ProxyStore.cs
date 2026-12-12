@@ -54,6 +54,9 @@ public sealed class ProxyStore
         _time = timeProvider ?? TimeProvider.System;
     }
 
+    /// <summary>El reloj del almacén (lo comparte <see cref="MediaSourceResolver"/> para que caduque <c>lentos.txt</c>).</summary>
+    internal TimeProvider Time => _time;
+
     /// <summary><c>RODAJE_PROXIES</c> si está definida; si no, <c>%LOCALAPPDATA%\Rodaje\proxies</c>.</summary>
     public static string DefaultDirectory
     {

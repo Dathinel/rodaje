@@ -1,0 +1,7 @@
+{"orden":"proyecto.nuevo","args":{"nombre":"transicion"}}
+{"orden":"medios.importar","args":{"rutas":["$MEDIOS/clip-prueba.mp4"]},"como":"m"}
+{"orden":"clip.anadir","args":{"medio":"$m","entrada":1,"salida":3},"como":"a"}
+{"orden":"clip.anadir","args":{"medio":"$m","entrada":4,"salida":6},"como":"b"}
+{"orden":"transicion.poner","args":{"clip":"$a","duracion":0.5}}
+{"espera":{"duracion":4,"transiciones":1}}
+{"orden":"exportar","args":{"ruta":"$SALIDA/transicion.mov","codec":"prores","ancho":640,"alto":360}}

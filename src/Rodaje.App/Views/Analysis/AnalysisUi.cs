@@ -22,14 +22,14 @@ internal static class AnalysisUi
         CloseButtonText = "Cancelar",
         DefaultButton = ContentDialogButton.Primary,
         IsPrimaryButtonEnabled = AnalysisApplyState.IsEnabled(initialPhase),
-        RequestedTheme = ElementTheme.Dark,
     };
 
     /// <summary>Deslizador con etiqueta y valor; <paramref name="changed"/> se llama al moverlo.</summary>
     public static Slider Slider(Panel host, string label, double min, double max, double value, double step, Func<double, string> format, Action changed)
     {
         var text = new TextBlock { Text = $"{label}: {format(value)}" };
-        var slider = new Slider { Minimum = min, Maximum = max, Value = value, StepFrequency = step, IsThumbToolTipEnabled = false, Width = PreviewWidth };
+        var slider = new Slider { Minimum = min, Maximum = max, Value = Math.Clamp(value, min, max), StepFrequency = step, IsThumbToolTipEnabled = false, Width = PreviewWidth };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, label);
         slider.ValueChanged += (_, e) =>
         {
             text.Text = $"{label}: {format(e.NewValue)}";

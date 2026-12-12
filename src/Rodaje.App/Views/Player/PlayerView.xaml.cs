@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Format;
 using Rodaje.App.Services.Settings;
 using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Shell;
@@ -17,9 +18,9 @@ internal static class PlayerActionIds
     public const string ShuttleReverse = ActionIds.ShuttleReverse;
     public const string ShuttleStop = ActionIds.ShuttleStop;
     public const string ShuttleForward = ActionIds.ShuttleForward;
-    public const string FullScreen = "view.playerFullScreen";
-    public const string SafeAreas = "view.safeAreas";
-    public const string ProjectFormat = "project.format";
+    public const string FullScreen = PlayerShortcuts.FullScreen;
+    public const string SafeAreas = PlayerShortcuts.SafeAreas;
+    public const string ProjectFormat = PlayerShortcuts.ProjectFormat;
 }
 
 /// <summary>
@@ -38,6 +39,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
     private string? _error;
     private double _zoom;
     private bool _usesProxy;
+    private SequenceColorSpace _hdrBadgeSpace;
+    private bool _hdrBadgeScRgb;
     private int _shuttleRate;
     private int _previewDivisor = 1;
     private bool _hintForSelfTest;
@@ -59,11 +62,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         _shortcuts = services.Shortcuts;
         _engine = services.Player;
         DispatcherQueue dispatcher = DispatcherQueue;
-        _engine.SwapChainCreated += swapChain => dispatcher.RunLater(() =>
-        {
-            SwapChainPanelNative.SetSwapChain(VideoPanel, swapChain);
-            Program.Metrics.Milestone("cadena_en_panel");
-        });
+        AttachViewer(_engine, dispatcher);
         _engine.Failed += message => dispatcher.RunLater(() => ShowError(message));
         _engine.Warning += message => dispatcher.RunLater(() =>
             Session.Notify(NotificationSeverity.Warning, "Reproductor", message));
@@ -86,6 +85,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         services.ShortcutRegistry.Changed += (_, _) => UpdateToolTips();
         services.PreviewQualityChanged += (_, _) => UpdateQuality();
         _engine.SetPreviewQuality(services.Settings.Current.PreviewQuality);
+        _engine.TenBitViewer = services.Settings.Current.TenBitViewer;
+        _engine.HdrViewer = services.Settings.Current.HdrViewer;
         UpdateQuality();
         AttachSafeZones();
         UpdateSafeAreas();
@@ -95,6 +96,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         AttachImageTools();
         Meters.Attach(services);
         AttachScopes(services);
+        SetZoom(services.Settings.Current.ViewerZoom switch { 0.5 => ZoomHalfItem, 1 => ZoomFullItem, _ => ZoomFitItem });
         UpdateFormat();
         UpdateToolTips();
         Bindings.Update();
@@ -124,12 +126,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
 
     private void RegisterActions(EditorServices services)
     {
-        ShortcutRegistry registry = services.ShortcutRegistry;
-        registry.Register(new ShortcutAction(PlayerActionIds.ShuttleReverse, "Lanzadera hacia atrás (más rápido con cada pulsación)", ShortcutGroups.Playback, ["J"]));
-        registry.Register(new ShortcutAction(PlayerActionIds.ShuttleStop, "Lanzadera: detener", ShortcutGroups.Playback, ["K"]));
-        registry.Register(new ShortcutAction(PlayerActionIds.ShuttleForward, "Lanzadera hacia adelante (más rápido con cada pulsación)", ShortcutGroups.Playback, ["L"]));
-        registry.Register(new ShortcutAction(PlayerActionIds.FullScreen, "Reproductor en pantalla completa", ShortcutGroups.Windows, ["F"]));
-        registry.Register(new ShortcutAction(PlayerActionIds.SafeAreas, "Mostrar u ocultar las zonas seguras", ShortcutGroups.Windows, []));
+        // También el formato del proyecto y el visor en otra pantalla, que se unen en sus propios archivos.
+        services.ShortcutRegistry.RegisterRange(PlayerShortcuts.Catalog);
 
         ShortcutRouter router = services.Shortcuts;
         _bindings.Add(router.Bind(PlayerActionIds.ShuttleReverse, () => _engine!.ShuttleKey(ShuttleKey.Reverse)));
@@ -137,10 +135,22 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         _bindings.Add(router.Bind(PlayerActionIds.ShuttleForward, () => _engine!.ShuttleKey(ShuttleKey.Forward)));
         _bindings.Add(router.Bind(PlayerActionIds.FullScreen, () => SetFullScreen(!IsFullScreen)));
         _bindings.Add(router.Bind(PlayerActionIds.SafeAreas, ToggleSafeZones));
+        _bindings.Add(router.Bind(PlayerShortcuts.Scopes, () => ShowScopes(ScopesButton.IsChecked != true)));
+        _bindings.Add(router.Bind(PlayerShortcuts.Compare, () =>
+        {
+            CompareButton.IsChecked = CompareButton.IsChecked != true;
+            UpdateCompare();
+        }));
     }
 
     private void OnPanelSizeChanged()
     {
+        // Las asas de una capa más grande que el cuadro no se pintan encima de los paneles vecinos: solo en el visor y su margen.
+        Thickness m = Stage.Margin;
+        Stage.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(-m.Left, -m.Top, Stage.ActualWidth + m.Left + m.Right, Stage.ActualHeight + m.Top + m.Bottom),
+        };
         PushPanelSize();
         UpdateSafeAreas();
         UpdateTitleHandles();
@@ -150,8 +160,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
 
     private void PushPanelSize()
     {
-        float sx = VideoPanel.CompositionScaleX;
-        float sy = VideoPanel.CompositionScaleY;
+        (float sx, float sy) = PanelScale();
         int width = (int)Math.Round(VideoPanel.ActualWidth * sx);
         int height = (int)Math.Round(VideoPanel.ActualHeight * sy);
         if (width > 0 && height > 0)
@@ -170,7 +179,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         PlaybackSnapshot transport = Session.Transport;
         if (_error is null)
         {
-            bool empty = !transport.IsPlaying && Session.Sequence.Duration.Ticks == 0;
+            bool empty = !transport.IsPlaying && !Session.IsSourceActive && Session.Sequence.Duration.Ticks == 0;
             SetStatus(empty || _hintForSelfTest ? "Importa un video y haz doble clic en él para empezar." : "");
         }
 
@@ -179,6 +188,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
             _usesProxy = transport.UsesProxy;
             ProxyBadge.Visibility = _usesProxy ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        UpdateHdrBadge();
 
         if (transport.PreviewDivisor != _previewDivisor)
         {
@@ -193,6 +204,26 @@ internal sealed partial class PlayerView : UserControl, IEditorView
             ShuttleText.Text = label;
             ShuttleBadge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    /// <summary>La barra dice si una secuencia HDR se ve en HDR (visor scRGB) o recortada a SDR (sin pantalla HDR o con el visor HDR apagado).</summary>
+    private void UpdateHdrBadge()
+    {
+        SequenceColorSpace space = Session?.Sequence.ColorSpace ?? SequenceColorSpace.Sdr709;
+        bool scRgb = _engine?.ViewerIsScRgb == true;
+        if (space == _hdrBadgeSpace && scRgb == _hdrBadgeScRgb)
+        {
+            return;
+        }
+
+        _hdrBadgeSpace = space;
+        _hdrBadgeScRgb = scRgb;
+        HdrBadge.Visibility = space == SequenceColorSpace.Sdr709 ? Visibility.Collapsed : Visibility.Visible;
+        string name = ProjectFormats.ColorSpaceName(space);
+        HdrText.Text = scRgb ? name : $"{name} → SDR";
+        ToolTipService.SetToolTip(HdrBadge, scRgb
+            ? $"Secuencia {name}: el visor la muestra en HDR (scRGB) con el blanco en 203 nits."
+            : $"Secuencia {name}: sin pantalla en modo HDR (o con el visor HDR apagado en Preferencias) el visor la muestra en SDR y recorta lo que pasa de 203 nits. La exportación HDR conserva todo.");
     }
 
     private void UpdateFormat()
@@ -223,11 +254,19 @@ internal sealed partial class PlayerView : UserControl, IEditorView
             return;
         }
 
-        SetToolTip(PreviousFrameButton, "Cuadro anterior", ActionIds.PreviousFrame);
+        SetToolTip(PreviousFrameButton, "Fotograma anterior", ActionIds.PreviousFrame);
+        SetToolTip(PositionButton, "Ir a tiempo…", ActionIds.GoToTime);
         SetToolTip(PlayButton, "Reproducir o pausar", ActionIds.TogglePlay);
-        SetToolTip(NextFrameButton, "Cuadro siguiente", ActionIds.NextFrame);
+        SetToolTip(NextFrameButton, "Fotograma siguiente", ActionIds.NextFrame);
+        SetToolTip(CaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
         SetToolTip(FullScreenButton, "Pantalla completa (Esc o doble clic para salir)", PlayerActionIds.FullScreen);
         SetToolTip(SafeAreasButton, SafeZonesToolTip(), PlayerActionIds.SafeAreas);
+        SetToolTip(ScopesButton, "Monitores de imagen: forma de onda, desfile RGB, vectorscopio e histograma", PlayerShortcuts.Scopes);
+        SetToolTip(CompareButton, "Antes y después: divide la imagen con una cortina; a la izquierda se ve sin color, LUT, ruedas ni curvas (solo vista previa)", PlayerShortcuts.Compare);
+        SetToolTip(OverlayPreviousButton, "Fotograma anterior", ActionIds.PreviousFrame);
+        SetToolTip(OverlayNextButton, "Fotograma siguiente", ActionIds.NextFrame);
+        SetToolTip(OverlayCaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
+        SetToolTip(OverlayExitButton, "Salir de pantalla completa (Esc)", PlayerActionIds.FullScreen);
     }
 
     private void SetToolTip(FrameworkElement element, string label, string actionId)
@@ -236,10 +275,20 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         ToolTipService.SetToolTip(element, keys.Length == 0 ? label : $"{label} ({keys})");
     }
 
+    private void OnGoToTimeClick(object sender, RoutedEventArgs e) => _shortcuts?.Invoke(ActionIds.GoToTime);
+
     private void ShowError(string message)
     {
+        if (_error is not null)
+        {
+            return;
+        }
+
         _error = message;
-        SetStatus("Error: " + message);
+        const string help = "El reproductor se detuvo. Puedes guardar el proyecto (Ctrl+S) y volver a abrir Rodaje para recuperar la vista previa.";
+        SetStatus(help + " Detalle: " + message);
+        Session?.Notify(NotificationSeverity.Error, "El reproductor se detuvo", help,
+            new NotificationAction("Guardar", () => _shortcuts?.Invoke(ActionIds.Save)));
     }
 
     private void OnZoomClick(object sender, RoutedEventArgs e) =>
@@ -265,8 +314,17 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         (_zoom, string label) = ReferenceEquals(item, ZoomHalfItem) ? (0.5, "50 %") : ReferenceEquals(item, ZoomFullItem) ? (1.0, "100 %") : (0.0, "Ajustar");
         ZoomButton.Content = label;
         _engine?.SetZoom(_zoom);
+        if (_services is { } services)
+        {
+            services.Settings.Current.ViewerZoom = _zoom;
+            services.Settings.SaveIfChanged();
+        }
         UpdateSafeAreas();
         UpdateTitleHandles();
+        UpdateCropHandles();
+        UpdateCompare();
+        UpdateMaskHandles();
+        UpdateTrackHandles();
     }
 
     private void OnQualityClick(object sender, RoutedEventArgs e)
@@ -298,6 +356,8 @@ internal sealed partial class PlayerView : UserControl, IEditorView
             _ => _previewDivisor switch { 2 => "Auto · ½", 4 => "Auto · ¼", _ => "Auto" },
         };
     }
+
+    private void OnCaptureClick(object sender, RoutedEventArgs e) => _shortcuts?.Invoke(ActionIds.CaptureFrame);
 
     private void OnFullScreenClick(object sender, RoutedEventArgs e) => _shortcuts?.Invoke(PlayerActionIds.FullScreen);
 

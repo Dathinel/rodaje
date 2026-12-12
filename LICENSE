@@ -709,4 +709,7 @@ En virtud de la Sección 7, incisos (b) y (c) de la GNU General Public License v
    c) No están obligados a publicar su propio código fuente bajo la GNU GPLv3.
 
    Esta excepción no autoriza la modificación o distribución del núcleo de este software sin el debido cumplimiento de las condiciones de atribución inmutable y copyleft establecidas en los puntos 1, 2 y 3 precedentes.
+
+5. PERMISO ADICIONAL PARA COMPONENTES DE MICROSOFT:
+   Además de los términos 1 a 4, que siguen vigentes, el titular concede el permiso adicional de la Sección 7 que figura en el archivo LICENSE-EXCEPTION (su texto en inglés es el que rige) para enlazar o combinar este programa con el Microsoft Windows App SDK, el Microsoft Windows SDK y su proyección para .NET, Microsoft Edge WebView2 y las bibliotecas de ejecución de Microsoft Visual C++ y la Universal C Runtime. Esos componentes no quedan bajo la GNU GPLv3: conservan sus propios términos de Microsoft Corporation. Como permite la Sección 7, quien redistribuya puede quitar este permiso de su copia.
 ----------------------------------------------------------------------

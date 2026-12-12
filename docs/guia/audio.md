@@ -4,16 +4,17 @@ Volumen, mezclador, sonoridad, efectos (ecualizador, compresor, puerta, de-esser
 
 ## Volumen
 
-- **Por clip:** Propiedades › sección **Audio**: «Volumen» de −60 (silencio) a +24 dB, con keyframes; «Fundidos»: «Entrada» y «Salida» en segundos (hasta la mitad del clip). El botón de la cabecera restablece volumen y fundidos.
+- **Por clip:** Propiedades › sección **Audio**: «Volumen» de −60 (silencio) a +24 dB, con keyframes; «Fundidos»: «Entrada» y «Salida» en segundos (hasta la mitad del clip) y **Curva**: potencia constante (la de siempre: seno y coseno, suena pareja), lineal (recta en amplitud) o exponencial (recta en decibelios, se apaga más tarde). El botón de la cabecera restablece volumen y fundidos.
+- **Asas de fundido en el clip:** cada clip de audio lleva dos cuadritos en el borde de arriba, uno en cada extremo. Arrastra el de la izquierda hacia adentro para el fundido de entrada y el de la derecha para el de salida; un globo dice los segundos («Entrada 0,5 s») y el clip dibuja la zona apagada con la curva elegida. Cada arrastre es un paso del historial (Ctrl+Z lo deshace entero). En el menú del clip, **Fundido de entrada hasta el cursor** y **Fundido de salida desde el cursor** ponen el fundido del borde del clip al cursor en los clips de audio seleccionados (o en el audio enlazado al video elegido), cada uno con sus segundos, en un paso; son acciones sin tecla de fábrica.
 - **Por pista:** en la cabecera de la pista de audio, arrastra el texto «Volumen 0,0 dB» a los lados (0,25 dB por píxel; con Mayús, 0,05); doble clic vuelve a 0 dB. Clic derecho en la cabecera: **Preajuste de audio**, **Compresor de la pista…** y **Grabar voz en off aquí…**.
 - **Envolvente:** con la herramienta de envolvente (**E**) sobre un clip de audio, un clic pone un punto y lo arrastra, agarrar un punto lo mueve sin pasar a sus vecinos y clic derecho lo quita. La altura es lineal en amplitud: 0 dB a media altura, +6 dB arriba y silencio abajo. El interruptor **bloquear envolventes** de la barra evita tocarlas sin querer.
-- Silenciar una pista: el altavoz de su cabecera.
+- **Silenciar y solo desde la cabecera:** el altavoz silencia la pista y la **S** la pone en solo (con algún solo puesto suenan solo las pistas con solo, como en el mezclador; sus clips se ven velados en las que callan). **Ctrl+clic** en la S es solo exclusivo: esa pista queda como única con solo, y otro Ctrl+clic quita todos. Lo mismo en el menú de la cabecera (**Solo** y **Solo exclusivo**) y, para la pista cuya cabecera está elegida, con las acciones «Solo de la pista elegida», «Silenciar u ocultar la pista elegida» y «Bloquear la pista elegida» (sin tecla de fábrica; se asignan en el panel de atajos). Cada cambio es un paso del historial y se guarda con el proyecto.
 
 ## Mezclador
 
 **Ver › Mezclador** (Alt+M) cambia la línea de tiempo por el mezclador; otra vez Alt+M vuelve. Hay una tira por pista de audio, una por bus y, a la derecha, la de la mezcla.
 
-- **Fader:** volumen de −∞ a +12 dB con la escala de una mesa (más recorrido cerca de 0 dB). Arrastra (Mayús: fino), usa la rueda o las flechas (0,5 dB) y doble clic vuelve a 0 dB. Va **después** de las inserciones: bajar la voz no cambia lo que hace su compresor. Es el mismo volumen que el de la cabecera de la pista.
+- **Fader:** volumen de −∞ a +12 dB con la escala de una mesa (más recorrido cerca de 0 dB). Arrastra (Mayús: fino), usa la rueda con Ctrl o con el foco en el fader, o las flechas (0,5 dB) y doble clic vuelve a 0 dB. Va **después** de las inserciones: bajar la voz no cambia lo que hace su compresor. Es el mismo volumen que el de la cabecera de la pista. Pulsa el número (también con Tab e Intro) para escribir los dB y confirma con Intro; Esc cancela. La mezcla permite hasta +24 dB. Si hay automatización, el cuadro avisa de que se fijará un keyframe en el cursor, conservando los demás. Se deshace con Ctrl+Z.
 - **Paneo y balance:** la barra de arriba es el paneo (ley de −3 dB: una voz mono al centro suena igual que antes y movida a un lado no sube ni baja de volumen); la de abajo, el balance (solo baja el lado contrario). Doble clic: al centro.
 - **M, S, R y T:** silenciar, **solo** (Ctrl+clic: solo exclusivo), armar para grabar (**Grabar voz** propone esa pista) y automatización **tocar**.
 - **Medidor:** pico y RMS de lo que sale del fader, con el pico retenido y el aviso de saturación (clic para apagarlo). La tira de la mezcla mide el pico verdadero y muestra la sonoridad corta e integrada (LUFS) y el mayor pico (dBTP); clic sobre la lectura para volver a empezar.
@@ -87,6 +88,8 @@ Selecciona el clip de **música** y pulsa **Bajar música bajo la voz** en **Her
 
 ## Voz en off
 
+El micrófono elegido y «Silenciar la pista mientras grabo» se recuerdan al volver a abrir Rodaje. Si ese micrófono ya no está disponible, se usa la opción por defecto disponible. Durante la sesión, la pista propuesta es la armada o la elegida explícitamente; después, la de la última toma o la primera «Voz en off» sin bloquear. Si el tramo está ocupado, se crea otra pista y esa pasa a ser la propuesta. «Silenciar la pista mientras grabo» silencia también las tomas anteriores de esa pista durante la grabación: desmárcalo si quieres oírlas.
+
 **Grabar voz** en **Herramientas › Texto y voz › Grabar voz en off…**, el botón de la barra rápida, el micrófono de la cabecera de una pista de audio o su menú contextual («Grabar voz en off aquí…»):
 
 1. Elige el **micrófono**, la **pista** (nueva «Voz en off» o una existente) y si se silencia esa pista mientras grabas. Usa auriculares para que el micrófono no recoja lo que suena.
@@ -99,11 +102,17 @@ Para una voz sintética, **Texto a voz** (ver [IA local](ia-local.md)).
 
 ## Quitar silencios
 
-Selecciona el clip con sonido y pulsa **Quitar silencios** (**Herramientas › Audio › Quitar silencios…**, la barra rápida o el menú contextual del clip). Una barra roja marca lo que se corta y el estado dice «N tramos; el clip pasa de X s a Y s». Ajusta «Umbral bajo el nivel de la voz» (−60 a −10 dB; −35 de fábrica), «Silencio más corto que se quita» (0,1–3 s) y «Margen que se deja a cada lado» (0–500 ms). **Cerrar los huecos (ripple)** viene marcado si el ripple automático está activo. **Quitar** corta el clip y sus enlazados.
+«Quitar silencios», «Bajar música bajo la voz» y «Detectar ritmo» recuerdan los ajustes aceptados mientras Rodaje sigue abierto; cancelar conserva los anteriores. En «Detectar ritmo», «Cortar o ajustar» solo se activa con alguna de esas dos opciones: los marcadores siempre se ponen en cada pulso. Si no queda ninguna acción marcada, «Aplicar» se desactiva.
+
+Cuando no hay silencios para quitar, el diálogo propone acortar el silencio mínimo; con detección por energía también propone subir el umbral. Los deslizadores anuncian su nombre al lector de pantalla.
+
+Selecciona el clip con sonido y pulsa **Quitar silencios** (**Herramientas › Audio › Quitar silencios…**, la barra rápida o el menú contextual del clip). Una barra roja marca lo que se corta y el estado dice «N tramos; el clip pasa de X s a Y s». Ajusta «Umbral bajo el nivel de la voz» (−60 a −10 dB; −35 de fábrica), «Silencio más corto que se quita» (0,1–3 s) y «Margen que se deja a cada lado» (0–500 ms). **Cerrar los huecos (ripple)** viene marcado de fábrica y recuerda la última elección aceptada durante la sesión. **Quitar** corta el clip y sus enlazados.
 
 ## Detectar ritmo
 
 Selecciona la música y pulsa **Detectar ritmo** (**Herramientas › Audio › Detectar ritmo…**, la barra rápida o el menú contextual del clip). Muestra «Tempo: 120,0 BPM · N pulsos». «Poner un marcador en cada pulso» deja marcadores «Pulso» (para cortar a ritmo con el ajuste encendido); «Cortar el clip al ritmo» corta cada pulso, cada 2, cada 4 (compás) o cada 8.
+
+**Montaje al ritmo.** Si además de la música seleccionas los clips del montaje (las tomas o las fotos de la pista principal, con Ctrl+clic), aparece **«Ajustar al ritmo los otros N clips seleccionados»**: cada clip, de izquierda a derecha, pasa a terminar en el pulso que le toca (cada pulso, cada 2, cada 4…) y lo que sigue en su pista se corre para quedar pegado, así todos los cortes caen en la música. Un clip no crece más allá de su material (si le faltan cuadros, se queda hasta donde llega), los títulos y las fotos no tienen tope, y los clips con reversa, curva o congelado solo se acortan. Los enlazados van juntos y todo se deshace en un paso con Ctrl+Z.
 
 ## Reducir ruido
 

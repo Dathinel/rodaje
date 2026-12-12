@@ -91,6 +91,8 @@ internal sealed partial class TimelineScheduler
 
     private sealed class MediaState(int id, SourceKey key, Rational frameRate, int displayWidth, int displayHeight)
     {
+        public bool IsStillImage { get; init; }
+
         public int Id { get; } = id;
 
         public SourceKey Key { get; } = key;
@@ -102,6 +104,13 @@ internal sealed partial class TimelineScheduler
         public int DisplayHeight { get; } = displayHeight;
 
         public List<DecoderState> Decoders { get; } = [];
+
+        /// <summary>Cuadros perdidos seguidos reproduciendo el original, y cuándo fue el último (<see cref="NoteDrops"/>).</summary>
+        public long OriginalDrops { get; set; }
+
+        public long LastOriginalDrop { get; set; }
+
+        public bool SlowReported { get; set; }
 
         public string? Failure { get; set; }
 

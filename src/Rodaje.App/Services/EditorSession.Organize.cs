@@ -58,6 +58,24 @@ public sealed partial class EditorSession
         return SelectedClipIds.Count > 0 && Execute(Edits.SetClipColor(SequenceId, SelectedClipIds, color, _ids));
     }
 
+    /// <summary>Pone la sección a la selección; vacía o nula, la quita.</summary>
+    public bool SetSelectionSection(string? name)
+    {
+        VerifyAccess();
+        return SelectedClipIds.Count > 0 && Execute(Edits.SetClipSection(SequenceId, SelectedClipIds, name, _ids));
+    }
+
+    /// <summary>Pone la nota a la selección; vacía o nula, la quita.</summary>
+    public bool SetSelectionNote(string? text)
+    {
+        VerifyAccess();
+        return SelectedClipIds.Count > 0 && Execute(Edits.SetClipNote(SequenceId, SelectedClipIds, text, _ids));
+    }
+
+    /// <summary>Selecciona todos los clips de la secuencia que están en la sección.</summary>
+    public void SelectSection(string name) =>
+        Select(Sequence.AllTracks.SelectMany(t => t.Clips).Where(c => c.Section == name).Select(c => c.Id));
+
     /// <summary>Mueve la selección (con grupos y enlazados) <paramref name="frames"/> cuadros sin pisar nada.</summary>
     public bool NudgeSelection(int frames)
     {
@@ -67,8 +85,7 @@ public sealed partial class EditorSession
             return false;
         }
 
-        IEnumerable<string> ids = Timeline.IgnoreGroups ? SelectedClipIds : SelectionWithGroups();
-        return Execute(Edits.MoveClips(SequenceId, ids, Time.FromFrames(frames, Sequence.FrameRate), _ids));
+        return Execute(Edits.MoveClips(SequenceId, SelectedClipIds, Time.FromFrames(frames, Sequence.FrameRate), _ids, alone: Timeline.IgnoreGroups));
     }
 
     /// <summary>Recorta el borde elegido <paramref name="frames"/> cuadros (positivo: hacia la derecha).</summary>
@@ -130,6 +147,65 @@ public sealed partial class EditorSession
 
         Seek(gap.Start);
         return true;
+    }
+
+    /// <summary>Salta al borde más cercano de un clip en una pista sin bloquear, sin repetir el punto actual.</summary>
+    public bool GoToCut(bool forward)
+    {
+        VerifyAccess();
+        Time at = EditPosition;
+        IEnumerable<Time> cuts = Sequence.AllTracks.Where(t => !t.Locked).SelectMany(t => t.Clips)
+            .SelectMany(c => new[] { c.Start, c.End }).Where(t => forward ? t > at : t < at);
+        Time? target = (forward ? cuts.Order() : cuts.OrderDescending()).Select(t => (Time?)t).FirstOrDefault();
+        if (target is not { } time)
+        {
+            Notify(NotificationSeverity.Informational, "No hay cortes", forward ? "No hay más cortes después del cursor." : "No hay cortes antes del cursor.");
+            return false;
+        }
+
+        Seek(time);
+        return true;
+    }
+
+    public bool GoToMarker(bool forward)
+    {
+        VerifyAccess();
+        Marker? marker = forward ? TimelineEdits.NextMarker(Sequence, EditPosition) : TimelineEdits.PreviousMarker(Sequence, EditPosition);
+        if (marker is null)
+        {
+            Notify(NotificationSeverity.Informational, "No hay marcadores", forward ? "No hay más marcadores después del cursor." : "No hay marcadores antes del cursor.");
+            return false;
+        }
+
+        Seek(marker.Time);
+        return true;
+    }
+
+    /// <summary>Esc vuelve primero a la herramienta normal; otra pulsación quita la selección.</summary>
+    public bool EscapeTimeline()
+    {
+        VerifyAccess();
+        if (Timeline.Tool != TimelineTool.Normal)
+        {
+            Timeline.Tool = TimelineTool.Normal;
+            return true;
+        }
+
+        if (SelectedClipIds.Count == 0 && SelectedTransitionId is null && SelectedEdge is null)
+        {
+            return false;
+        }
+
+        ClearSelection();
+        SelectedEdge = null;
+        return true;
+    }
+
+    public void NotifyLockedTrack(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        Notify(NotificationSeverity.Informational, "La pista está bloqueada",
+            $"Desbloquea «{track.Name}» con el candado de su cabecera para mover o recortar sus clips.");
     }
 
     /// <summary>Vuelve a sincronizar un clip desfasado con su enlazado.</summary>

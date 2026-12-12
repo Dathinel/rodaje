@@ -1,0 +1,38 @@
+Additional permission under GNU GPL version 3 section 7
+
+Copyright (C) 2026 Dathinel
+
+Rodaje is licensed under the GNU General Public License version 3 only
+(see the file LICENSE), with the additional terms listed at the end of that
+file and with the following additional permission.
+
+If you modify this Program, or any covered work, by linking or combining
+it with any of the Microsoft components listed below (or with a later
+version of those components as published by Microsoft Corporation),
+containing parts covered by the terms of their respective Microsoft
+license terms, the licensors of this Program grant you additional
+permission to convey the resulting work. The Corresponding Source for a
+non-source form of such a combination is not required to include the
+source code for the parts of those components that are used; it must
+still include the source code of the covered work.
+
+The components are:
+
+  a) the Microsoft Windows App SDK, including WinUI 3, the Windows App
+     Runtime and the packages that compose it;
+  b) the Microsoft Windows SDK, including its .NET projection
+     assemblies;
+  c) the Microsoft Edge WebView2 SDK and the Microsoft Edge WebView2
+     Runtime;
+  d) the Microsoft Visual C++ runtime libraries and the Universal C
+     Runtime, to the extent they are not already System Libraries under
+     section 1 of the GNU General Public License version 3.
+
+Nothing in this permission places those components under the GNU
+General Public License. They remain subject to their own license terms
+from Microsoft Corporation.
+
+This permission applies only to the components listed above and to no
+other library. As section 7 of the GNU General Public License version 3
+provides, you may remove this additional permission from your copy of
+the Program or from any work based on it.

@@ -2,6 +2,10 @@
 
 Efectos, color, máscaras, croma y recorte. Todo se calcula en la GPU, se ve al instante en el visor y se anima con keyframes. La exportación compone siempre a resolución completa.
 
+El clic derecho sobre la imagen del visor abre captura, exportación de fotograma, pantalla completa, otra pantalla, zonas seguras, antes y después, monitores y zoom. Durante la edición de máscaras, seguimiento, recorte, zonas o texto, el visor deja el gesto a esa edición. En pantalla completa, mueve el ratón para mostrar la barra: incluye fotograma anterior y siguiente, captura y salir. Esc también sale.
+
+El zoom elegido («Ajustar», «50 %» o «100 %») se recuerda al volver a abrir Rodaje. «100 %» muestra los píxeles del proyecto a tamaño real: una imagen 4K puede no caber en el visor; elige «Ajustar» para verla entera. «Monitores de imagen», «Antes y después» y «Zonas seguras» también están en **Ver** y admiten una tecla propia en **Atajos de teclado**; vienen sin tecla de fábrica.
+
 ## Dónde está cada cosa
 
 - **Propiedades** (panel derecho): la transformación del clip en secciones plegables: «Posición y tamaño» (X, Y, escala, ancho, alto, rotación y voltear), «Ancla e inclinación», «Opacidad y mezcla» (opacidad y modo de mezcla), «Desenfoque de movimiento», «Animaciones», «Gráfica» y «Audio». Ver [Transformar y animar](#transformar-y-animar). Transformar y el Modo de mezcla se editan exclusivamente aquí; no se duplican en la pila de Filtros.
@@ -11,6 +15,8 @@ Efectos, color, máscaras, croma y recorte. Todo se calcula en la GPU, se ve al 
 - Biblioteca › **Efectos** (viñeta, desenfoque, nitidez, recortar, croma, estabilizar…) y **Filtros** (Color y LUT, Ruedas de color, Curvas y los looks de los paquetes): doble clic o arrastrar al clip los aplica.
 
 Cada parámetro va en una fila: etiqueta, deslizador, valor con unidad, rombo de keyframe y restablecer. Por debajo de 340 px de ancho el deslizador baja a una segunda línea. **Arrastra la etiqueta** a los lados para cambiar el valor (Mayús: fino; Ctrl: grueso); doble clic en ella lo restablece.
+
+Con una fila elegida en Filtros, Máscaras o Seguimiento, **Supr** la quita y **Ctrl+Z** la recupera. En Máscaras y Seguimiento, clic derecho sobre la fila abre el mismo menú que «⋯». Los campos de texto conservan Supr para editar lo escrito. Si un parámetro animado queda gris porque el cursor está fuera del clip, la nota del panel indica que debes llevarlo dentro.
 
 **La pila de filtros.** Arrastra una fila por su asa para cambiar el orden (se aplican de arriba abajo). El ojo apaga el filtro; **A/B** lo apaga solo en el visor para comparar, sin tocar el proyecto ni la exportación. Los puntos a la derecha dicen cuánto pesa en la GPU (la ayuda da los milisegundos por cuadro en tu resolución).
 
@@ -23,7 +29,7 @@ Cada parámetro va en una fila: etiqueta, deslizador, valor con unidad, rombo de
 | Transformar | Posición, escala, rotación, opacidad, ancla, inclinación, volteo y desenfoque de movimiento | X e Y en píxeles, escala 1–400 % (y ancho y alto por separado), rotación ±360°, opacidad 0–100 %, ancla en píxeles, inclinación ±85°, voltear horizontal y vertical, obturador 0–720° con su fase y de 2 a 64 muestras |
 | Color y LUT | Corrección básica y tabla de color | Exposición (±4 EV, con botones de 1/3 de paso), contraste, saturación, temperatura, matiz, luces, sombras (±100 %), proteger la piel, LUT e intensidad de la LUT; cuentagotas de blanco |
 | Corrección secundaria (HSL) | Cambia solo un color | Tono, ancho y suavidad del tono, saturación y luma mínimas y máximas, suavidad; girar tono, saturación, exposición; cuentagotas, invertir y «Ver máscara» |
-| Ruedas de color | Un tinte y un nivel para sombras, medios y luces | Tres ruedas y tres niveles |
+| Ruedas de color | Un tinte y un nivel para sombras, medios y luces, y un desplazamiento de toda la imagen | Cuatro ruedas y cuatro niveles |
 | Curvas | Curva general y por canal | Pestañas RGB, R, G, B |
 | Viñeta | Oscurece los bordes | Cantidad, tamaño, suavidad |
 | Desenfoque | Gaussiano, de lente (con forma de disco, en luz lineal), direccional o radial | Tipo, radio 0–100 px; ángulo (direccional); centro (radial) |
@@ -61,7 +67,7 @@ En los títulos solo se aplican desenfoque, nitidez y pixelar.
 - **Voltear** horizontal o vertical espeja la imagen alrededor de su centro; **Ancho** y **Alto** la estiran por separado; **Inclinación** la tuerce.
 - **Desenfoque de movimiento**: enciéndelo en su sección. 180° es el obturador de cine (más grados, más estela); la fase corre el obturador antes o después del cuadro y las muestras dan la suavidad (16 por defecto; más cuesta más). Se ve igual en la vista previa y en la exportación; durante una transición la capa sale sin él.
 - **Animaciones**: Ken Burns, Zoom lento, Deslizar entrada y salida, Sacudida de cámara, Latido, Giro y Zoom de impacto. Un clic pone sus keyframes a lo largo del clip partiendo del tamaño y la posición que ya tiene; después se ajustan como cualquiera. Un paso del historial.
-- **Gráfica**: elige el parámetro animado (o toca su fila) y mira su curva de **Valor** o de **Velocidad**. Arrastra un rombo para cambiar su valor y, a los lados, su instante (pegado a los cuadros; con Mayús, solo el valor). Al elegir un keyframe aparecen los dos manejadores del tramo que sale de él: arrástralos para dar forma a la curva (el tramo pasa a Bézier; puede pasarse del valor y volver).
+- **Gráfica**: elige el parámetro animado (o toca su fila) y mira su curva de **Valor** o de **Velocidad**. Arrastra un rombo para cambiar su valor y, a los lados, su instante (pegado a los cuadros; con Mayús, solo el valor). Con clic derecho sobre un rombo eliges la curva que sale de él (o de todos los elegidos, si ya estaba entre ellos). Si el tramo que sale del keyframe elegido es Bézier, aparecen sus dos manejadores: arrástralos para dar forma a la curva (puede pasarse del valor y volver).
 
 ![Desenfoque de movimiento, animaciones y gráfica](img/transformacion-animacion.png)
 
@@ -70,7 +76,7 @@ En los títulos solo se aplican desenfoque, nitidez y pixelar.
 ![Ruedas de color y curvas en la pestaña Filtros](img/ruedas-y-curvas.png)
 
 1. **Color y LUT** para lo básico: exposición, contraste, saturación, temperatura, matiz, luces y sombras.
-2. **Ruedas de color**: arrastra el punto de cada rueda para teñir sombras, medios o luces (rojo a 0°, verde a 120°, azul a 240°); el deslizador de cada zona sube o baja su nivel. Doble clic vuelve al centro.
+2. **Ruedas de color**: arrastra el punto de cada rueda para teñir sombras, medios o luces (rojo a 0°, verde a 120°, azul a 240°); el deslizador de cada zona sube o baja su nivel. La cuarta rueda, **Desplazamiento**, corre toda la imagen por igual, negros incluidos: sirve para levantar o hundir el negro de una toma plana o para quitar un tinte general antes de tocar las otras tres (se aplica antes que ellas). Doble clic vuelve al centro.
 3. **Curvas**: un clic añade un punto, arrastrar lo mueve entre sus vecinos, doble clic o clic derecho lo quita. General (RGB) o por canal.
 4. **Color automático** y **Balance de blancos automático** (Herramientas o menú del clip) fijan temperatura, matiz y exposición (y contraste, en Color automático) y avisan con lo que cambiaron y **Deshacer**.
 5. **LUT**: en la fila «LUT» de Color y LUT elige una de los paquetes instalados o «Cargar .cube…» (tablas 3D de 2 a 65 puntos). «Intensidad de la LUT» la mezcla con la imagen original.
