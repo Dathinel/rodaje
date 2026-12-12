@@ -2,7 +2,7 @@
 
 Gracias por tu interés. Rodaje es un editor de video nativo para Windows con un solo mantenedor; estas reglas protegen la licencia del proyecto y la calidad del código, y hacen que una contribución se pueda revisar y unir rápido.
 
-Las contribuciones entran con el **Developer Certificate of Origin 1.1** (ver [DCO](#firma-dco)): no hay acuerdo de contribuidor ni cesión de derechos. Lo aportado queda bajo la misma licencia que Rodaje ([`LICENSE`](LICENSE), GNU GPLv3 con términos adicionales). El fondo legal está en [`docs/contribuciones.md`](docs/contribuciones.md). Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
+Las contribuciones entran con el **Developer Certificate of Origin 1.1** (ver [DCO](#firma-dco)): no hay acuerdo de contribuidor ni cesión de derechos. Lo aportado queda bajo la misma licencia que Rodaje ([`LICENSE`](LICENSE), GNU GPLv3 con términos adicionales) y con el mismo permiso adicional de la Sección 7 para los componentes de Microsoft ([`LICENSE-EXCEPTION`](LICENSE-EXCEPTION)). El fondo legal está en [`docs/contribuciones.md`](docs/contribuciones.md). Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
 
 ## Índice
 
@@ -179,7 +179,7 @@ El nombre y el correo deben ser reales y coincidir con los del autor del commit.
 3. **Criterios de aceptación para unir (Merge Checklist):**
    - **CI en verde total:** Los flujos de integración continua en GitHub Actions (`ci.yml`: Windows solución completa y Linux para Core/Packages/Playback) deben pasar al 100%.
    - **Cero advertencias de compilación:** Tanto en compilación estándar como en publicación Native AOT.
-   - **Zonas protegidas intocadas:** Un PR estándar **no debe modificar** archivos de infraestructura (`build/`, `.github/`), licencias (`LICENSE`, `TRADEMARK.md`), dependencias (`packages.lock.json`), ni autoría (`UpstreamAttribution.cs`). Los cambios en estas zonas requieren PRs independientes de revisión especial.
+   - **Zonas protegidas intocadas:** Un PR estándar **no debe modificar** archivos de infraestructura (`build/`, `.github/`), licencias (`LICENSE`, `LICENSE-EXCEPTION`, `TRADEMARK.md`), dependencias (`packages.lock.json`), ni autoría (`UpstreamAttribution.cs`). Los cambios en estas zonas requieren PRs independientes de revisión especial.
    - **Integridad de pruebas:** Las pruebas no deben debilitar aserciones ni usar `[Skip]` para esconder defectos.
 4. **Estrategia de unión:**
    - Se unen mediante **Squash and Merge** conservando el mensaje descriptivo y la atribución del autor en el commit resultante sobre `main`.

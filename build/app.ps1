@@ -126,6 +126,7 @@ function Publicar {
     if (Test-Path -LiteralPath $licenciaFfmpeg) { Copy-Item -LiteralPath $licenciaFfmpeg -Destination (Join-Path $destino 'LICENSE.txt') -Force }
     Copy-Item -LiteralPath (Join-Path $Raiz 'THIRD-PARTY-NOTICES.txt') -Destination $Carpeta -Force
     Copy-Item -LiteralPath (Join-Path $Raiz 'LICENSE') -Destination (Join-Path $Carpeta 'LICENSE.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $Raiz 'LICENSE-EXCEPTION') -Destination (Join-Path $Carpeta 'LICENSE-EXCEPTION.txt') -Force
     Copy-Item -LiteralPath (Join-Path $Raiz 'TRADEMARK.md') -Destination $Carpeta -Force
     Get-ChildItem -LiteralPath $Salida -Filter '*.pdb' -Recurse | Remove-Item -Force
     # La documentación XML de las bibliotecas solo sirve al compilar.
