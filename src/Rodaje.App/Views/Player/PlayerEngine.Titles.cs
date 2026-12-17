@@ -12,6 +12,9 @@ internal sealed record FrameCapture(byte[] Rgba, int Width, int Height)
 {
     public CompositeResult Composition { get; init; }
     public Time TimelineTime { get; init; }
+
+    // TimelineTime ya puede indicar el destino mientras se conserva en pantalla la composición anterior.
+    public bool IsSeekPending { get; init; }
     public IReadOnlyList<CapturedSample> Samples { get; init; } = [];
 }
 
@@ -89,6 +92,7 @@ internal sealed partial class PlayerEngine
             {
                 Composition = result,
                 TimelineTime = frame.TimelineTime,
+                IsSeekPending = _session?.IsSeekPending ?? true,
                 Samples = [.. frame.Layers.Select(l => new CapturedSample(l.ClipId, l.Sampling, l.Fraction, l.Next is not null, l.Transition?.Progress))],
             });
         }

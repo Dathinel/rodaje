@@ -756,6 +756,14 @@ internal static partial class SelfTestRun
             throw new InvalidOperationException($"La exportación quedó en {entry.Progress.State}: {entry.Failure?.Message}");
         }
 
+        // La barra se cierra sola a los diez segundos y cambia el tamaño del visor. Retírala después
+        // de su captura para que el cambio de formato no coincida con el reajuste del área de vídeo.
+        if (window.Content is FrameworkElement root && root.FindName("Notification") is InfoBar
+            { IsOpen: true, Severity: InfoBarSeverity.Success, Title: "Exportación terminada" } notice)
+        {
+            notice.IsOpen = false;
+        }
+
         window.Exports.Remove(entry);
         if (!window.Exports.Runner.IsSimulation)
         {

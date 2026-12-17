@@ -96,7 +96,7 @@ internal static partial class SelfTestRun
             {
                 await Task.Delay(100);
                 last = await engine.CaptureFrameAsync().WaitAsync(TimeSpan.FromSeconds(5));
-                if (session.Position.SnapToFrame(session.Sequence.FrameRate) != cut || last.TimelineTime != cut
+                if (last.IsSeekPending || session.Position.SnapToFrame(session.Sequence.FrameRate) != cut || last.TimelineTime != cut
                     || last.Composition.LayersDrawn == 0 || last.Composition.LayersSkipped != 0 || last.Composition.EffectsSkipped != 0)
                 {
                     continue;
@@ -110,7 +110,10 @@ internal static partial class SelfTestRun
                 }
             }
 
-            throw new InvalidOperationException($"El visor no compuso el corte en {cut} (giro: {withTransition}, último tiempo: {last?.TimelineTime}, capas: {last?.Composition.LayersDrawn}).");
+            var sample = last?.Samples.FirstOrDefault(s => s.ClipId == clip.Id);
+            throw new InvalidOperationException($"El visor no compuso el corte en {cut} (giro: {withTransition}, posición: {session.Position}, último tiempo: {last?.TimelineTime}, "
+                + $"búsqueda pendiente: {last?.IsSeekPending}, capas: {last?.Composition.LayersDrawn}, omitidas: {last?.Composition.LayersSkipped}, "
+                + $"efectos: {last?.Composition.EffectsApplied}, omitidos: {last?.Composition.EffectsSkipped}, clip saliente: {sample?.ClipId}, progreso: {sample?.TransitionProgress}).");
         }
     }
 }
