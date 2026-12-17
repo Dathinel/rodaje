@@ -142,7 +142,10 @@ public static class SoundDrag
                 return false;
             }
 
-            using FileStream previous = File.OpenRead(target);
+            // En Windows el destino de File.Move ya se ve mientras el renombrado aún conserva un
+            // identificador con permiso DELETE. Compartirlo permite comparar la copia recién publicada
+            // desde otra instancia sin admitir escritores ni confundir esa ventana con otro sonido.
+            using FileStream previous = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (previous.Length != input.Length)
             {
                 return false;

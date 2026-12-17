@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Security.AccessControl;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Packages;
+using Rodaje.App.Tests.Crashes;
 using Rodaje.App.Tests.Support;
 using Rodaje.App.Views.Export;
 using Rodaje.Core.Model;
@@ -106,6 +108,42 @@ public sealed class SoundsAndExportPresetsTests : IDisposable
         Assert.Equal("otro sonido", File.ReadAllText(unrelated));
         Assert.Equal("otro archivo", File.ReadAllText(unrelated + ".parcial"));
         Assert.Equal(3, Directory.GetFiles(directory).Length);
+    }
+
+    [WindowsOnlyFact("el renombrado de NTFS conserva brevemente el permiso DELETE al publicar el destino")]
+    public void A_published_sound_is_reused_while_the_rename_handle_is_still_open()
+    {
+        PackageSound sound = SoundDrag.Resolve(Install(), "rodaje-sonidos-prueba@1.0.0/golpe", out _)!;
+        string media = Path.Combine(_root, "Proyecto.medios");
+        string copy = SoundDrag.CopyInto(sound, media);
+        // Reproduce la ventana de File.Move sin depender del planificador. El identificador tiene derecho
+        // a renombrar, pero no elimina el WAV al cerrarse ni lo mantiene abierto para escritura.
+        using (new FileInfo(copy).Create(FileMode.Open, FileSystemRights.Read | FileSystemRights.Delete,
+            FileShare.Read | FileShare.Delete, 4096, FileOptions.None, new FileSecurity()))
+        {
+            Assert.Equal(copy, SoundDrag.CopyInto(sound, media));
+        }
+
+        Assert.Equal(File.ReadAllBytes(sound.FilePath), File.ReadAllBytes(copy));
+        Assert.Equal(copy, Assert.Single(Directory.GetFiles(Path.Combine(media, SoundDrag.Folder))));
+    }
+
+    [WindowsOnlyFact("Windows comprueba que los permisos de acceso sean compatibles con los identificadores abiertos")]
+    public void A_sound_open_for_writing_is_preserved_and_never_reused()
+    {
+        PackageSound sound = SoundDrag.Resolve(Install(), "rodaje-sonidos-prueba@1.0.0/golpe", out _)!;
+        string media = Path.Combine(_root, "Proyecto.medios");
+        string first = SoundDrag.CopyInto(sound, media);
+        string second;
+        using (File.Open(first, FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            second = SoundDrag.CopyInto(sound, media);
+            Assert.NotEqual(first, second);
+        }
+
+        byte[] original = File.ReadAllBytes(sound.FilePath);
+        Assert.Equal(original, File.ReadAllBytes(first));
+        Assert.Equal(original, File.ReadAllBytes(second));
     }
 
     [Fact]

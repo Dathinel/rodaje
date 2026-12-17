@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Services.RenderCache;
+using Rodaje.App.Services.Settings;
 using Rodaje.App.Services.Shortcuts;
 using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
@@ -219,9 +220,12 @@ internal static partial class ChaosRun
                 // La primera exportación puede tardar varios segundos en iniciar FFmpeg y los sombreadores.
                 TimeSpan limit = TimeSpan.FromSeconds(id is ActionIds.ExportFrame or ActionIds.CaptureFrame
                     or TimelineShortcuts.RenderCache or ActionIds.Export ? 45 : 12);
-                // WinUI puede abrir la puerta antes de materializar el Popup bajo carga.
-                // Solo estas dos órdenes exigen un diálogo. Mantener las comprobaciones de su contenido.
-                if (invoked && id is ShellShortcuts.FindAction or TranscriptShortcuts.RemoveFillers)
+                // La puerta puede abrirse antes de que WinUI cree el Popup y seleccione la pestaña.
+                // Esperar solo los diálogos previstos evita que una alerta inesperada haga pasar la prueba.
+                bool expectsDialog = invoked && (id is ShellShortcuts.FindAction or TranscriptShortcuts.RemoveFillers
+                    or ActionIds.GoToTime or PlayerShortcuts.ProjectFormat or ActionIds.ShowPreferences
+                    || PreferenceSections.All.Any(section => section.Id == id));
+                if (expectsDialog)
                 {
                     while (Dialog is null && started.Elapsed < limit) await Task.Delay(50);
                     log.Line($"{step}\t  ventana · diálogo {Dialog?.Title} · activo {DialogGate.IsOpen} · espera {started.ElapsedMilliseconds} ms");
@@ -230,8 +234,8 @@ internal static partial class ChaosRun
                 {
                     box.Text = "proxies";
                 }
-                while (Session.IsBusy || (wait && check is not null && !check() && started.Elapsed < limit
-                    && (!DialogGate.IsOpen || id == ShellShortcuts.FindAction)))
+                while (Session.IsBusy || ((wait || expectsDialog) && check is not null && !check() && started.Elapsed < limit
+                    && (!DialogGate.IsOpen || expectsDialog)))
                 {
                     if (started.Elapsed > TimeSpan.FromSeconds(45))
                     {
@@ -255,7 +259,12 @@ internal static partial class ChaosRun
                 if (Dialog is { } dialog)
                 {
                     dialog.Hide();
-                    while (DialogGate.IsOpen || Dialog is not null) await Task.Delay(50);
+                    started.Restart();
+                    while (DialogGate.IsOpen || Dialog is not null)
+                    {
+                        if (started.Elapsed > limit) throw new TimeoutException($"El diálogo de {id} no se cerró.");
+                        await Task.Delay(50);
+                    }
                 }
 
                 window.ClosePage();
