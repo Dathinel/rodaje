@@ -63,8 +63,9 @@ internal sealed partial class ActionFinderView : UserControl
         Refresh();
         Loaded += (_, _) =>
         {
-            LayoutRoot.Height = Math.Clamp(XamlRoot.Size.Height - 210, 160, 438);
-            LayoutRoot.Width = Math.Clamp(XamlRoot.Size.Width - 112, 240, 480);
+            if (XamlRoot is not { } root) return;
+            LayoutRoot.Height = Math.Clamp(root.Size.Height - 210, 160, 438);
+            LayoutRoot.Width = Math.Clamp(root.Size.Width - 112, 240, 480);
             Query.Focus(FocusState.Programmatic);
         };
     }

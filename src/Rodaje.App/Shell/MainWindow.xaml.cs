@@ -474,6 +474,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private async Task ShowPreferencesAsync(int? section = null)
     {
+        if (Root.XamlRoot is not { } root) return;
         var view = new PreferencesView { ClearRenderCache = _renderCache.Clear };
         SaveLayout();
         AppSettings current = _settings.Current;
@@ -483,7 +484,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             InspectorTab = Inspector.CurrentTabName, HiddenInspectorTabs = [.. current.HiddenInspectorTabs],
         });
         if (section is int index) view.SelectSection(index);
-        ContentDialog dialog = view.CreateDialog(Root.XamlRoot);
+        ContentDialog dialog = view.CreateDialog(root);
         if (await DialogGate.ShowAsync(dialog) != ContentDialogResult.Primary)
         {
             view.Discard();
