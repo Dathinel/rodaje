@@ -747,13 +747,22 @@ public sealed partial class EditorSession : ObservableObject
     private void AfterEdit(EditKind kind, ICommand? command)
     {
         _editVersion++;
+        // Un salto del historial puede borrar a la vez el compuesto abierto y el medio del visor de origen.
+        // Repara la ruta antes de que SourceChanged consulte la duración del programa.
+        bool leftSequence = LeaveRemovedSequences();
         bool lostSource = IsSourceActive && SourceMedia is null;
         if (lostSource)
         {
             ResetSource(forget: true);
         }
 
-        if (LeaveRemovedSequences() | lostSource)
+        if (leftSequence)
+        {
+            OnPropertyChanged(nameof(SequenceId));
+            OnPropertyChanged(nameof(SequencePath));
+        }
+
+        if (leftSequence || lostSource)
         {
             _playbackStale = false;
             LoadPlayback(PlaybackProject(), PlaybackSequenceId);

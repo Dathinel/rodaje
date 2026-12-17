@@ -7,6 +7,7 @@ using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Voice;
 using Rodaje.App.Shell;
 using Rodaje.App.Views.Analysis;
+using Rodaje.App.Views.Inspector;
 using Rodaje.App.Views.Subtitles;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
@@ -206,7 +207,8 @@ internal static class SpeakerDialog
         {
             if (changing || draft is null || choice.SelectedIndex < 0 || list.SelectedIndex < 0) return;
             draft.Assign(list.SelectedIndex, choice.SelectedIndex - 1, sameVoice: false);
-            RefreshRows();
+            // RefreshRows vuelve a llenar este mismo desplegable. Espera a que WinUI termine la selección.
+            choice.DispatcherQueue.RunAfterEvent(RefreshRows);
         };
         applyGroup.Click += (_, _) =>
         {

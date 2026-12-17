@@ -137,8 +137,7 @@ public sealed partial class EditorSession
 
         SequenceId = target;
         _selection = [];
-        OnPropertyChanged(nameof(SequenceId));
-        OnPropertyChanged(nameof(SequencePath));
+        // AfterEdit avisa a las vistas una vez reconciliado también el visor de origen.
         return true;
     }
 }

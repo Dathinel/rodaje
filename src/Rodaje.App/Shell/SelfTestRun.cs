@@ -10,6 +10,7 @@ using Rodaje.App.Services.Modules;
 using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Views.Export;
 using Rodaje.App.Views.Inspector;
+using Rodaje.App.Views.Library;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Views.Player;
 using Rodaje.App.Views.Plugins;
@@ -810,8 +811,23 @@ internal static partial class SelfTestRun
             await CheckDetailsAsync(sounds, "Paso de madera", "complementos-ficha");
             query.Text = "";
         }
-        if (page.Modules.FirstOrDefault(r => r.NeedsModels && r.CanUninstallNow) is { } pending)
+        if (page.Modules.FirstOrDefault(r => r.Entry.IsBundledTranslator) is { } bundled
+            && window.ServicesForSelfTest.Packages.MissingModelsOf(bundled.Entry.Id).Count > 0)
+        {
+            query.Text = "qwen";
+            await Task.Delay(200);
+            if (bundled.RowVisibility != Visibility.Visible || !bundled.NeedsModels || !bundled.CanDownload
+                || bundled.InstallVisibility != Visibility.Visible || bundled.InstallText != "Instalar desde archivo…")
+                throw new InvalidOperationException("El traductor incluido sin Qwen no ofreció instalar el paquete desde archivo.");
+            await CheckDetailsAsync(bundled, "traducir", "complementos-traductor");
+            query.Text = "";
+        }
+        if (page.Modules.FirstOrDefault(r => r.Entry.CanUninstall && r.NeedsModels && r.CanUninstallNow) is { } pending)
+        {
+            if (!pending.CanDownload || pending.InstallVisibility != Visibility.Visible || pending.InstallText != "Bajar modelos")
+                throw new InvalidOperationException($"«{pending.Name}» no ofreció bajar sus modelos pendientes.");
             await CheckDetailsAsync(pending, "SHA-256", "complementos-modelos", "Verificar y reparar");
+        }
         filter.SelectedIndex = 0;
         Program.Metrics.Note($"autoprueba: complementos, {window.PluginsPage?.DownloadNoteShown}");
         window.ClosePage();
@@ -833,6 +849,11 @@ internal static partial class SelfTestRun
                     !list.Text.Contains(expected, StringComparison.Ordinal) ||
                     (primary is not null && (popup.PrimaryButtonText != primary || !popup.IsPrimaryButtonEnabled)))
                     throw new InvalidOperationException($"Falta información o una acción de «{row.Name}» en la ficha del complemento.");
+                if (row.Entry.IsBundledTranslator && (!string.IsNullOrEmpty(popup.PrimaryButtonText)
+                    || !body.Children.OfType<TextBlock>().Any(t =>
+                        t.Text.Contains($"modulo-traducir-{row.Entry.InstalledVersion}.paquete", StringComparison.Ordinal)
+                        && t.Text.Contains("Bajar modelos", StringComparison.Ordinal))))
+                    throw new InvalidOperationException("La ficha del traductor incluido debe indicar el paquete de su versión y cómo bajar Qwen.");
                 await Task.Delay(200);
                 await CaptureElementAsync(popup, capture);
             }
@@ -1011,6 +1032,52 @@ internal static partial class SelfTestRun
         view.SetProjectMode(true);
         await Task.Delay(200);
         await CaptureElementAsync(view, "buscar-proyecto");
+        // La prueba de arranque también se ejecuta sin archivos, en una ventana recién creada.
+        var session = window.Session;
+        var library = window.LibraryPane;
+        var organization = library.Organization;
+        bool emptyTimeline = session.Sequence.Markers.Count == 0 && session.Sequence.Regions.Count == 0
+            && session.Sequence.AllTracks.All(track => track.Clips.Count == 0);
+        if (emptyTimeline && session.Project.Media.Count == 0 && organization.Folders.Count == 0 && organization.Collections.Count == 0)
+        {
+            view.TogglePin();
+            if (results.Items.Count != 0 || results.SelectedItem is not null || view.Pinned.Count != 0
+                || ((Button)view.FindName("PinAction")).IsEnabled)
+                throw new InvalidOperationException("El proyecto vacío conservó resultados o acciones del modo anterior.");
+            dialog.Hide();
+            await showing;
+            return;
+        }
+        if (emptyTimeline)
+        {
+            if (session.Project.Media.FirstOrDefault() is { } media)
+            {
+                string name = organization.DisplayName(media);
+                query.Text = name;
+                await Task.Delay(150);
+                results.SelectedItem = results.Items.OfType<ActionResult>().FirstOrDefault(r =>
+                    r.Hit is { Target: ProjectTarget.Media, At: null } item && item.Id == media.Id && item.Label == name)
+                    ?? throw new InvalidOperationException("El buscador no encontró el medio por su nombre en la biblioteca.");
+            }
+            if (results.SelectedItem is not ActionResult { Hit: { At: null } entry })
+                throw new InvalidOperationException("El buscador no localizó ningún elemento de la biblioteca.");
+            view.TogglePin();
+            if (view.Pinned.Count != 0 || ((Button)view.FindName("PinAction")).IsEnabled)
+                throw new InvalidOperationException("El buscador permitió fijar un elemento de la biblioteca como comando.");
+            dialog.Hide();
+            await showing;
+            if (!window.GoToHit(entry))
+                throw new InvalidOperationException("El buscador no abrió el resultado de la biblioteca.");
+            if (entry.Target == ProjectTarget.Media)
+            {
+                var grid = (GridView)library.FindName("MediaGrid");
+                ListViewBase items = grid.Visibility == Visibility.Visible ? grid : (ListView)library.FindName("MediaList");
+                if (items.SelectedItem is not MediaItem { IsSubclip: false } selected
+                    || selected.Id != entry.Id || selected.Name != entry.Label)
+                    throw new InvalidOperationException("El buscador no seleccionó el medio encontrado en la biblioteca.");
+            }
+            return;
+        }
         if (results.SelectedItem is not ActionResult { Hit: { } hit } || hit.At is null)
             throw new InvalidOperationException("El buscador no localizó el primer elemento del montaje.");
         view.TogglePin();

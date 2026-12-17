@@ -125,6 +125,8 @@ public class SessionFuzzTests(ITestOutputHelper output)
         // Deshacer el compuesto de fuera desde uno anidado dejaba en la ruta una secuencia borrada; volver a ella lanzaba.
         { 1006161, LongSteps, @"^\d+\. LeaveCompound" },
         { 1016412, LongSteps, @"^\d+\. LeaveCompound" },
+        // El salto borraba el compuesto abierto y el medio de origen antes de actualizar la duración del visor.
+        { 2_000_007, 3245, @"^3245\. Jump 4$" },
     };
 
     private void RunSeeds(int first, int count, int steps)
