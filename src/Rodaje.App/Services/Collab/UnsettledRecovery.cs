@@ -67,7 +67,7 @@ internal static class UnsettledRecovery
             if (!present.SequenceEqual(merged)) orders.Add(new PatchOrder(container, merged, versions.GetOrder(container)));
         }
         patch = patch with { Orders = orders };
-        if (PatchReservations.Required(patch, live).Any(key => reservations.TryGetValue(key, out string? owner) && owner != header.Author)) return null;
+        if (PatchReservations.Required(patch, current).Any(key => reservations.TryGetValue(key, out string? owner) && owner != header.Author)) return null;
         return PatchApply.TryApply(live.Clone(), versions.Clone(), patch).IsAccepted ? patch : null;
     }
 

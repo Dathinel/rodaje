@@ -144,6 +144,107 @@ public class EffectEditsTests
     }
 
     [Fact]
+    public void VariosClips_ElArrastreSeFundePeroDosInstantesSeDeshacenPorSeparado()
+    {
+        (Project project, UndoStack stack) = NewStack();
+        string before = ProjectDump.Of(project);
+        SequenceEditCommand Change(double value, double second) =>
+            Edits.SetParameterOnClips(SequenceId, [("clip-1", S(1)), (Clip2, S(second))],
+                BuiltInEffects.Transform, "opacity", value);
+
+        stack.Execute(Change(0.3, 11));
+        stack.Execute(Change(0.4, 11));
+        Assert.Equal(1, stack.Count);
+        string first = ProjectDump.Of(project);
+        Assert.Equal(0.4, Param(project, "opacity").Evaluate(S(11)));
+        Assert.Equal(0.4, Assert.Single(ClipOf(project, "clip-1").Effects).Parameters["opacity"].Value);
+        stack.Execute(Change(0.8, 13));
+        Assert.Equal(2, stack.Count);
+        Assert.Equal(0.8, Param(project, "opacity").Evaluate(S(13)));
+        Assert.True(stack.Undo());
+        Assert.Equal(first, ProjectDump.Of(project));
+        Assert.True(stack.Undo());
+        Assert.Equal(before, ProjectDump.Of(project));
+    }
+
+    [Fact]
+    public void VariosClips_CambiarUnaSegundaInstancia_NoAfectaLaPrimera()
+    {
+        (Project project, UndoStack stack) = NewStack();
+        SequenceEditCommand add = Edits.AddEffectOnClips(SequenceId, ["clip-1", Clip2], BuiltInEffects.Transform);
+        RoundTrip(stack, add);
+        (string ClipId, string? EffectId, Time At)[] targets = [("clip-1", add.CreatedIds[0], S(0)), (Clip2, add.CreatedIds[1], S(10))];
+        RoundTrip(stack, Edits.SetParameterOnClips(SequenceId, targets, BuiltInEffects.Transform, "x", 15));
+        Assert.Equal(0.5, Param(project, "x").Value);
+        Assert.Equal(15, Param(project, "x", Clip2, add.CreatedIds[1]).Value);
+        Assert.Equal(15, Param(project, "x", "clip-1", add.CreatedIds[0]).Value);
+        RoundTrip(stack, Edits.RemoveEffectFromClips(SequenceId, [("clip-1", add.CreatedIds[0]), (Clip2, add.CreatedIds[1])]));
+        Assert.Empty(ClipOf(project, "clip-1").Effects);
+        Assert.Equal(Fx, Assert.Single(ClipOf(project, Clip2).Effects).Id);
+    }
+
+    [Theory]
+    [InlineData("clip-2", "fx-1")]
+    [InlineData("clip-3", null)]
+    [InlineData("borrado", null)]
+    [InlineData("track-v1", null)]
+    public void VariosClips_SiUnDestinoYaNoEsEditableOEsDeOtroTipo_SeRevierteTodo(string clip, string? effectId)
+    {
+        (Project project, UndoStack stack) = NewStack();
+        string before = ProjectDump.Of(project);
+        var cmd = Edits.SetParameterOnClips(SequenceId, [("clip-1", null, S(1)), (clip, effectId, S(11))],
+            BuiltInEffects.Blur, BuiltInEffects.BlurParameters.Radius, 5);
+        Assert.Throws<EditException>(() => stack.Execute(cmd));
+        Assert.Equal(before, ProjectDump.Of(project));
+        Assert.Equal(0, stack.Count);
+    }
+
+    [Fact]
+    public void VariosClips_UnLoteGrandeConPistaBloqueadaSeRevierteInclusoAlFinal()
+    {
+        (Project project, UndoStack stack) = NewStack();
+        Track track = Seq(project).GetTrack("track-v1");
+        for (int i = 0; i < 40; i++)
+        {
+            track.Clips.Add(new Clip { Id = $"extra-{i}", MediaId = "media-1", Start = S(16 + i), SourceOut = S(1) });
+        }
+
+        string[] targets = [.. track.Clips.Select(c => c.Id).Reverse()];
+        string before = ProjectDump.Of(project);
+        Assert.Throws<EditException>(() => stack.Execute(Edits.AddEffectOnClips(SequenceId, [.. targets, "clip-3"], BuiltInEffects.Blur)));
+        Assert.Equal(before, ProjectDump.Of(project));
+        var add = Edits.AddEffectOnClips(SequenceId, targets, BuiltInEffects.Blur);
+        RoundTrip(stack, add);
+        var identified = targets.Zip(add.CreatedIds).ToArray();
+        Assert.Equal(targets.Length, identified.Length);
+        const string radius = BuiltInEffects.BlurParameters.Radius;
+        RoundTrip(stack, Edits.SetParameterOnClips(SequenceId, targets.Select(id => (id, S(0))), BuiltInEffects.Blur, radius, 4));
+        Assert.All(identified, t => Assert.Equal(4, Param(project, radius, t.First, t.Second).Value));
+        IReadOnlyDictionary<string, double> defaults = new Dictionary<string, double> { [radius] = 10 };
+        RoundTrip(stack, Edits.ResetParametersOnClips(SequenceId, identified.Select(t => (t.First, t.Second, defaults))));
+        Assert.All(identified, t => Assert.Equal(10, Param(project, radius, t.First, t.Second).Value));
+        RoundTrip(stack, Edits.RemoveEffectFromClips(SequenceId, identified));
+        Assert.Equal(before, ProjectDump.Of(project));
+    }
+
+    [Fact]
+    public void VariosClips_RestablecerQuitaSoloLasCurvasElegidas()
+    {
+        (Project project, UndoStack stack) = NewStack();
+        var add = Edits.AddEffect(SequenceId, "clip-1", BuiltInEffects.Transform);
+        stack.Execute(add);
+        string first = Assert.Single(add.CreatedIds);
+        stack.Execute(Edits.SetKeyframe(SequenceId, "clip-1", first, "opacity", S(1), 0.2));
+        var defaults = new Dictionary<string, double> { ["opacity"] = 1 };
+        RoundTrip(stack, Edits.ResetParametersOnClips(SequenceId, [("clip-1", first, defaults), (Clip2, Fx, defaults)]));
+        Assert.Empty(Param(project, "opacity").Keyframes);
+        Assert.Empty(Param(project, "opacity", "clip-1", first).Keyframes);
+        Assert.Equal(1, Param(project, "opacity").Value);
+        Assert.Equal(1, Param(project, "opacity", "clip-1", first).Value);
+        Assert.Equal(0.5, Param(project, "x").Value);
+    }
+
+    [Fact]
     public void Gesto_ConEfectoNuevoYArrastre_EsUnPaso()
     {
         (Project project, UndoStack stack) = NewStack();

@@ -31,6 +31,7 @@
                 <MenuFlyoutSubItem x:Name="RecentMenu" Text="Proyectos recientes" IsEnabled="False" />
                 <MenuFlyoutItem Text="Guardar" Tag="file.save" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Guardar como..." Tag="file.saveAs" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Versiones del montaje..." Click="OnVersionsClick" />
                 <MenuFlyoutItem Text="Guardar como plantilla..." Click="OnSaveTemplateClick" />
                 <MenuFlyoutItem x:Name="ShowProjectItem" Text="Mostrar en el Explorador" Click="OnShowProjectClick" />
                 <MenuFlyoutSeparator />
@@ -84,6 +85,7 @@
                 <MenuFlyoutItem Text="Añadir pista de video" Tag="timeline.videoTrack" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Añadir pista de audio" Tag="timeline.audioTrack" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cerrar todos los huecos" Tag="timeline.closeGaps" Click="OnActionClick" />
+                <MenuFlyoutSubItem x:Name="MontagesMenu" Text="Abrir montaje" />
                 <MenuFlyoutItem Text="Calcular de entrada a salida" Tag="sequence.renderCache" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Añadir texto" Tag="clip.addText" Click="OnActionClick" />
@@ -95,11 +97,11 @@
                     <MenuFlyoutItem Text="Ajustar a rellenar desde el origen…" Tag="edit.fitToFillSource" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Superponer desde el origen…" Tag="edit.superimposeSource" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
-                <MenuFlyoutSubItem Text="Marcadores y regiones">
-                    <MenuFlyoutItem Text="Panel de marcadores" Click="OnMarkersClick" />
-                </MenuFlyoutSubItem>
+                <MenuFlyoutItem Text="Panel de marcadores" Tag="view.markers" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Herramientas">
+                <MenuFlyoutItem Text="Montaje automático…" Tag="analysis.montage" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
                 <MenuFlyoutSubItem Text="Audio">
                     <MenuFlyoutItem Text="Quitar silencios..." Tag="analysis.silences" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Detectar ritmo..." Tag="analysis.beats" Click="OnActionClick" />
@@ -118,6 +120,7 @@
                     <MenuFlyoutItem Text="Subtítulos automáticos..." Tag="tools.autoSubtitles" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Quitar muletillas…" Tag="transcript.removeFillers" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Traducir pista..." Tag="tools.translateTrack" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Doblar pista de subtítulos…" Tag="voice.dubTrack" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Texto a voz..." Tag="voice.textToSpeech" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Grabar voz en off..." Tag="audio.voiceOver" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
@@ -129,7 +132,7 @@
                 </MenuFlyoutSubItem>
             </MenuBarItem>
             <MenuBarItem Title="Ver">
-                <MenuFlyoutItem Text="Transcripción" Click="OnTranscriptClick" />
+                <MenuFlyoutItem Text="Transcripción" Tag="view.transcript" Click="OnActionClick" />
                 <MenuFlyoutSubItem Text="Paneles">
                     <MenuFlyoutItem Text="Propiedades" Tag="inspector:Properties" Click="OnInspectorClick" />
                     <MenuFlyoutItem Text="Texto" Tag="inspector:Text" Click="OnInspectorClick" />
@@ -171,6 +174,8 @@
                 <MenuFlyoutItem Text="Gestor de complementos..." Tag="view.plugins" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Ayuda">
+                <MenuFlyoutItem Text="Buscar acciones..." Tag="view.findAction" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Recorrido inicial" Tag="help.tour" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Volver a mostrar las pistas" Tag="help.resetHints" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Hoja de atajos (imprimible)..." Tag="help.shortcutSheet" Click="OnActionClick" />
@@ -184,14 +189,17 @@
 
         <Border x:Name="DragRegion" x:FieldModifier="internal" Grid.Column="2" Background="Transparent">
             <!-- En el centro y sin cortarse por los lados: con poco ancho, el nombre se acorta con puntos suspensivos. -->
-            <Grid x:Name="ProjectInfo" ColumnSpacing="8" Margin="8,0">
+            <Grid x:Name="ProjectInfo" HorizontalAlignment="Center" VerticalAlignment="Center" ColumnSpacing="8" Margin="4,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock HorizontalAlignment="Right" Text="{x:Bind Session.ProjectName, Mode=OneWay, FallbackValue=''}" Style="{StaticResource BodyTextStyle}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Session.SaveStateText, Mode=OneWay, FallbackValue=''}" Style="{StaticResource CaptionTextStyle}" />
+                <TextBlock x:Name="ProjectNameText" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{x:Bind Session.ProjectName, Mode=OneWay, FallbackValue=''}" Style="{StaticResource BodyTextStyle}" />
+                <TextBlock x:Name="SaveText" Grid.Column="1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{x:Bind Session.SaveStateText, Mode=OneWay, FallbackValue=''}" Style="{StaticResource CaptionTextStyle}" />
             </Grid>
         </Border>
 
@@ -202,6 +210,8 @@
         </StackPanel>
 
         <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" VerticalAlignment="Center">
+            <Button x:Name="FindActionButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE721;"
+                    AutomationProperties.Name="Buscar acciones" Tag="view.findAction" Click="OnActionClick" />
             <!-- La sala: solo se ve dentro de una; el panel (quién está, quién pide entrar) cuelga de aquí. -->
             <Button x:Name="CollabButton" Visibility="Collapsed" Click="OnCollabButtonClick" />
             <Button x:Name="ExportButton" x:FieldModifier="internal" Content="EXPORTAR"

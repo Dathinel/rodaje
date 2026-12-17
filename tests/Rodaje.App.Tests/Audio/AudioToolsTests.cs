@@ -49,6 +49,31 @@ public sealed class AudioToolsTests
     }
 
     [Theory]
+    [InlineData(BuiltInEffects.CompressorParameters.Threshold)]
+    [InlineData(BuiltInEffects.CompressorParameters.Ratio)]
+    public void AutomatingTheCompressorClearsThePresetLabelUntilUndo(string parameter)
+    {
+        (Project project, Sequence sequence, Clip clip) = Build();
+        var stack = new UndoStack(project);
+        List<EffectInstance> Current() => sequence.GetClip(clip.Id).Clip.Effects;
+        stack.Execute(AudioPresetCommands.Apply(sequence.Id, clip.Id, AudioPresets.Podcast));
+        EffectInstance compressor = Current().Single(e => e.Type == BuiltInEffects.Compressor);
+        double original = compressor.Parameters[parameter].Value;
+        stack.Execute(Edits.SetKeyframe(sequence.Id, clip.Id, compressor.Id, parameter, Time.Zero, original));
+        stack.Execute(Edits.SetKeyframe(sequence.Id, clip.Id, compressor.Id, parameter, Time.FromSeconds(1), original + 1));
+
+        Assert.Null(AudioPresetCommands.Match(Current(), out bool hasEffects));
+        Assert.True(hasEffects);
+        Assert.Null(InsertPresets.Match(compressor));
+        Assert.True(stack.Undo());
+        Assert.Null(AudioPresetCommands.Match(Current(), out _));
+        Assert.True(stack.Undo());
+        Assert.Same(AudioPresets.Podcast, AudioPresetCommands.Match(Current(), out _));
+        Assert.True(stack.Redo());
+        Assert.Null(AudioPresetCommands.Match(Current(), out _));
+    }
+
+    [Theory]
     [InlineData("-18", -18.0)]
     [InlineData("−23,5", -23.5)]
     [InlineData(" -14 LUFS ", -14.0)]

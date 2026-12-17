@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
+using Rodaje.App.Services.Shortcuts;
 using Rodaje.App.Shell;
 using Rodaje.App.Views.Inspector;
 using Rodaje.Core.Model;
@@ -22,7 +23,7 @@ namespace Rodaje.App.Views.Library;
 internal sealed partial class LibraryView
 #pragma warning restore CA1001
 {
-    private const string RootName = "Todos los medios";
+    private const string RootName = "Material en bruto";
 
     /// <summary>
     /// Códecs ya leídos por ruta (y fecha y tamaño del archivo), para no volver a abrirlo al cambiar de carpeta o de
@@ -58,6 +59,9 @@ internal sealed partial class LibraryView
         _organization = _organizationStore.Load(_organizationKey, fallbackKey: project.Id);
         _savedRevision = _organization.Revision;
         _folderId = null;
+        _collectionId = null;
+        _allFolders = false;
+        _subclipItems.Clear();
     }
 
     /// <summary>
@@ -149,8 +153,9 @@ internal sealed partial class LibraryView
         LibraryQuery query = Query();
         Sync(Media, VisibleItems(project, query));
 
-        List<FolderItem> folders = [.. LibraryFilter.Folders(_organization, query).Select(f => new FolderItem(
-            f, LibraryFilter.FolderSummary(LibraryFilter.CountIn(project.Media, _organization, f.Id), _organization.Children(f.Id).Count)))];
+        IReadOnlyList<LibraryFolder> visible = LibraryFilter.Folders(_organization, query);
+        IReadOnlyDictionary<string, string> summaries = LibraryFilter.FolderSummaries(project.Media, _organization, visible);
+        List<FolderItem> folders = [.. visible.Select(f => new FolderItem(f, summaries[f.Id]))];
         bool sameFolders = Folders.Count == folders.Count
             && Folders.Zip(folders).All(p => p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && p.First.Summary == p.Second.Summary);
         if (!sameFolders)
@@ -162,7 +167,7 @@ internal sealed partial class LibraryView
             }
         }
 
-        FolderPathText.Text = string.Join(" › ", _organization.PathTo(_folderId).Select(f => f.Name).Prepend(RootName));
+        UpdateFolderPath(query);
         UpdateVisibility();
         ScheduleCoverScan();
         StartCodecScan();
@@ -210,19 +215,47 @@ internal sealed partial class LibraryView
 
     private void OnUpClick(object sender, RoutedEventArgs e) => OpenFolder(_organization.FindFolder(_folderId)?.ParentId);
 
-    private void OnNewFolderClick(object sender, RoutedEventArgs e) => UiTask.Run(OnNewFolderClickAsync(sender, e));
-
-    private async Task OnNewFolderClickAsync(object sender, RoutedEventArgs e)
+    private void OnFolderKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        LibraryFolder folder = _organization.CreateFolder(_folderId);
+        if (e.Key == Windows.System.VirtualKey.F2 && KeyboardShortcutHost.CurrentModifiers() == KeyModifiers.None
+            && FolderUnder(e.OriginalSource) is { } folder)
+        {
+            e.Handled = true;
+            DispatcherQueue.RunAfterEvent(() => UiTask.Run(RenameFolderAsync(folder.Id)));
+        }
+    }
+
+    private void OnNewFolderClick(object sender, RoutedEventArgs e) => UiTask.Run(CreateFolderAsync([]));
+
+    private async Task CreateFolderAsync(List<string> mediaIds)
+    {
+        LibraryOrganization organization = _organization;
+        string? parentId = Query().IsGlobal ? null : _folderId;
+        string parent = organization.FindFolder(parentId)?.Name ?? RootName;
+        string? name = await AskNameAsync(mediaIds.Count == 0 ? "Nueva carpeta" : "Mover a una carpeta nueva", $"Nombre en «{parent}»", LibraryOrganization.DefaultFolderName, "Crear");
+        if (name is null || !ReferenceEquals(organization, _organization)
+            || (parentId is not null && organization.FindFolder(parentId) is null))
+        {
+            return;
+        }
+
+        LibraryFolder folder = organization.CreateFolder(parentId, name);
+        organization.MoveMedia(mediaIds, folder.Id);
         SaveOrganization();
-        ApplyFilter();
-        await RenameFolderAsync(folder.Id);
+        ShowFolder(parentId);
+        DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (Folders.FirstOrDefault(f => f.Id == folder.Id) is { } item)
+            {
+                FolderGrid.ScrollIntoView(item);
+            }
+        });
     }
 
     private void OnFolderContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (args.OriginalSource is not FrameworkElement element || FolderUnder(element) is not { } item)
+        if (args.OriginalSource is not FrameworkElement element || FolderUnder(element) is not { } item
+            || _organization.FindFolder(item.Id) is not { } folder)
         {
             return;
         }
@@ -230,11 +263,7 @@ internal sealed partial class LibraryView
         args.Handled = true;
         var menu = new MenuFlyout();
         menu.Items.Add(MenuItem("Abrir", "", (_, _) => OpenFolder(item.Id)));
-        menu.Items.Add(MenuItem("Renombrar…", "", (_, _) => UiTask.Run(RenameFolderAsync(item.Id))));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        MenuFlyoutItem delete = MenuItem("Eliminar carpeta", "", (_, _) => UiTask.Run(DeleteFolderAsync(item.Id)));
-        ToolTipService.SetToolTip(delete, "Sus medios y carpetas pasan a la carpeta de arriba; ningún medio sale del proyecto.");
-        menu.Items.Add(delete);
+        AddFolderActions(menu, folder);
         if (args.TryGetPosition(element, out Point point))
         {
             menu.ShowAt(element, new FlyoutShowOptions { Position = point });
@@ -261,6 +290,11 @@ internal sealed partial class LibraryView
 
         if (ReferenceEquals(organization, _organization) && _organization.FindFolder(folderId) is not null && _organization.DeleteFolder(folderId))
         {
+            if (_folderId == folderId)
+            {
+                _folderId = folder.ParentId;
+            }
+
             SaveOrganization();
             ApplyFilter();
         }
@@ -284,13 +318,27 @@ internal sealed partial class LibraryView
     /// <summary>Pide el nombre nuevo; el diálogo no se cierra con un nombre vacío o repetido y dice por qué.</summary>
     private async Task RenameFolderAsync(string folderId)
     {
-        if (_organization.FindFolder(folderId) is not { } folder || DialogGate.IsOpen || XamlRoot is null)
+        if (_organization.FindFolder(folderId) is not { } folder)
         {
             return;
         }
 
         LibraryOrganization organization = _organization;
-        var box = new TextBox { Text = folder.Name, MaxLength = LibraryOrganization.MaxNameLength };
+        string? name = await AskNameAsync("Renombrar carpeta", "Nombre", folder.Name, "Guardar", text => organization.NameProblem(folderId, text));
+        if (name is not null && ReferenceEquals(organization, _organization))
+        {
+            ApplyFolderChange(organization.Rename(folderId, name));
+        }
+    }
+
+    private async Task<string?> AskNameAsync(string title, string label, string initial, string accept, Func<string, string?>? validate = null)
+    {
+        if (DialogGate.IsOpen || XamlRoot is null)
+        {
+            return null;
+        }
+
+        var box = new TextBox { Header = label, MaxLength = LibraryOrganization.MaxNameLength, Text = LibraryOrganization.Clean(initial), MinWidth = 280 };
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(box);
@@ -303,27 +351,23 @@ internal sealed partial class LibraryView
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Nombre de la carpeta",
+            Title = title,
             Content = content,
-            PrimaryButtonText = "Aceptar",
+            PrimaryButtonText = accept,
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
         };
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            if (organization.NameProblem(folderId, box.Text) is { } message)
+            string clean = LibraryOrganization.Clean(box.Text);
+            if ((clean.Length == 0 ? "Escribe un nombre." : validate?.Invoke(clean)) is { } message)
             {
                 problem.Text = message;
                 problem.Visibility = Visibility.Visible;
                 args.Cancel = true;
             }
         };
-        if (await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary && ReferenceEquals(organization, _organization)
-            && _organization.Rename(folderId, box.Text))
-        {
-            SaveOrganization();
-            ApplyFilter();
-        }
+        return await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary ? LibraryOrganization.Clean(box.Text) : null;
     }
 
     private static FolderItem? FolderUnder(object? source) => source switch
@@ -395,32 +439,18 @@ internal sealed partial class LibraryView
         foreach ((LibraryFolder folder, int depth) in _organization.Tree())
         {
             string id = folder.Id;
-            MenuFlyoutItem entry = MenuItem(new string(' ', depth * 2) + folder.Name, "", (_, _) => MoveTarget(id));
+            MenuFlyoutItem entry = MenuItem(FolderLabel(folder.Name, depth), "", (_, _) => MoveTarget(id));
             entry.IsEnabled = ids.Any(mediaId => _organization.FolderOf(mediaId) != id);
             _moveItem.Items.Add(entry);
         }
 
         _moveItem.Items.Add(new MenuFlyoutSeparator());
-        _moveItem.Items.Add(MenuItem("Carpeta nueva…", "", (_, _) => UiTask.Run(MoveTargetToNewFolderAsync())));
+        _moveItem.Items.Add(MenuItem("Carpeta nueva…", "", (_, _) => UiTask.Run(CreateFolderAsync(TargetIds()))));
     }
 
     private void MoveTarget(string? folderId)
     {
         MoveMedia(TargetIds(), folderId);
-    }
-
-    private async Task MoveTargetToNewFolderAsync()
-    {
-        if (_menuTarget is null)
-        {
-            return;
-        }
-
-        LibraryFolder folder = _organization.CreateFolder(_folderId);
-        _organization.MoveMedia(TargetIds(), folder.Id);
-        SaveOrganization();
-        ApplyFilter();
-        await RenameFolderAsync(folder.Id);
     }
 
     private void ToggleFavoriteTarget()

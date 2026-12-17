@@ -36,7 +36,36 @@ public sealed class Project
 
     public MediaTranscript? FindTranscript(string mediaId) => Transcripts.Find(t => t.MediaId == mediaId);
 
-    public MediaRef? FindMedia(string mediaId) => Media.Find(m => m.Id == mediaId);
+    public MediaRef? FindMedia(string mediaId)
+    {
+        foreach (MediaRef media in Media)
+        {
+            if (media.Id == mediaId)
+            {
+                return media;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Para buscar muchos medios en una misma operación. No se conserva entre ediciones.
+    /// Como en <see cref="FindMedia"/>, si hay ids repetidos se toma el primero y el validador los informa.
+    /// </summary>
+    public Dictionary<string, MediaRef> IndexMedia()
+    {
+        var index = new Dictionary<string, MediaRef>(Media.Count, StringComparer.Ordinal);
+        foreach (MediaRef media in Media)
+        {
+            if (media.Id is not null)
+            {
+                index.TryAdd(media.Id, media);
+            }
+        }
+
+        return index;
+    }
 
     public MediaRef GetMedia(string mediaId) =>
         FindMedia(mediaId) ?? throw new KeyNotFoundException($"No existe el medio «{mediaId}» en el proyecto.");

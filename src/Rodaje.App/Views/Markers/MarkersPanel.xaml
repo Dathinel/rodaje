@@ -16,21 +16,32 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Padding="12,8" ColumnSpacing="8">
+        <Grid Padding="6,8" ColumnSpacing="4" HorizontalAlignment="Center">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="SummaryText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <Button Grid.Column="1" Style="{StaticResource ToolButtonStyle}" Content="&#xE892;" Click="OnPreviousClick"
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,6,0,0">
+                <Button x:Name="AddReview" Padding="8,3" Content="Comentar…" Click="OnAddReview"
+                        ToolTipService.ToolTip="Comentar el fotograma actual del montaje" />
+                <ToggleButton x:Name="Pending" Padding="8,3" Content="Pendientes" Click="OnFilterReviews"
+                              ToolTipService.ToolTip="Ver solo los comentarios sin resolver" />
+            </StackPanel>
+            <TextBlock x:Name="SummaryText" Grid.Row="2" Grid.ColumnSpan="4" HorizontalAlignment="Center" Margin="0,6,0,0"
+                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+            <Button Grid.Column="0" Style="{StaticResource ToolButtonStyle}" Content="&#xE892;" Click="OnPreviousClick"
                     AutomationProperties.Name="Marcador anterior" ToolTipService.ToolTip="Ir al marcador anterior" />
-            <Button Grid.Column="2" Style="{StaticResource ToolButtonStyle}" Content="&#xE893;" Click="OnNextClick"
+            <Button Grid.Column="1" Style="{StaticResource ToolButtonStyle}" Content="&#xE893;" Click="OnNextClick"
                     AutomationProperties.Name="Marcador siguiente" ToolTipService.ToolTip="Ir al marcador siguiente" />
-            <Button Grid.Column="3" Content="Marcador" Click="OnAddClick" ToolTipService.ToolTip="Añadir un marcador en el cursor (M)" />
-            <Button Grid.Column="4" Content="Región" Click="OnAddRegionClick"
+            <Button Grid.Column="2" Padding="6,3" Content="Marcador" Click="OnAddClick" ToolTipService.ToolTip="Añadir un marcador en el cursor (M)" />
+            <Button Grid.Column="3" Padding="6,3" Content="Región" Click="OnAddRegionClick"
                     ToolTipService.ToolTip="Añadir una región con el tramo marcado, la entrada y la salida (I y O), la selección o el clip bajo el cursor (R)" />
         </Grid>
 
@@ -45,7 +56,11 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MarkerItem">
-                    <Grid Height="30" Padding="12,0,8,0" ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Tip}">
+                    <Grid Padding="10,0,6,0" ColumnSpacing="5" ToolTipService.ToolTip="{x:Bind Tip}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="30" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -67,12 +82,18 @@
                                 AutomationProperties.Name="Editar" ToolTipService.ToolTip="Editar nombre, color y nota" />
                         <Button Grid.Column="5" Style="{StaticResource ToolButtonStyle}" Content="&#xE74D;" Tag="{x:Bind Key}" Click="OnRemoveClick"
                                 AutomationProperties.Name="Quitar" ToolTipService.ToolTip="Quitar" />
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="6" Spacing="5" Padding="2,2,4,10" Visibility="{x:Bind ReviewVisibility}">
+                            <TextBlock Text="{x:Bind ReviewLabel}" FontWeight="SemiBold" Style="{StaticResource CaptionTextStyle}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Note}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                            <Button Padding="8,2" Tag="{x:Bind Key}" Content="{x:Bind ReviewAction}" Click="OnToggleReview"/>
+                        </StackPanel>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
 
         <TextBlock x:Name="EmptyText" Grid.Row="1" Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" Margin="16"
-                   Text="Aún no hay marcadores ni regiones. Pulsa M (marcador) o R (región) en la línea de tiempo, o los botones de arriba." />
+                   Text="Pulsa M para añadir un marcador, R para crear una región o Comentar para revisar este fotograma." />
     </Grid>
 </UserControl>

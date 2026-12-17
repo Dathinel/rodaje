@@ -116,7 +116,11 @@ Selecciona la música y pulsa **Detectar ritmo** (**Herramientas › Audio › D
 
 ## Reducir ruido
 
-Necesita el módulo «Audio con IA». Selecciona el clip con voz: puedes abrirlo de inmediato desde el menú contextual del clip (**Reducir ruido…**), desde **Herramientas › Audio › Reducir ruido…** o desde la barra rápida. El diálogo limpia la voz y deja escuchar «A: original» y «B: limpio»; «Cuánto ruido se quita» va de 6 a 48 dB (todo). Con menos intensidad queda algo del ambiente y la voz suena más natural. Al aplicar, el clip pasa a un WAV nuevo «<nombre> (sin ruido)»; el original no se toca. Límite: una hora por clip.
+Necesitas el módulo **Audio con IA**. Selecciona uno o varios clips con voz y abre **Herramientas › Audio › Reducir ruido…**, el menú contextual del clip o la barra rápida. Cada clip puede durar hasta una hora.
+
+Pulsa **Escuchar** y cambia de opción sin reiniciar la reproducción. **A · Original** reproduce la grabación, **B · Limpio** permite comprobar la mezcla y **C · Eliminado** deja oír solo lo que se quita. Si en C distingues consonantes o palabras, baja **Cuánto ruido se quita** y vuelve a B para comprobar la voz. La intensidad va de 6 a 48 dB. Rodaje ajusta el volumen de las tres escuchas por igual cuando un pico podría saturar la salida.
+
+**Aplicar** siempre usa la mezcla limpia, incluso si está seleccionada C. Cada clip usa un WAV nuevo y conserva su grabación original. Si has elegido varios clips, la preescucha corresponde al primero y la intensidad se aplica a todo el lote.
 
 ## Velocidad y tono
 

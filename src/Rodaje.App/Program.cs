@@ -41,7 +41,8 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
+        bool mcp = args.Contains("--mcp", StringComparer.OrdinalIgnoreCase);
+        if (mcp || args.Contains("--cli", StringComparer.OrdinalIgnoreCase))
         {
             using StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
             using StreamWriter error = new(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
@@ -59,7 +60,7 @@ internal static partial class Program
             }
             catch (Exception)
             {
-                return AgentCli.InternalFailure(output, error);
+                return AgentCli.InternalFailure(output, error, mcp);
             }
         }
 
@@ -147,7 +148,7 @@ internal static partial class Program
             StartupSplash.Close();
             AppendErrorFile(ex.ToString());
             Crashes.Write(CrashKind.Startup, ex, fatal: true);
-            if (cliRun is not null) return AgentCli.InternalFailure(cliRun.Output, cliRun.Error);
+            if (cliRun is not null) return AgentCli.InternalFailure(cliRun.Output, cliRun.Error, cliRun.Options.Mcp);
             return 3;
         }
 

@@ -6,6 +6,7 @@ Para quien descarga Rodaje y quiere editar. Cada página es corta y va con los m
 |---|---|
 | [Instalar](instalar.md) | Instalador, portable y completo; el aviso de SmartScreen; dónde guarda sus cosas |
 | [Tu primer proyecto](primer-proyecto.md) | Importar, cortar, música, un título y exportar a vertical, paso a paso |
+| [Montaje automático](montaje-automatico.md) | Ocho estilos, selección de tomas, voz en off, vídeos verticales y revisión de cortes en una secuencia independiente |
 | [Edición](edicion.md) | Cortes, magnetismo, slip, velocidad y reversa, compuestos, tres y cuatro puntos, transiciones, marcadores, proyecto y recuperación |
 | [Cámara lenta y cuadros intermedios](camara-lenta.md) | Modos de cuadros intermedios (cercano, mezcla, flujo óptico), conformar 24 en 30, límites y marca ≈ |
 | [Editar por el texto](editar-por-texto.md) | El primer corte leyendo la transcripción: borrar y mover frases, muletillas, pausas, hablantes y recuperar lo quitado |
@@ -19,7 +20,8 @@ Para quien descarga Rodaje y quiere editar. Cada página es corta y va con los m
 | [Rendimiento](rendimiento.md) | Qué esperar con NVIDIA, AMD, Intel y sin GPU: decodificación, proxies, exportación y copia directa |
 | [Complementos](complementos.md) | Instalar, actualizar, desinstalar y crear los tuyos |
 | [Atajos](atajos.md) | Teclado y ratón en los tres estilos, y cómo cambiarlos |
-| [Personalización](personalizacion.md) | Tema, acento, escala, temas propios con editor, espacios de trabajo, proyecto nuevo y perfil exportable |
+| [Agentes](agentes.md) | Cómo conectar un cliente MCP, simular una edición y limitar el acceso a carpetas |
+| [Personalización](personalizacion.md) | Buscador de acciones, preferencias, tema, acento, escala, temas propios con editor, espacios de trabajo, proyecto nuevo y perfil exportable |
 | [Preguntas frecuentes y solución de problemas](solucion-de-problemas.md) | La app no abre, un formato no se decodifica, la exportación falla, dónde están los registros, cómo informar |
 
 Para compilar Rodaje o contribuir: [CONTRIBUTING.md](../../CONTRIBUTING.md). Cómo está hecho por dentro: [docs/README.md](../README.md).

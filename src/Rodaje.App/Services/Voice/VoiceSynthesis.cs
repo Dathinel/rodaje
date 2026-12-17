@@ -198,6 +198,29 @@ public sealed class ModuleVoiceSynthesizer(ModuleManager modules) : IVoiceSynthe
         }, cancellationToken);
     }
 
+    /// <summary>Un único trabajo cancelable para toda la pista. El módulo permanece caliente entre frases.</summary>
+    internal Task<DubbingReview> DubAsync(DubbingWorkspace workspace, DubbingRequest request, CancellationToken cancellationToken)
+    {
+        EnsureInstalled();
+        return modules.RunAsync(VoiceSynthesis.ModuleId, "Doblar pista de subtítulos", call =>
+        {
+            async Task<SynthesizedVoice> Speak(VoiceSettings settings, double from, double to)
+            {
+                try
+                {
+                    return await VoiceSynthesis.SynthesizeAsync(new Adapter(call, from, to), settings).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Se copiaron las muestras al leer la respuesta. No acumular cientos de regiones hasta el final.
+                    call.ReleaseRegions();
+                }
+            }
+
+            return workspace.GenerateAsync(request, Speak, call.Report, call.CancellationToken);
+        }, cancellationToken);
+    }
+
     /// <summary>Cuánto tardará en este equipo, o <c>null</c> sin perfil de IA.</summary>
     public AiEstimate? Estimate(string text) => modules.Ai is { } ai ? AiEstimator.ForVoice(ai.Plan(), text?.Length ?? 0, ai.Rates) : null;
 
@@ -209,7 +232,7 @@ public sealed class ModuleVoiceSynthesizer(ModuleManager modules) : IVoiceSynthe
         }
     }
 
-    private sealed class Adapter(Rodaje.App.Services.Modules.ModuleCall call) : IVoiceModuleCall
+    private sealed class Adapter(Rodaje.App.Services.Modules.ModuleCall call, double from = 0, double to = 1) : IVoiceModuleCall
     {
         public SharedBufferRef CreateAudioBuffer(long frames, int sampleRate) =>
             call.CreateRegion(frames * sizeof(float)).Describe(0, frames * sizeof(float), audio: new AudioLayout(sampleRate, 1, frames));
@@ -217,6 +240,6 @@ public sealed class ModuleVoiceSynthesizer(ModuleManager modules) : IVoiceSynthe
         public Span<byte> Map(SharedBufferRef buffer) => call.Map(buffer);
 
         public Task<ModuleResult> InvokeAsync(string functionId, JsonElement? parameters, IReadOnlyList<SharedBufferRef>? buffers, double progressFrom, double progressTo) =>
-            call.InvokeAsync(functionId, parameters, buffers, progressFrom, progressTo);
+            call.InvokeAsync(functionId, parameters, buffers, from + ((to - from) * progressFrom), from + ((to - from) * progressTo));
     }
 }

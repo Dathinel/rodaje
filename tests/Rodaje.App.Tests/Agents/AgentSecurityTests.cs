@@ -7,6 +7,7 @@ using Rodaje.App.Services.Settings;
 using Rodaje.App.Tests.Support;
 using Rodaje.Core.Commands;
 using Rodaje.Core.Model;
+using Rodaje.Core.Serialization;
 using Rodaje.Core.Timing;
 using Rodaje.Modules.Protocol;
 
@@ -39,10 +40,13 @@ public sealed class AgentSecurityTests
         },
         new("accion-con-paso", AgentOrderKind.Action, "Deja un paso en el historial", "")
         {
-            Run = (ctx, _, _) => Task.FromResult(new JsonObject
+            Run = (ctx, _, _) =>
             {
-                ["hecho"] = ctx.Session.Execute(Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3))),
-            }),
+                var step = Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3));
+                bool applied = ctx.Session.Execute(step);
+                if (applied) ctx.OwnStep?.Invoke(step);
+                return Task.FromResult(new JsonObject { ["hecho"] = applied });
+            },
         },
         new("deshacer", AgentOrderKind.Action, "Deshace", "")
         {
@@ -177,6 +181,153 @@ public sealed class AgentSecurityTests
     });
 
     [Fact]
+    public void El_plazo_de_inicio_no_corta_una_orden_ya_iniciada() => UiThread.Run(async () =>
+    {
+        var finish = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        AgentOrder action = new("lenta", AgentOrderKind.Action, "", "") { Run = (_, _, _) => finish.Task };
+        var agent = new AgentDispatcher(NewSession(), new AppSettings(), new AgentPaths([]), run => run(), [action])
+        {
+            StartTimeout = TimeSpan.Zero,
+        };
+        Task<JsonObject> call = agent.ExecuteAsync(action.Name);
+        Assert.False(call.IsCompleted);
+        finish.SetResult(new JsonObject { ["hecho"] = true });
+        Assert.True((bool)(await call)["hecho"]!);
+    });
+
+    [Fact]
+    public void Exportar_no_se_apropia_de_una_edicion_de_la_persona() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        var finish = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var export = AgentCatalog.Find("exportar")! with { Run = (_, _, _) => finish.Task };
+        var agent = new AgentDispatcher(session, new AppSettings(), new AgentPaths([]), run => run(), [.. Orders, export]);
+        Task<JsonObject> call = agent.ExecuteAsync(export.Name);
+        Assert.False(call.IsCompleted);
+        Assert.True(session.Execute(Edits.AddMarker(session.SequenceId, Time.FromSeconds(2))));
+        finish.SetResult(new JsonObject());
+        await call;
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => agent.ExecuteAsync("deshacer")));
+        Assert.Single(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void Un_nombre_con_prefijo_no_convierte_un_paso_de_la_persona_en_uno_del_agente() => UiThread.Run(async () =>
+    {
+        using var h = new AgentCatalogTests.Harness();
+        var agent = h.Dispatcher();
+        var marker = Edits.AddMarker(h.Session.SequenceId, Time.FromSeconds(2), ids: h.Ids);
+        Assert.True(h.Session.Execute(new CompositeCommand(AgentDispatcher.StepPrefix + "Marca", [marker])));
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => agent.ExecuteAsync("deshacer")));
+        Assert.Single(h.Session.Sequence.Markers);
+        Assert.True(h.Session.Undo());
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => agent.ExecuteAsync("rehacer")));
+    });
+
+    [Theory]
+    [InlineData("editar", AgentErrorCodes.NotPossible)]
+    [InlineData("gesto", AgentErrorCodes.Busy)]
+    [InlineData("sala", AgentErrorCodes.InRoom)]
+    [InlineData("cancelar", null)]
+    public void Abrir_revisa_de_nuevo_el_destino_despues_de_leer(string mode, string? code) => UiThread.Run(async () =>
+    {
+        using var h = new AgentCatalogTests.Harness();
+        using var stop = new CancellationTokenSource();
+        Project before = h.Session.Project;
+        string path = h.Directory.File("otro.rodaje");
+        ProjectSerializer.Save(before, path);
+        h.Session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(EditorSession.IsBusy) || h.Session.IsBusy) return;
+            switch (mode)
+            {
+                case "editar":
+                    Assert.True(h.Session.Execute(Edits.AddMarker(h.Session.SequenceId, Time.FromSeconds(2), ids: h.Ids)));
+                    break;
+                case "gesto": h.Session.BeginGesture("Arrastre"); break;
+                case "sala": h.Session.CollabHistory = new RoomHistory(); break;
+                case "cancelar": stop.Cancel(); break;
+            }
+        };
+        var args = new JsonObject { ["ruta"] = path };
+        var call = h.Dispatcher().ExecuteAsync("proyecto.abrir", Json(args.ToJsonString()), cancellationToken: stop.Token);
+        if (code is null) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        else Assert.Equal(code, await CodeOf(() => call));
+        Assert.Same(before, h.Session.Project);
+        Assert.Null(h.Session.FilePath);
+        if (mode == "editar") Assert.Single(h.Session.Sequence.Markers);
+        if (mode == "gesto") h.Session.CancelGesture();
+    });
+
+    [Fact]
+    public void Quitar_y_reimportar_anotan_sus_propios_pasos() => UiThread.Run(async () =>
+    {
+        using var h = new AgentCatalogTests.Harness();
+        h.Prober.Video(h.MediaPath);
+        var agent = h.Dispatcher();
+        var paths = new JsonObject { ["rutas"] = new JsonArray(h.MediaPath) };
+        await agent.ExecuteAsync("medios.importar", Json(paths.ToJsonString()));
+        string id = Assert.Single(h.Session.Project.Media).Id;
+        await agent.ExecuteAsync("medios.quitar", Json(new JsonObject { ["medio"] = id }.ToJsonString()), confirm: true);
+        Assert.Empty(h.Session.Project.Media);
+        await agent.ExecuteAsync("deshacer");
+        Assert.Single(h.Session.Project.Media);
+        await agent.ExecuteAsync("deshacer");
+        Assert.Empty(h.Session.Project.Media);
+    });
+
+    private sealed class PausedProber(FakeProber inner) : IMediaProber
+    {
+        public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public MediaProbeResult Probe(string path)
+        {
+            Reading.TrySetResult();
+            if (!Resume.Task.Wait(TimeSpan.FromSeconds(30))) throw new TimeoutException();
+            return inner.Probe(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("existente")]
+    [InlineData("ilegible")]
+    [InlineData("nuevo")]
+    [InlineData("sala")]
+    public void Una_importacion_en_curso_respeta_el_paso_de_la_persona_y_la_sala(string mode) => UiThread.Run(async () =>
+    {
+        var inner = new FakeProber();
+        var prober = new PausedProber(inner);
+        using var h = new AgentCatalogTests.Harness(populated: true, prober: prober);
+        string path = mode == "existente" ? h.MediaPath : h.Directory.File("otro.mp4");
+        if (mode != "ilegible") inner.Video(path);
+        var agent = h.Dispatcher();
+        var args = new JsonObject { ["rutas"] = new JsonArray(path) };
+        var call = agent.ExecuteAsync("medios.importar", Json(args.ToJsonString()));
+        try
+        {
+            await prober.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(h.Session.Execute(Edits.AddMarker(h.Session.SequenceId, Time.FromSeconds(2), ids: h.Ids)));
+            if (mode == "sala") h.Session.CollabHistory = new RoomHistory();
+        }
+        finally { prober.Resume.TrySetResult(); }
+
+        if (mode == "sala")
+        {
+            Assert.Equal(AgentErrorCodes.InRoom, await CodeOf(() => call));
+            h.Session.CollabHistory = null;
+        }
+        else
+        {
+            await call;
+            if (mode == "nuevo") await agent.ExecuteAsync("deshacer");
+        }
+        Assert.Single(h.Session.Project.Media);
+        Assert.Equal(AgentErrorCodes.NotPossible, await CodeOf(() => agent.ExecuteAsync("deshacer")));
+        Assert.Single(h.Session.Sequence.Markers);
+    });
+
+    [Fact]
     public void Accion_ConPasoDeLaPersonaDuranteLaEspera_NoSeApropiaDelHistorial() => UiThread.Run(async () =>
     {
         EditorSession session = NewSession();
@@ -186,7 +337,9 @@ public sealed class AgentSecurityTests
         {
             Run = async (ctx, _, _) =>
             {
-                Assert.True(ctx.Session.Execute(Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3), ids: ctx.Session.Ids)));
+                var step = Edits.AddMarker(ctx.Session.SequenceId, Time.FromSeconds(3), ids: ctx.Session.Ids);
+                Assert.True(ctx.Session.Execute(step));
+                ctx.OwnStep?.Invoke(step);
                 waiting.SetResult();
                 await resume.Task;
                 return new JsonObject();
@@ -364,7 +517,20 @@ public sealed class AgentSecurityTests
                 await good.InvokeAsync("autenticar", Json($$"""{"token": "{{token}}"}"""));
                 ModuleResult catalog = await good.InvokeAsync("ordenes");
                 Assert.Equal(Orders.Count, catalog.Value!.Value.GetProperty("ordenes").GetArrayLength());
-                await good.InvokeAsync("ejecutar", Json("""{"orden": "marca", "args": {"t": 1}}"""));
+                foreach (string invalid in new[]
+                {
+                    """{"orden":"marca","args":{"t":1},"simular":"true"}""",
+                    """{"orden":"marca","args":{"t":1},"simular":true,"simular":false}""",
+                    """{"orden":"marca","args":{"t":1},"simulaar":true}""",
+                    """{"orden":"marca","args":{"t":1},"confirmar":1}""",
+                    """{"orden":"marca","args":{"t":1},"proyecto":123}""",
+                })
+                {
+                    Assert.Equal(AgentErrorCodes.Arguments, (await Assert.ThrowsAsync<ModuleCallException>(() =>
+                        good.InvokeAsync("ejecutar", Json(invalid)))).Code);
+                }
+                Assert.Empty(session.Sequence.Markers);
+                await good.InvokeAsync("ejecutar", Json("""{"orden":"marca","args":{"t":1},"simular":null,"confirmar":null}"""));
                 Assert.Single(session.Sequence.Markers);
                 Assert.Equal(AgentErrorCodes.Arguments, (await Assert.ThrowsAsync<ModuleCallException>(() => good.InvokeAsync("consultar", Json("""{"que": "marca"}""")))).Code);
                 Assert.Equal(session.Project.Id, (await good.InvokeAsync("consultar", Json("""{"que": "estado"}"""))).Value!.Value.GetProperty("proyecto").GetString());

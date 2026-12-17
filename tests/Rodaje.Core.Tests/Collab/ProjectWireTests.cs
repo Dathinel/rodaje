@@ -20,6 +20,7 @@ public sealed class ProjectWireTests
         versions.Set(new ElementKey(ElementKind.Clip, "clip-c"), 7);
 
         string json = ProjectWire.ToJson(project, versions);
+        Assert.Equal(json, ProjectWire.ToJson(SharedState.Capture(project), versions));
         ProjectParseResult parsed = ProjectWire.TryParse(json);
 
         Assert.DoesNotContain("Privado", json, StringComparison.Ordinal);

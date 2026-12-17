@@ -11,6 +11,22 @@ namespace Rodaje.App.Tests.Export;
 /// <summary>Error reportado: «cuando se selecciona un archivo o modo en exportar no deja seleccionar otro». Todo se puede cambiar siempre.</summary>
 public class ExportDialogSwitchTests
 {
+    [Theory]
+    [InlineData(1920, 1080, "16:9")]
+    [InlineData(1080, 1080, "1:1")]
+    [InlineData(1080, 1350, "4:5")]
+    public void LaTarjetaVerticalAdvierteLaFormaRealAntesDeElegir(int width, int height, string aspect)
+    {
+        using var dir = new TempDirectory();
+        Project project = ExportTestData.Project(width, height);
+        var model = new ExportDialogModel(new ExportPreferences { Folder = dir.Path }, project.Sequences[0], [], SimulatedEncoders.All, "Corto", null);
+        Assert.Contains($"Salida en {aspect}", model.PresetCaption(ExportPresets.Vertical), StringComparison.Ordinal);
+        Assert.Equal(ExportPresets.YouTube4K.Description, model.PresetCaption(ExportPresets.YouTube4K));
+        Assert.Equal(ExportPresets.AudioOnly.Description, model.PresetCaption(ExportPresets.AudioOnly));
+        model.SelectPreset(ExportPresets.Vertical.Id);
+        Assert.Equal(aspect, ExportGeometry.AspectName(model.OutputSize.Width, model.OutputSize.Height));
+    }
+
     [Fact]
     public void LosPreajustes_SeCambianUnoTrasOtro_YSeVuelveACualquiera()
     {

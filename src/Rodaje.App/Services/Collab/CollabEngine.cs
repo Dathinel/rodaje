@@ -65,7 +65,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     private bool _retryScheduled;
     private readonly CollabHistory _history = new();
     private readonly Lock _m = new();
-    private readonly Channel<Pending> _outbox = Channel.CreateUnbounded<Pending>(new UnboundedChannelOptions { SingleReader = true });
+    // Los pasos ya están en _pending. Basta con despertar al lector una vez, incluso con una ráfaga de avisos de Sala.
+    private readonly Channel<bool> _outbox = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _stopToken;
     private int _disposed;
@@ -77,6 +78,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     private ElementVersions _mirrorVersions = new();
     private long _seq;
     private bool _started;
+    private Rol _historyRole;
     private long _generation;   // sube cuando lo confirmado pisa los pendientes: los envíos a la espera se invalidan
     private readonly Queue<string> _seenPatchIds = new();
     private readonly HashSet<string> _seenSet = new(StringComparer.Ordinal);
@@ -99,9 +101,15 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         _isBusy = isBusy ?? (() => false);
         _live = live;
         _room = room;
+        _historyRole = room.State.MyRole;
         _presence = presence;
         EnsureReservations = presence.EnsureAsync;
-        _ui = ui;
+        // Al salir se puede seguir editando el mismo proyecto a solas. Una aplicación o un reintento que ya estaba
+        // en la cola de la ventana no puede cambiar esa copia ni tocar el historial de la sala siguiente.
+        _ui = work => Volatile.Read(ref _disposed) != 0 ? Task.CompletedTask : ui(() =>
+        {
+            if (Volatile.Read(ref _disposed) == 0) work();
+        });
         _liveChanged = liveChanged;
         _notice = notice;
         _room.ConnectionLost += OnConnectionLost;
@@ -125,18 +133,18 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     internal int SendAttempts => _sendAttempts;
 
     // Con un paso propio sin respuesta, Replay no hace nada: el menú lo muestra desactivado.
-    public bool CanUndo => _history.CanUndo && !HasPending;
+    public bool CanUndo => _history.CanUndo && CanReplay;
 
-    public bool CanRedo => _history.CanRedo && !HasPending;
+    public bool CanRedo => _history.CanRedo && CanReplay;
 
     /// <summary>Cambió lo que muestran <see cref="CanUndo"/> y <see cref="CanRedo"/> (en <c>ui</c>).</summary>
     public event Action? HistoryStateChanged;
 
-    private bool HasPending
+    private bool CanReplay
     {
         get
         {
-            lock (_m) return _pending.Count > 0;
+            lock (_m) return _pending.Count == 0 && !_superseded && _room.State.MyRole == Rol.Editar && Volatile.Read(ref _disposed) == 0;
         }
     }
 
@@ -286,7 +294,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }
 
         // La pila solo cambia cuando la sala confirma: con un paso propio sin respuesta se planificaría sobre una pila atrasada.
-        if (HasPending) return false;
+        if (!CanReplay) return false;
 
         string text = redo ? "Rehacer" : "Deshacer";
         SharedState current = SharedState.Capture(_live);
@@ -333,19 +341,14 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             // TryApply ya avanzó las versiones del plan.
         }
 
-        pending.Keys = PatchReservations.Required(pending.Patch, _live);
+        pending.Keys = PatchReservations.Required(pending.Patch, pending.Before);
         _baseline = after;
         lock (_m)
         {
             _pending.Add(pending);
-            if (!Persist())
-            {
-                _notice("No se pudo guardar el registro de la sala. Este cambio sigue en este equipo y no se enviará hasta poder guardarlo. Comprueba el espacio y los permisos de la carpeta del proyecto.", true);
-                return;
-            }
+            if (Persist()) _outbox.Writer.TryWrite(true);
         }
 
-        _outbox.Writer.TryWrite(pending);
         HistoryStateChanged?.Invoke();
     }
 
@@ -365,9 +368,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     {
         try
         {
-            await foreach (Pending pending in _outbox.Reader.ReadAllAsync(_stopToken).ConfigureAwait(false))
+            await foreach (bool _ in _outbox.Reader.ReadAllAsync(_stopToken).ConfigureAwait(false))
             {
-                await SendOneAsync(pending).ConfigureAwait(false);
+                Pending[] batch;
+                lock (_m) batch = [.. _pending.Where(p => !p.Confirmed && !p.Attempted)];
+                foreach (Pending pending in batch)
+                    await SendOneAsync(pending).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -385,7 +391,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             generation = _generation;
             if (!dropped)
             {
-                if (pending.Attempted || _room.State.Phase == RoomPhase.Reconnecting || _superseded || !Persist()) return;
+                // El registro ya incluye el lote antes de despertar al lector. Un fallo de guardado bloquea la salida
+                // hasta que Persist lo recupere, sin volver a escribir y vaciar el archivo por cada envío.
+                if (pending.Attempted || _room.State.Phase == RoomPhase.Reconnecting || _superseded
+                    || _persistenceFailed || _journalBlocked || Volatile.Read(ref _disposed) != 0) return;
+                // Si el registro o la conexión se recuperó a mitad del lote, la señal nueva empieza por el primero.
+                if (_pending.FirstOrDefault(p => !p.Confirmed && !p.Attempted) != pending) return;
                 pending.Attempted = true;
             }
         }
@@ -412,7 +423,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             {
                 // Mientras esperaba la reserva, lo confirmado pudo pisar este cambio (rechazo de otro pendiente):
                 // entonces ya no se manda, sea lo que sea que quede en la lista de pendientes.
-                dropped = generation != _generation || !_pending.Contains(pending);
+                dropped = generation != _generation || !_pending.Contains(pending) || Volatile.Read(ref _disposed) != 0;
             }
 
             if (dropped)
@@ -515,6 +526,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         bool settled = false;
         lock (_m)
         {
+            if (Volatile.Read(ref _disposed) != 0) return;
             if (!_started)
             {
                 _early.Add(ordered);
@@ -698,8 +710,8 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             own = _pending.FirstOrDefault(p => p.Patch.Id == patch.Id);
             if (own is not null)
             {
+                // Apply ya lo guardó en el confirmado y lo excluyó de los pendientes del registro.
                 _pending.Remove(own);
-                Persist();
             }
         }
 
@@ -815,7 +827,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         }
 
         _baseline = SharedState.Capture(_live);
-        ReconcileLiveOrders();
+        ReconcileLiveOrders(_baseline);
         _liveChanged();
     }
 
@@ -825,12 +837,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
     /// esperado (confirmado + pendientes) y, si solo difiere el orden de las listas, se realinea con el canónico. Si el
     /// desajuste no se puede reparar, la copia no es segura.
     /// </summary>
-    private void ReconcileLiveOrders()
+    private void ReconcileLiveOrders(SharedState? captured = null)
     {
         SharedState wanted;
         lock (_m) wanted = Projected();
 
-        SharedState current = SharedState.Capture(_live);
+        SharedState current = captured ?? SharedState.Capture(_live);
         if (wanted.Hash == current.Hash)
         {
             return;
@@ -937,7 +949,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
         next.Before = before;
         next.After = SharedState.Capture(_live);
-        next.Keys = PatchReservations.Required(patch, _live);
+        next.Keys = PatchReservations.Required(patch, before);
         return true;
     }
 

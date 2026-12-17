@@ -1,0 +1,28 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "rotulo-tinta",
+  "name": "Rótulo · Tinta",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 54,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "left",
+  "fill": {
+    "color": "#F4FAFF"
+  },
+  "background": {
+    "color": "#15357A",
+    "padding": [26, 12],
+    "radius": 4
+  }
+}

@@ -293,6 +293,7 @@ internal sealed partial class TimelineRenderer
         RealizeRows(scene, layout, vp.Width);
 
         Dictionary<string, string> sync = SyncBadges(scene.Sequence);
+        var names = new ClipLabels.TimelineNames(scene.Project);
         int used = 0;
         foreach (TrackRow row in layout.Rows)
         {
@@ -310,7 +311,7 @@ internal sealed partial class TimelineRenderer
                 double x1 = (clip.End.ToSeconds() * pps) - _windowLeft;
                 double left = Math.Max(x0, -4);
                 double right = Math.Min(x1 - 1, windowWidth + 4);
-                string name = ClipLabels.Name(scene.Project, clip);
+                string name = names.Get(clip);
                 var draw = new ClipDraw(
                     clip,
                     row.Kind,
@@ -411,15 +412,11 @@ internal sealed partial class TimelineRenderer
     private void RealizeCrossfades(TimelineScene scene, TrackLayout layout, Time from, Time to)
     {
         int used = 0;
-        if (scene.AutoCrossfade && scene.MainTrack is { } main && layout.Find(main.Id) is { } row)
+        if (scene.AutoCrossfade && scene.MainTrack is { } main && layout.Find(main.Id) is { } row
+            && row.Overlaps(_windowTop, _windowBottom))
         {
-            foreach ((Clip _, Time cut) in TransitionPlanning.OpenCuts(main))
+            foreach ((Clip _, Time cut) in TransitionPlanning.OpenCuts(main, from, to))
             {
-                if (cut < from || cut > to)
-                {
-                    continue;
-                }
-
                 Path mark = Pooled(_crossfades, _clipsCanvas, used++, () => new Path
                 {
                     Data = CrossfadeGeometry(),
@@ -444,9 +441,15 @@ internal sealed partial class TimelineRenderer
         foreach (TrackRow row in layout.Rows)
         {
             Track track = row.Track;
-            foreach (TransitionInstance transition in track.Transitions)
+            if (track.Transitions.Count == 0 || !row.Overlaps(_windowTop, _windowBottom))
             {
-                if (TransitionPlanning.CutOf(track, transition) is not { } cut || cut + transition.After < from || cut - transition.Before > to)
+                continue;
+            }
+
+            foreach ((Clip clip, TransitionInstance transition) in TransitionPlanning.Blocks(track))
+            {
+                Time cut = clip.End;
+                if (cut + transition.After < from || cut - transition.Before > to)
                 {
                     continue;
                 }

@@ -47,3 +47,11 @@ Elige qué hacer, a qué y **Aplicar**. El cuadro del cursor es la referencia: a
 - Con desenfoque de movimiento fuerte, agranda el patrón.
 - Si el clip tiene un **Recortar**, los puntos están en la imagen recortada; la rotación del archivo se tiene en cuenta.
 - Para seguir una máscara, en la pestaña **Máscaras** pulsa **«Vincular a seguimiento…»**: te llevará directamente a esta pestaña con la máscara y su modo preseleccionados, centralizando todo el rastreo en un único panel.
+
+## Reencuadrar entre planos
+
+Selecciona varios clips de video y abre **Herramientas › Imagen › Reencuadre automático**. Requiere **Visión con IA**. Elige formato, rostros o cuerpos y suavidad. Pulsa **Analizar** para revisar los planos antes de aplicar.
+
+- Con **Seguir al mismo sujeto entre planos**, Rodaje toma como referencia la prenda del sujeto más destacado en el primer cuadro que la muestra. Busca ropa parecida después de cada corte, aunque cambie el lado de la pantalla. La referencia solo vive durante el análisis. El modo de rostro también necesita ver algo de ropa.
+- El porcentaje indica en cuántos cuadros analizados hubo una detección. Una prenda parecida o un cambio de luz pueden confundir al seguimiento. Las coincidencias escasas quedan desmarcadas y los planos sin coincidencias se omiten. Para seguir a distintas personas, desactiva la opción y vuelve a analizar.
+- Elige los planos que quieras aplicar. La posición y escala anteriores de esos clips se sustituyen. El formato de salida afecta a la secuencia entera. **Ctrl+Z** deshace todo en un paso. Para conservar ambos encuadres, guarda antes el proyecto y usa **Guardar como versión independiente**.

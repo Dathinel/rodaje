@@ -254,7 +254,7 @@
                         </StackPanel>
                     </RadioButton>
 
-                    <Border Margin="0,8,0,0" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="12,12">
+                    <Border x:Name="EstimatePanel" Margin="0,8,0,0" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="12,12">
                         <StackPanel Spacing="2">
                             <TextBlock Text="Estimación" Style="{StaticResource CaptionTextStyle}" />
                             <TextBlock x:Name="EstimateText" Style="{StaticResource HeaderTextStyle}" TextWrapping="Wrap" />
@@ -262,6 +262,14 @@
                         </StackPanel>
                     </Border>
 
+                    <Button x:Name="ReviewButton" Click="OnReviewClick" HorizontalAlignment="Stretch" IsEnabled="False"
+                            AutomationProperties.Name="Revisar antes de exportar" AutomationProperties.AutomationId="ExportReviewButton"
+                            ToolTipService.ToolTip="Busca archivos ausentes, huecos y subtítulos recortados. Mide el pico de la mezcla en este rango.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE773;" FontSize="{StaticResource IconSmallFontSize}" />
+                            <TextBlock Text="Revisar antes de exportar…" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="AdjustmentsText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" Visibility="Collapsed" />
                     <TextBlock x:Name="ProblemsText" Style="{StaticResource BodyTextStyle}" Foreground="{StaticResource MeterHighBrush}" TextWrapping="Wrap"
                                TextTrimming="None" Visibility="Collapsed" />

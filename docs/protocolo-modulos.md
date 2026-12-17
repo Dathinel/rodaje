@@ -471,6 +471,12 @@ Qué decide para cada equipo (con «Calidad de la IA» automática; presupuesto 
 | Sin GPU, 4 hilos, 8 GB | 0 | small, 4 hilos (base con «Rápida») | CPU | MODNet 384, lotes de 4 | — |
 | Sin GPU, 32 hilos | 0 | small, 2 tramos de 8 hilos (turbo con «Máxima») | CPU, 16 hilos | MODNet 512, 2 cuadros a la vez | — |
 
+Cuando el traductor reparte las capas entre GPU y CPU, el editor reserva tanto la memoria de video prevista
+como un turno de CPU. El resultado de `traducir` puede incluir `gpuLayers` para indicar la configuración de capas
+que se cargó después de los reintentos. El editor aprende la velocidad del perfil solicitado si todas las tandas
+confirman ese dispositivo y reparto. En respuestas antiguas, `device` basta para CPU o GPU completa. En modo
+híbrido, sin el dato de las capas, el editor conserva la estimación anterior.
+
 Un módulo de otro autor puede leer los mismos campos si le sirven; si no, basta con ignorarlos.
 
 ## Un módulo mínimo

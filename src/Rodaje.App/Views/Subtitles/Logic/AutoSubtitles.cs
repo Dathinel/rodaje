@@ -322,6 +322,7 @@ internal static class AutoSubtitles
             }
         }
 
+        string? previousSpeaker = null;
         foreach (SpokenWord word in stored.Words)
         {
             Time center = word.Start + Time.FromTicks((word.End - word.Start).Ticks / 2);
@@ -330,11 +331,12 @@ internal static class AutoSubtitles
                 continue;
             }
 
-            if (word.ParagraphStart)
+            if (word.ParagraphStart || word.SpeakerId != previousSpeaker)
             {
                 Close();
             }
 
+            previousSpeaker = word.SpeakerId;
             Time x = map.TimelineOf(word.Start), y = map.TimelineOf(word.End);
             words.Add(new SpeechWord(Time.Min(x, y), Time.Max(x, y), word.Text));
         }
@@ -376,10 +378,12 @@ internal static class AutoSubtitles
     /// orden en que la partición las agrupó: cada subtítulo se queda con tantas como tiene su texto, con los tiempos pasados
     /// al origen del clip.
     /// </summary>
-    internal static IReadOnlyList<string> Apply(EditContext ctx, IReadOnlyList<SpeechSegment> segments, ClipGenerator template)
+    internal static IReadOnlyList<string> Apply(EditContext ctx, IReadOnlyList<SpeechSegment> segments, ClipGenerator template,
+        SubtitleLayout? layout = null)
     {
-        IReadOnlyList<string> ids = SubtitleEdits.AddSubtitles(ctx, segments, template);
-        IReadOnlyList<SubtitleCue> cues = SubtitleEdits.Layout(segments, SubtitleLayout.Default, ctx.Sequence.FrameRate);
+        layout ??= SubtitleLayout.Default;
+        IReadOnlyList<string> ids = SubtitleEdits.AddSubtitles(ctx, segments, template, layout);
+        IReadOnlyList<SubtitleCue> cues = SubtitleEdits.Layout(segments, layout, ctx.Sequence.FrameRate);
         List<SpeechWord> words = [.. segments.OrderBy(s => s.Start).SelectMany(s => s.Words ?? [])];
         int next = 0;
         for (int i = 0; i < cues.Count && i < ids.Count; i++)

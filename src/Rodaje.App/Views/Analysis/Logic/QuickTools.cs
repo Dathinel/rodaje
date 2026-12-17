@@ -1,3 +1,4 @@
+using Rodaje.App.Services.Shortcuts;
 using Rodaje.Core.Model;
 
 namespace Rodaje.App.Views.Analysis;
@@ -45,6 +46,7 @@ public static class QuickTools
 
     public static IReadOnlyList<QuickTool> All { get; } =
     [
+        new(ShellShortcuts.Montage, "Montaje automático", "\uE8B2", "Crea un montaje editable a partir de la selección o los medios de la biblioteca.", "Montaje"),
         new("analysis.silences", "Quitar silencios", "", "Corta las pausas del clip con sonido elegido.", "Audio"),
         new("analysis.beats", "Detectar ritmo", "", "Pone marcadores en los pulsos de la música elegida.", "Audio"),
         new("analysis.ducking", "Bajar música bajo la voz", "", "Baja la música elegida mientras suena la voz de otra pista.", "Audio"),
@@ -54,9 +56,10 @@ public static class QuickTools
         new("analysis.autocolor", "Color automático", "", "Corrige exposición y contraste de cada video elegido.", "Imagen"),
         new("analysis.whitebalance", "Balance de blancos automático", "", "Neutraliza el tono de cada video elegido.", "Imagen"),
         new(RemoveBackground, "Quitar fondo", "\uE7A8", "Recorta a la persona de cada video elegido y vuelve transparente el fondo (módulo «Visión con IA»).", "Imagen"),
-        new(Reframe, "Reencuadre automático", "\uE7AD", "Sigue al sujeto con un recorte 9:16, 1:1 o 4:5 que se mueve suave (módulo «Visión con IA»).", "Imagen"),
+        new(Reframe, "Reencuadre automático", "\uE7AD", "Sigue al sujeto en uno o varios planos seleccionados con un recorte 9:16, 1:1 o 4:5 (Visión con IA).", "Imagen"),
         new(AutoSubtitles, "Subtítulos automáticos", "", "Escribe los subtítulos a partir de la voz.", "Texto y voz"),
         new(RemoveFillers, "Quitar muletillas…", "", "Revisa las muletillas de la transcripción y quita las marcadas.", "Texto y voz"),
+        new(ShellShortcuts.DubTrack, "Doblar pista de subtítulos", "\uE720", "Elige una voz por hablante y revisa la duración de cada frase.", "Texto y voz"),
         new(TextToSpeech, "Texto a voz", "", "Lee un texto en voz alta y lo pone en una pista de audio.", "Texto y voz"),
         new(AddText, "Añadir texto", "", "Un título de 5 s en el cursor.", "Texto y voz"),
         new(VoiceOver, "Grabar voz", "", "Graba tu voz desde el cursor mientras suena el resto.", "Texto y voz"),
@@ -103,8 +106,7 @@ public static class QuickTools
             "analysis.stabilize" or "analysis.autocolor" or "analysis.whitebalance" => video is not null ? Yes : No(videoMissing),
             RemoveBackground or Reframe when video is null => No(videoMissing),
             RemoveBackground or Reframe when !visionModule => No("Hace falta el módulo «Visión con IA». Instálalo desde Complementos › Módulos de IA."),
-            RemoveBackground when VideoTargets(project, sequence, selection, vision: true) is { Clips.Count: 0, Skipped: [var why, ..] } => No(why),
-            Reframe when Locked(sequence, video!) is { } locked => No(locked),
+            RemoveBackground or Reframe when VideoTargets(project, sequence, selection, vision: true) is { Clips.Count: 0, Skipped: [var why, ..] } => No(why),
             AutoSubtitles when Subtitles.AutoSubtitles.TargetClip(sequence, selection, HasAudio) is null =>
                 No("Selecciona un clip con voz (un video con sonido o un clip de audio)."),
             AutoSubtitles when !subtitleModule => No("Hace falta el módulo «Subtítulos automáticos». Instálalo desde Complementos › Módulos de IA."),

@@ -19,8 +19,8 @@ public static class ProjectFilePaths
 {
     /// <summary>
     /// Resuelve contra <paramref name="projectDirectory"/> las rutas relativas del proyecto recién leído: las de los medios
-    /// y las de las referencias <c>file:</c>. Una referencia que no se puede resolver queda como está. Antes, las rutas de los
-    /// medios pasan por <paramref name="mappings"/> (el mapeo de rutas de Preferencias, para abrir en Linux un proyecto de Windows y al revés).
+    /// y las de las referencias <c>file:</c>. Una referencia que no se puede resolver queda como está. Se aplica el mapeo
+    /// de Preferencias a los medios y a las carpetas absolutas de las LUT, las máscaras y los barridos.
     /// </summary>
     public static void MakeAbsolute(Project project, string projectDirectory, IReadOnlyList<PathMapping>? mappings = null)
     {
@@ -31,7 +31,24 @@ public static class ProjectFilePaths
             media.Path = media.ResolvePath(projectDirectory, mappings);
         }
 
-        RewriteFileOptions(project, path => Path.IsPathFullyQualified(path) ? null : AbsoluteFile(path, projectDirectory));
+        RewriteFileOptions(project, path =>
+        {
+            // El prefijo POSIX debe compararse antes de convertir '/' al separador de Windows.
+            // Nunca desviar una referencia relativa al proyecto ni seguir '..' fuera de la carpeta mapeada.
+            if (mappings is { Count: > 0 } && PortablePath.Classify(path) != StoredPathKind.Relative
+                && !path.Split('/', '\\').Contains("..", StringComparer.Ordinal))
+            {
+                string mapped = PortablePath.ApplyMappings(path, mappings);
+                if (mapped != path && Path.IsPathFullyQualified(mapped)
+                    && OptionDefinition.IsFileReference(OptionDefinition.FilePrefix + mapped))
+                {
+                    return mapped;
+                }
+            }
+
+            string native = path.Replace('/', Path.DirectorySeparatorChar);
+            return Path.IsPathFullyQualified(native) ? null : AbsoluteFile(native, projectDirectory);
+        });
     }
 
     /// <summary>
@@ -68,6 +85,7 @@ public static class ProjectFilePaths
 
         RewriteFileOptions(copy, path =>
         {
+            path = path.Replace('/', Path.DirectorySeparatorChar);
             string? absolute = Path.IsPathFullyQualified(path) ? path
                 : currentDirectory is null ? null
                 : AbsoluteFile(path, currentDirectory);
@@ -105,7 +123,7 @@ public static class ProjectFilePaths
 
     /// <summary>
     /// Cambia la ruta de cada referencia <c>file:</c> por lo que devuelve <paramref name="rewrite"/> (con la ruta en el
-    /// formato del sistema), salvo que devuelva <c>null</c>. Se guarda con <c>/</c>, como hace <c>LutReference</c>.
+    /// formato guardado), salvo que devuelva <c>null</c>. Se guarda con <c>/</c>, como hace <c>LutReference</c>.
     /// </summary>
     private static void RewriteFileOptions(Project project, Func<string, string?> rewrite)
     {
@@ -143,6 +161,11 @@ public static class ProjectFilePaths
 
     private static void RewriteOptions(string type, Dictionary<string, string> options, Func<string, string?> rewrite)
     {
+        if (options.Count == 0)
+        {
+            return;
+        }
+
         foreach ((string name, string value) in options.ToList())
         {
             if (!OptionDefinition.IsFileReference(value) || !IsFileOption(type, name))
@@ -150,7 +173,7 @@ public static class ProjectFilePaths
                 continue;
             }
 
-            string path = value[OptionDefinition.FilePrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
+            string path = value[OptionDefinition.FilePrefix.Length..];
             if (rewrite(path) is { } rewritten)
             {
                 options[name] = OptionDefinition.FilePrefix + rewritten.Replace(Path.DirectorySeparatorChar, '/');

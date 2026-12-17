@@ -89,6 +89,39 @@ public static class AiParameters
         writer.WriteNumber("threads", plan.Threads);
     }
 
+    /// <summary>Si quedan capas de Qwen en la CPU, el traductor ocupa también un turno de cómputo.</summary>
+    public static ModuleDemand TranslateDemand(TranslatePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return new ModuleDemand(plan.VramMb, plan.GpuLayers < AiHardwarePlan.AllLayers);
+    }
+
+    // El módulo puede haber reducido las capas o pasado a CPU. En versiones anteriores, «vulkan+cpu»
+    // no distingue el reparto solicitado del reintento con 18 capas.
+    internal static bool UsedTranslatePlan(JsonElement? result, TranslatePlan plan)
+    {
+        if (result is not { ValueKind: JsonValueKind.Object } value
+            || !value.TryGetProperty("device", out JsonElement device) || device.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        string expected = plan.GpuLayers switch
+        {
+            0 => "cpu",
+            >= AiHardwarePlan.AllLayers => "vulkan",
+            _ => "vulkan+cpu",
+        };
+        if (device.GetString() != expected)
+        {
+            return false;
+        }
+
+        return value.TryGetProperty("gpuLayers", out JsonElement layers)
+            ? layers.ValueKind == JsonValueKind.Number && layers.TryGetInt32(out int count) && count == plan.GpuLayers
+            : expected != "vulkan+cpu";
+    }
+
     /// <summary><c>quitar-fondo</c>: la calidad alta va por la CPU si BiRefNet no cabe en la GPU.</summary>
     public static JsonDocument RemoveBackground(AiPlan plan, bool high, string session, bool reset)
     {

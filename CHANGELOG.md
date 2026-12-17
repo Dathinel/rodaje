@@ -8,7 +8,38 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+## [1.0.7] - 2026-12-17
+
+### Añadido
+
+- [Montaje automático local en beta](docs/guia/montaje-automatico.md) con ocho estilos, selección de cortes y secuencias editables. La propuesta usa el material original y permite volver al montaje anterior.
+- [Material en bruto](docs/guia/edicion.md#organizar-el-material-en-bruto) con carpetas, orden manual y nombres propios del proyecto.
+- Relieve opcional en los controles con vista previa, perfiles y adaptación al alto contraste.
+- Identificación de hablantes, doblaje por voz, glosarios, seguimiento entre planos y catálogos comunitarios de complementos.
+
+- **Buscar acciones** en la lupa de la barra superior, en Ayuda y con Ctrl+Mayús+P. Busca por nombre, descripción o tecla y ejecuta la acción con Intro.
+- Siete secciones de Preferencias con acceso directo y atajos configurables. La última sección visitada queda visible al volver.
+- Servidor MCP local por `Rodaje.exe --mcp` con 24 herramientas. Admite la ventana abierta con permiso o una sesión aparte con carpetas autorizadas. [Guía de conexión](docs/guia/agentes.md).
+
+### Mejorado
+
+- Lectura de vídeo por tramos en el análisis de movimiento. Menos repeticiones de decodificación y cancelación durante la lectura.
+- Los subtítulos del montaje vertical usan bloques más cortos y se pueden subir para dejar sitio a los rótulos.
+- La selección de humor y vídeo corto busca pasajes completos. El resumen respeta los finales de frase cercanos y el modo gameplay evita saltos breves durante una jugada.
+
+- Menos recorridos de la línea de tiempo al validar, preparar la reproducción, editar transiciones y buscar el clip bajo el puntero.
+- Nombres accesibles en los controles del visor, herramientas y pistas. La biblioteca ofrece importar o quitar filtros cuando está vacía.
+- Las tarjetas de exportación indican cuándo se conservará la proporción del proyecto y evitan estimaciones sin material.
+- La sala agrupa reservas de lotes y vuelve a intentar guardar si el disco tarda en responder.
+
 ### Corregido
+
+- Cortar justo después de un salto usa el destino pedido. Abrir dos orígenes seguidos conserva la posición del programa. El visor atiende las capturas que llegan durante la presentación del cuadro anterior.
+- Marcadores recupera su encabezado y permite volver a Medios con un clic. El riel de la biblioteca se desplaza si la ventana es baja.
+- El traductor híbrido reserva CPU y memoria de video. Si acaba trabajando con otro perfil, su tiempo no se mezcla con el de la configuración pedida.
+- Si editas mientras se abre otro proyecto, se conserva el actual. Una importación del agente mantiene separadas las ediciones de la persona.
+- Salir de una sala cancela las entradas pendientes de aprobación. Los movimientos entre pistas comprueban las reservas de origen y destino.
+
 
 - Tras cerrar «Ir a tiempo», el foco vuelve a la línea de tiempo: las flechas saltan entre cortes en vez de abrir el menú Archivo.
 

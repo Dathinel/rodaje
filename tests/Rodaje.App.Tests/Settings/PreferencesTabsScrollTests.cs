@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Rodaje.App.Services.Settings;
 
 namespace Rodaje.App.Tests.Settings;
 
@@ -10,19 +11,11 @@ public sealed class PreferencesTabsScrollTests
     {
         string path = Path.Combine(RepositoryRoot(), "src", "Rodaje.App", "Views", "Preferences", "PreferencesView.xaml");
         XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        XElement[] tabs = [.. XDocument.Load(path).Descendants(ui + "TabViewItem")];
-
-        Assert.NotEmpty(tabs);
-        foreach (XElement tab in tabs)
-        {
-            string header = (string?)tab.Attribute("Header") ?? "?";
-            XElement? content = tab.Elements().FirstOrDefault();
-            bool scrolls = content?.Name == ui + "ScrollViewer";
-            int controls = tab.Descendants().Count(e => e.Name != ui + "StackPanel" && e.Name != ui + "ScrollViewer");
-            Assert.True(scrolls || controls <= 4, $"La pestaña «{header}» tiene {controls} controles y no se desplaza: en una ventana baja quedan fuera de vista.");
-        }
-
-        Assert.Contains(tabs, t => (string?)t.Attribute("Header") == "Rendimiento" && t.Elements().First().Name == ui + "ScrollViewer");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement pages = XDocument.Load(path).Descendants(ui + "Grid").Single(g => (string?)g.Attribute(x + "Name") == "Pages");
+        XElement[] sections = [.. pages.Elements()];
+        Assert.Equal(PreferenceSections.All.Select(s => s.Name), sections.Select(s => (string?)s.Attribute("AutomationProperties.Name")));
+        Assert.All(sections, section => Assert.Equal(ui + "ScrollViewer", section.Name));
     }
 
     private static string RepositoryRoot()

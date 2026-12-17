@@ -34,13 +34,16 @@ public sealed partial class CollabEngine
     private bool _persistenceFailed;
     private bool _journalBlocked;
     private bool _recoveryReady;
-    private int _persistRetryScheduled;
+    private bool _persistRetryScheduled;
 
     public UnsettledChanges Unsettled { get; } = new();
     public event Action? UnsettledChanged;
 
     /// <summary>Solo para las pruebas: si no es nulo, sustituye el guardado del registro en <see cref="Persist"/>.</summary>
     internal Func<JournalState, bool>? SaveJournal { get; set; }
+
+    /// <summary>Las pruebas pueden adelantar las esperas de un fallo de disco prolongado.</summary>
+    internal Func<int, CancellationToken, Task> WaitForJournalRetry { get; set; } = Task.Delay;
 
     // Bajo _m. Los pendientes nunca se recortan para cumplir el tope: se deja de enviar si no caben.
     private bool Persist()
@@ -51,27 +54,38 @@ public sealed partial class CollabEngine
             .. Unsettled.Items.Select(i => new JournalEntry("unsettled", i.Patch, Reason: i.Reason)),
             .. _branch.Where(e => e.Patch.Author == _room.State.MyKey), .. _separated];
         // Lo vivo tal como queda tras este paso (lo confirmado con lo propio sin respuesta encima), sin esperar a la interfaz.
-        string? liveHash = _baseline is null ? null : Projected().Hash;
+        SharedState confirmed = SharedState.Capture(_mirror);
+        string? liveHash = _baseline is null ? null : Projected(confirmed).Hash;
         if (liveHash is not null && liveHash != _liveTrailLast && Volatile.Read(ref _disposed) == 0)
         {
             _liveTrail.Enqueue(_liveTrailLast = liveHash);
             if (_liveTrail.Count > MaxLiveTrail) _liveTrail.Dequeue();
         }
-        JournalState state = new(_seq, ProjectWire.ToJson(_mirror, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, liveHash, _liveTrail.ToArray());
+        JournalState state = new(_seq, ProjectWire.ToJson(confirmed, _mirrorVersions), _separation, _acceptedOrder.ToArray(), entries, _recoveryHosts, liveHash, _liveTrail.ToArray());
         bool saved = SaveJournal?.Invoke(state) ?? _journal!.Save(state);
         if (!saved && !_persistenceFailed)
-            _ = _ui(() => _notice("No se pudo guardar el registro de la sala. Conserva el proyecto abierto y comprueba el espacio y los permisos de su carpeta antes de cerrar.", true));
+            _ = _ui(() => _notice("No se pudo guardar el registro de la sala. Los cambios pendientes se enviarán cuando se pueda guardar. Conserva el proyecto abierto y comprueba el espacio y los permisos de su carpeta.", true));
+        // La escritura puede recuperarse por el temporizador, por otro cambio o al volver la conexión. En cualquiera de
+        // esos casos vuelven a salir todos los pasos retenidos, sin depender de que alguien haga otra edición.
+        if (saved && _persistenceFailed && Volatile.Read(ref _disposed) == 0)
+            _outbox.Writer.TryWrite(true);
         _persistenceFailed = !saved;
-        if (!saved && Interlocked.Exchange(ref _persistRetryScheduled, 1) == 0) UiTask.Run(RetryPersistAsync());
+        if (!saved && !_persistRetryScheduled && Volatile.Read(ref _disposed) == 0)
+        {
+            _persistRetryScheduled = true;
+            UiTask.Run(RetryPersistAsync());
+        }
         return saved;
     }
 
     // Bajo _m. Lo confirmado con los pasos propios sin respuesta encima: lo vivo en cuanto la interfaz se pone al día.
-    private SharedState Projected()
+    private SharedState Projected(SharedState? confirmed = null)
     {
+        if (!_pending.Any(p => !p.Confirmed)) return confirmed ?? SharedState.Capture(_mirror);
         Project target = _mirror.Clone();
         ElementVersions versions = _mirrorVersions.Clone();
-        foreach (Pending p in _pending) _ = PatchApply.TryApply(target, versions, p.Patch);
+        foreach (Pending p in _pending)
+            if (!p.Confirmed) _ = PatchApply.TryApply(target, versions, p.Patch);
         return SharedState.Capture(target);
     }
 
@@ -82,12 +96,19 @@ public sealed partial class CollabEngine
         try
         {
             CancellationToken stop = _stopToken;
-            for (int wait = 250; wait <= 8000; wait *= 2)
+            // El límite es para la pausa. Si el disco tarda más en recuperarse, no se abandona el lote.
+            for (int wait = 250; ; wait = Math.Min(8000, wait * 2))
             {
-                await Task.Delay(wait, stop).ConfigureAwait(false);
+                await WaitForJournalRetry(wait, stop).ConfigureAwait(false);
                 lock (_m)
                 {
-                    if (Persist()) return;
+                    // Un cambio posterior pudo guardarlo ya. Se libera el turno bajo el mismo candado para que un
+                    // fallo inmediatamente posterior pueda programar su propio reintento.
+                    if (!_persistenceFailed || _journalBlocked || Volatile.Read(ref _disposed) != 0 || Persist())
+                    {
+                        _persistRetryScheduled = false;
+                        return;
+                    }
                 }
             }
         }
@@ -95,7 +116,6 @@ public sealed partial class CollabEngine
         {
             // El motor se cerró durante la espera.
         }
-        finally { Interlocked.Exchange(ref _persistRetryScheduled, 0); }
     }
 
     private void RememberAccepted(string id)
@@ -153,16 +173,15 @@ public sealed partial class CollabEngine
                             continue;
                         }
                         Pending pending = new(patch, before, SharedState.Capture(_live), patch.Description, false, false)
-                        { Keys = PatchReservations.Required(patch, _live) };
+                        { Keys = PatchReservations.Required(patch, before) };
                         _pending.Add(pending);
-                        _outbox.Writer.TryWrite(pending);
                     }
                 }
                 _baseline = SharedState.Capture(_live);
                 _liveChanged();
                 UnsettledChanged?.Invoke();
             }
-            Persist();
+            if (Persist() && _pending.Count > 0) _outbox.Writer.TryWrite(true);
             _recoveryReady = true;
         }
         OnRoomChanged(_room.State);
@@ -188,14 +207,18 @@ public sealed partial class CollabEngine
     private void OnRoomChanged(RoomState state)
     {
         if (state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected)) return;
+        bool roleChanged;
         lock (_m)
         {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            roleChanged = _historyRole != state.MyRole;
+            _historyRole = state.MyRole;
             string? host = state.Members.FirstOrDefault(m => m.IsHost)?.Key;
             if (host is not null && RememberRecoveryHost(host) && _recoveryReady) Persist();
             // Sala conserva y reenvía las cargas que ya tienen id de transporte. Solo salen aquí las aún no enviadas.
-            foreach (Pending pending in _pending.Where(p => !p.Confirmed && !p.Attempted))
-                _outbox.Writer.TryWrite(pending);
+            if (_pending.Any(p => !p.Confirmed && !p.Attempted)) _outbox.Writer.TryWrite(true);
         }
+        if (roleChanged) _ = _ui(() => HistoryStateChanged?.Invoke());
         UiTask.Run(SendSeparatedAsync());
         if (!state.IsHost && _recoveryReady) UiTask.Run(SendRecoveryControlAsync("cambios-separados-listo", null, _room.HostKey));
     }
@@ -429,15 +452,26 @@ public sealed partial class CollabEngine
             return true;
         }
         SharedState before = SharedState.Capture(_live);
-        if (!PatchApply.TryApply(_live, _liveVersions, patch).IsAccepted) return false;
-        Pending pending = new(patch, before, SharedState.Capture(_live), item.Description, false, false);
-        Enqueue(pending, pending.After, alreadyApplied: true);
         lock (_m)
         {
-            if (!Persist()) return false;
-            Unsettled.Remove(id);
-            if (!Persist()) { Unsettled.Add(item.Patch, item.Reason); return false; }
+            // Se sustituye la propuesta antigua por la nueva en una sola escritura. Hasta que quede en disco
+            // nadie la ve ni la puede enviar. Si falla, se puede volver a pulsar «Conservar» sin crear dos copias.
+            if (!Unsettled.Remove(id)) return false;
+            Pending pending = new(patch, before, before, item.Description, false, false);
+            _pending.Add(pending);
+            bool saved = Persist();
+            if (!saved || !PatchApply.TryApply(_live, _liveVersions, patch).IsAccepted)
+            {
+                _pending.Remove(pending);
+                Unsettled.Add(item.Patch, item.Reason);
+                if (saved) Persist();
+                return false;
+            }
+            pending.After = _baseline = SharedState.Capture(_live);
+            pending.Keys = PatchReservations.Required(patch, before);
+            _outbox.Writer.TryWrite(true);
         }
+        HistoryStateChanged?.Invoke();
         _liveChanged();
         UnsettledChanged?.Invoke();
         return true;

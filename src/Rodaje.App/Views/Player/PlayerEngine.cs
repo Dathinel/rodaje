@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using Rodaje.App.Diagnostics;
 using Rodaje.App.Services;
@@ -48,7 +47,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     private readonly bool _enableAudio;
     private readonly Metrics _metrics;
-    private readonly ConcurrentQueue<Command> _commands = new();
+    private readonly PlaybackCommands<Command> _commands = new();
     private readonly AutoResetEvent _wake = new(false);
 
     /// <summary>
@@ -63,6 +62,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     private readonly Lock _pendingLock = new();
     private volatile bool _stop;
     private bool _disposed;
+    private long _requestedSeek;
+    private long _appliedSeek;
     private volatile PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
     private SizeRequest? _pendingSize;
     private (Project Project, string SequenceId)? _pendingLoad;
@@ -104,7 +105,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     private long _lastStats;
     private TimelineStats? _latestStats;
     private long _framesDropped;
-    private bool _dirty = true;
+    private volatile bool _dirty = true;
     private int _lastSignature;
     private long _awaitingPresentSince;
     private long _resizeSince;
@@ -202,6 +203,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         ArgumentNullException.ThrowIfNull(sequenceId);
         lock (_pendingLock)
         {
+            _commands.RequestLoad();
             _pendingLoad = (project, sequenceId);
             _pendingReload = null;
         }
@@ -228,7 +230,10 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     public void TogglePlayPause() => Post(new Command(CommandKind.TogglePlay, Stopwatch.GetTimestamp()));
 
-    public void Seek(Time position) => Post(new Command(CommandKind.Seek, Position: position));
+    public long SeekVersion => Volatile.Read(ref _requestedSeek);
+
+    public void Seek(Time position) =>
+        Post(new Command(CommandKind.Seek, Position: position, SeekVersion: Interlocked.Increment(ref _requestedSeek)));
 
     public void StepFrames(int frames) => Post(new Command(CommandKind.Step, Frames: frames));
 
@@ -507,7 +512,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     private void Post(Command command)
     {
-        _commands.Enqueue(command);
+        _commands.Enqueue(command, global: command.Kind is CommandKind.Proxies or CommandKind.Content
+            or CommandKind.Quality or CommandKind.ViewerFormat or CommandKind.Zoom);
         Wake();
     }
 
@@ -684,6 +690,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         long reloadAt;
         lock (_pendingLock)
         {
+            _commands.AcceptLoad();
             load = _pendingLoad;
             reload = _pendingReload;
             reloadAt = _pendingReloadAt;
@@ -888,6 +895,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                     break;
                 case CommandKind.Seek:
                     _session.Seek(command.Position);
+                    _appliedSeek = command.SeekVersion;
                     break;
                 case CommandKind.Step:
                     _session.StepFrame(command.Frames);
@@ -1003,6 +1011,9 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     private void RenderFrame()
     {
+        // Consumir el aviso antes de componer. Si llega una captura, un cambio de
+        // máscara o una comparación durante Present, queda pendiente otro cuadro.
+        _dirty = false;
         long start = Stopwatch.GetTimestamp();
         CollectGpuSample();
         AdvanceScrub();
@@ -1019,11 +1030,12 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                 _gpuTimer!.Begin();
             }
 
-            ApplyViewOptions(_compositor);
+            CaptureRequest? capture = Volatile.Read(ref _pendingCapture);
+            ApplyViewOptions(_compositor, capture);
             CompositeResult result = _compositor.Render(frame, Geometry);
             drawn = result.LayersDrawn;
             PublishTitleBoxes(frame);
-            CompleteCapture(frame, result);
+            if (capture is not null) CompleteCapture(frame, result, capture);
             SubmitScope(_compositor);
             lock (_meterLock)
             {
@@ -1072,8 +1084,6 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                 Stopwatch.GetElapsedTime(_editAppliedAt, presented).TotalMilliseconds);
             _editMarkTaken = 0;
         }
-
-        _dirty = false;
     }
 
     private void CollectGpuSample()
@@ -1151,6 +1161,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         string status = playing ? "Reproduciendo" : "En pausa";
         var next = new PlaybackSnapshot(position, s.Duration, playing, s.CurrentFrame, s.FrameCount, status)
         {
+            SeekVersion = _appliedSeek,
             FramesDropped = _framesDropped,
             UsesProxy = _usesProxy,
             ShuttleRate = EffectiveShuttleRate(s),
@@ -1186,7 +1197,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         ShuttleKey Key = default,
         double Zoom = 0,
         PreviewQuality Quality = PreviewQuality.Auto,
-        IEffectContent? Content = null);
+        IEffectContent? Content = null,
+        long SeekVersion = 0);
 
     /// <summary>Sumas de <see cref="CompositeResult"/> en los cuadros compuestos.</summary>
     internal readonly record struct EffectTotals(long Frames, long Applied, long Skipped, long Missing)

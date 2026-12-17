@@ -11,6 +11,19 @@ public class NoiseReductionTests(ITestOutputHelper output)
 {
     private const int Rate = 48_000;
 
+    [Fact]
+    public async Task Cancellation_before_loading_the_model_does_not_access_shared_audio()
+    {
+        using var functions = new AudioAiFunctions(new ModelFiles([]));
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Task run = functions.ReduceNoiseAsync(() => throw new InvalidOperationException(),
+            () => throw new InvalidOperationException(), 2, Rate, _ => ValueTask.CompletedTask, cancel.Token).AsTask();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Equal(cancel.Token, error.CancellationToken);
+        Assert.ThrowsAny<OperationCanceledException>(() => AudioAiFunctions.IsDualMono([], Rate, cancel.Token));
+    }
+
     internal static async Task<float[]> ReduceAsync(AudioAiFunctions functions, float[] input, int channels, CancellationToken token = default)
     {
         var result = new float[input.Length];

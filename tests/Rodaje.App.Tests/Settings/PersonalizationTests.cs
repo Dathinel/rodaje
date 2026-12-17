@@ -12,6 +12,74 @@ namespace Rodaje.App.Tests.Settings;
 public sealed class PersonalizationTests
 {
     [Fact]
+    public void Relieve_ActivadoDeFabricaConservaLaEleccionAlActualizarYReabrir()
+    {
+        using var dir = new TempDirectory();
+        var store = new SettingsStore(Path.Combine(dir.Path, SettingsStore.FileName));
+        Assert.True(store.Current.ControlDepth);
+        File.WriteAllText(store.Path, """{"uiScale":125}""");
+        Assert.Null(store.Load());
+        Assert.True(store.Current.ControlDepth);
+        Assert.Equal(125, store.Current.UiScale);
+
+        store.Current.ControlDepth = false;
+        Assert.True(store.SaveIfChanged());
+        Assert.Null(store.Load());
+        Assert.False(store.Current.ControlDepth);
+        Assert.False(store.Current.Clone().ControlDepth);
+        Assert.False(store.SaveIfChanged());
+    }
+
+    [Fact]
+    public void Relieve_ImportarYRestablecerSoloCambianLosAjustesAlGuardar()
+    {
+        using var dir = new TempDirectory();
+        var registry = ShortcutCatalog.CreateRegistry();
+        string path = Path.Combine(dir.Path, "plano" + PersonalProfile.Extension);
+        PersonalProfile.Export(new AppSettings { ControlDepth = false }, registry, null, path);
+        var live = new AppSettings();
+        var import = new PersonalizationDraft(live, registry);
+        Assert.Null(import.Import(path, null));
+        Assert.False(import.Settings.ControlDepth);
+        Assert.True(live.ControlDepth);
+        import.Commit(live, registry);
+        Assert.False(live.ControlDepth);
+
+        Assert.True(PersonalProfile.Apply("""{"version":1}""", live, registry, null));
+        Assert.False(live.ControlDepth);
+        var reset = new PersonalizationDraft(live, registry);
+        reset.ResetAll();
+        Assert.True(reset.Settings.ControlDepth);
+        Assert.False(live.ControlDepth);
+        reset.Commit(live, registry);
+        Assert.True(live.ControlDepth);
+    }
+
+    [Fact]
+    public void ElBuscadorConservaLasFijadasEnAjustesYPerfilSinDuplicadasNiAccionesAjenas()
+    {
+        using var dir = new TempDirectory();
+        var registry = ShortcutCatalog.CreateRegistry();
+        var store = new SettingsStore(Path.Combine(dir.Path, SettingsStore.FileName));
+        store.Current.PinnedActions = [ActionIds.Split, "no-existe", ActionIds.Export, ActionIds.Split, ShellShortcuts.FindAction];
+        store.Save();
+        Assert.Null(store.Load());
+        Assert.Equal([ActionIds.Split, ActionIds.Export], store.Current.PinnedActions);
+        var cloned = store.Current.Clone();
+        cloned.PinnedActions.Clear();
+        string profile = PersonalProfile.Serialize(store.Current, registry, null);
+        var themes = new ThemeStore(dir.Path);
+        Assert.True(PersonalProfile.Apply(profile, cloned, registry, themes));
+        Assert.Equal(store.Current.PinnedActions, cloned.PinnedActions);
+        Assert.True(PersonalProfile.Apply("""{"version":1}""", cloned, registry, themes));
+        Assert.Equal(store.Current.PinnedActions, cloned.PinnedActions);
+        Assert.True(PersonalProfile.Apply("""{"version":1,"pinnedActions":[null,"edit.undo","edit.undo","basura"]}""", cloned, registry, themes));
+        Assert.Equal([ActionIds.Undo], cloned.PinnedActions);
+        PersonalProfile.ResetAll(cloned, registry);
+        Assert.Empty(cloned.PinnedActions);
+    }
+
+    [Fact]
     public void Contraste_WcagYAjusteDelAcento()
     {
         Assert.Equal(21, Personalization.Contrast(Personalization.White, 0xFF000000), 1);

@@ -65,6 +65,50 @@ public sealed class SoundsAndExportPresetsTests : IDisposable
     });
 
     [Fact]
+    public void Package_updates_keep_prior_sound_clips_even_when_the_wavs_have_the_same_length()
+    {
+        PackageScan scan = Install();
+        string media = Path.Combine(_root, "Proyecto.medios");
+        const string Reference = "rodaje-sonidos-prueba@1.0.0/golpe";
+        PackageSound sound = SoundDrag.Resolve(scan, Reference, out _)!;
+        string first = SoundDrag.CopyInto(sound, media);
+        byte[] original = File.ReadAllBytes(first);
+        byte[] changed = (byte[])original.Clone();
+        changed[56] = 12;
+        File.WriteAllBytes(sound.FilePath, changed);
+        string second = SoundDrag.CopyInto(sound, media);
+        Assert.NotEqual(first, second);
+        Assert.Equal(second, SoundDrag.CopyInto(sound, media));
+        Assert.Equal(changed, File.ReadAllBytes(second));
+        byte[] shorter = Wave(48_000, 2, 12_000);
+        File.WriteAllBytes(sound.FilePath, shorter);
+        string third = SoundDrag.CopyInto(SoundDrag.Resolve(scan, Reference, out _)!, media);
+        Assert.NotEqual(first, third);
+        Assert.NotEqual(second, third);
+        Assert.Equal(shorter, File.ReadAllBytes(third));
+        Assert.Equal(original, File.ReadAllBytes(first));
+        Assert.Equal(changed, File.ReadAllBytes(second));
+    }
+
+    [Fact]
+    public async Task Concurrent_sound_imports_preserve_preexisting_files_and_share_a_single_complete_copy()
+    {
+        PackageSound sound = SoundDrag.Resolve(Install(), "rodaje-sonidos-prueba@1.0.0/golpe", out _)!;
+        string media = Path.Combine(_root, "Proyecto.medios");
+        string directory = Directory.CreateDirectory(Path.Combine(media, SoundDrag.Folder)).FullName;
+        string unrelated = Path.Combine(directory, sound.CopyName);
+        File.WriteAllText(unrelated, "otro sonido");
+        File.WriteAllText(unrelated + ".parcial", "otro archivo");
+        string[] copies = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => SoundDrag.CopyInto(sound, media))));
+        string copy = Assert.Single(copies.Distinct(StringComparer.Ordinal));
+        Assert.NotEqual(unrelated, copy);
+        Assert.Equal(File.ReadAllBytes(sound.FilePath), File.ReadAllBytes(copy));
+        Assert.Equal("otro sonido", File.ReadAllText(unrelated));
+        Assert.Equal("otro archivo", File.ReadAllText(unrelated + ".parcial"));
+        Assert.Equal(3, Directory.GetFiles(directory).Length);
+    }
+
+    [Fact]
     public void A_missing_or_damaged_sound_says_why()
     {
         PackageScan scan = Install();

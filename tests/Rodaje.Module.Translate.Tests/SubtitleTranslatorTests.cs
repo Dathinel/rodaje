@@ -37,6 +37,55 @@ public sealed class SubtitleTranslatorTests
     }
 
     [Fact]
+    public async Task Joint_batches_keep_the_same_prompts_context_and_order_across_gaps()
+    {
+        string[] texts = [.. Enumerable.Range(1, 73).Select(i => i is 10 or 31 or 32 ? "   " : $"Frase {i} 😊")];
+        TranslationRequest request = Request(texts);
+        FakeGenerator serial = new();
+        FakeGenerator joint = new() { Parallelism = 4 };
+        List<double> progress = [];
+        TranslationResult expected = await new SubtitleTranslator(serial).TranslateAsync(request, null, CancellationToken.None);
+        TranslationResult actual = await new SubtitleTranslator(joint).TranslateAsync(request, new SyncProgress(progress.Add), CancellationToken.None);
+
+        Assert.Equal([4, 4, 3], joint.Groups);
+        Assert.Equal(serial.Prompts, joint.Prompts);
+        Assert.Equal(serial.Limits, joint.Limits);
+        Assert.Equal(expected.Segments, actual.Segments);
+        Assert.Contains("> Frase 8 😊\n> Frase 9 😊\n", joint.Prompts[2], StringComparison.Ordinal);
+        Assert.Empty(actual.Untranslated);
+        Assert.Equal(1, progress[^1]);
+        Assert.True(progress.SequenceEqual(progress.Order()), "el avance no retrocede");
+    }
+
+    [Fact]
+    public async Task Joint_batches_retry_the_incomplete_answers_without_shifting_other_rows()
+    {
+        FakeGenerator model = new((prompt, _) => FakeGenerator.Items(prompt) switch
+        {
+            [(1, "Uno."), ..] => new Generation("[1] One.\n[2] Tw", true),
+            [(1, "Dos.")] => new Generation("[1] Two.", false),
+            [(1, "Tres."), ..] => new Generation("[1] Three.", false),
+            [(1, "Cuatro.")] => new Generation("", false),
+            _ => new Generation(FakeGenerator.Obedient(prompt), false),
+        }) { Parallelism = 4 };
+        TranslationRequest request = Request("Uno.", "Dos.", "Tres.", "Cuatro.", "Cinco.") with { BatchSize = 2 };
+        TranslationResult actual = await new SubtitleTranslator(model).TranslateAsync(request, null, CancellationToken.None);
+
+        Assert.Equal([3, 1, 1], model.Groups);
+        Assert.Equal(["One.", "Two.", "Three.", "Cuatro.", "EN: Cinco."], actual.Segments.Select(s => s.Text));
+        Assert.Equal(["clip-3"], actual.Untranslated);
+    }
+
+    [Fact]
+    public void Shared_tokens_stop_at_the_first_difference_and_leave_one_token_for_each_answer()
+    {
+        Assert.Equal(0, LlamaGenerator.SharedPrefix([[7, 3], [8, 3]]));
+        Assert.Equal(2, LlamaGenerator.SharedPrefix([[1, 2, 5, 4], [1, 2, 3, 4], [1, 2, 5, 4]]));
+        Assert.Equal(2, LlamaGenerator.SharedPrefix([[1, 2, 3, 4], [1, 2, 3]]));
+        Assert.Equal(1, LlamaGenerator.SharedPrefix([[1, 2], [1, 2]]));
+    }
+
+    [Fact]
     public async Task Empty_subtitles_stay_empty_and_split_the_batches_without_calling_the_model()
     {
         FakeGenerator model = new();
@@ -109,6 +158,42 @@ public sealed class SubtitleTranslatorTests
         string[] texts = [.. Enumerable.Range(0, 30).Select(i => $"Texto {i}")];
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SubtitleTranslator(model).TranslateAsync(Request(texts), null, cts.Token));
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task The_result_reports_the_layers_loaded_after_fallback()
+    {
+        TranslationRequest request = Request("Hola", "Adiós") with { GpuLayers = 24 };
+        FakeGenerator model = new() { Device = "vulkan+cpu", GpuLayers = 18 };
+        TranslationResult r = await new SubtitleTranslator(model).TranslateAsync(request, null, CancellationToken.None);
+        string json = JsonSerializer.Serialize(r, TranslationJson.Default.TranslationResult);
+        using JsonDocument doc = JsonDocument.Parse(json);
+        Assert.Equal("vulkan+cpu", doc.RootElement.GetProperty("device").GetString());
+        Assert.Equal(18, doc.RootElement.GetProperty("gpuLayers").GetInt32());
+    }
+
+    [Fact]
+    public async Task Cancelling_before_an_all_blank_request_skips_the_generator()
+    {
+        FakeGenerator model = new() { Parallelism = 4 };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SubtitleTranslator(model)
+            .TranslateAsync(Request("", "   "), null, new CancellationToken(canceled: true)));
+        Assert.Empty(model.Groups);
+    }
+
+    [Fact]
+    public async Task Cancellation_in_a_group_stops_the_remaining_prompts_and_retries()
+    {
+        using CancellationTokenSource cts = new();
+        FakeGenerator model = new((_, _) =>
+        {
+            cts.Cancel();
+            return new Generation("", true);
+        }) { Parallelism = 4 };
+        string[] texts = [.. Enumerable.Range(0, 40).Select(i => $"Texto {i}")];
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SubtitleTranslator(model).TranslateAsync(Request(texts), null, cts.Token));
+        Assert.Equal([4], model.Groups);
+        Assert.Single(model.Prompts);
     }
 
     [Fact]

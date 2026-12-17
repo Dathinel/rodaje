@@ -227,6 +227,12 @@ internal sealed partial class MainWindow : Window, IShellHost
         _bindings.Add(_router.Bind(ActionIds.ShowShortcuts, () => ShowPage(ShellPage.Shortcuts)));
         _bindings.Add(_router.Bind(ActionIds.GoToTime, () => UiTask.Run(GoToTimeAsync())));
         _bindings.Add(_router.Bind(ActionIds.ShowPreferences, ShowPreferences));
+        _bindings.Add(_router.Bind(ShellShortcuts.FindAction, () => UiTask.Run(FindActionAsync())));
+        for (int i = 0; i < PreferenceSections.All.Count; ++i)
+        {
+            int index = i;
+            _bindings.Add(_router.Bind(PreferenceSections.All[i].Id, () => UiTask.Run(ShowPreferencesAsync(index))));
+        }
         _bindings.Add(_router.Bind(ActionIds.ShowPlugins, () => ShowPage(ShellPage.Plugins)));
         _bindings.Add(_router.Bind(ActionIds.ShowMixer, ToggleMixer));
         _bindings.Add(_router.Bind(ActionIds.ShowHistory, () => ShowGlobalPanel(Views.Inspector.InspectorView.Tab.History)));
@@ -245,8 +251,8 @@ internal sealed partial class MainWindow : Window, IShellHost
         _services.Collab?.BindSession(session);
         TitleBar.Attach(_services);
         TitleBar.InspectorTabRequested += (_, tab) => Inspector.Show(tab);
-        TitleBar.MarkersPanelRequested += (_, _) => Library.ShowMarkers();
-        TitleBar.TranscriptPanelRequested += (_, _) => Library.ShowTranscript();
+        _bindings.Add(_router.Bind(ShellShortcuts.MarkersPanel, () => Library.ShowMarkers()));
+        _bindings.Add(_router.Bind(ShellShortcuts.TranscriptPanel, Library.ShowTranscript));
         TitleBar.ExitRequested += (_, _) => RequestClose();
         TitleBar.CollabJoinRequested += (_, _) => Services.Crashes.UiTask.Run(Views.Collab.JoinDialog.ShowAsync(_services, _hwnd));
         TitleBar.RecentProjectMissing += (_, path) =>
@@ -466,7 +472,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     private void ShowPreferences() => UiTask.Run(ShowPreferencesAsync());
 
-    private async Task ShowPreferencesAsync()
+    private async Task ShowPreferencesAsync(int? section = null)
     {
         var view = new PreferencesView { ClearRenderCache = _renderCache.Clear };
         SaveLayout();
@@ -476,15 +482,8 @@ internal sealed partial class MainWindow : Window, IShellHost
             LibraryWidth = current.LibraryWidth, InspectorWidth = current.InspectorWidth, TimelineShare = current.TimelineShare,
             InspectorTab = Inspector.CurrentTabName, HiddenInspectorTabs = [.. current.HiddenInspectorTabs],
         });
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            Title = "Preferencias",
-            Content = view,
-            PrimaryButtonText = "Guardar",
-            CloseButtonText = "Cancelar",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        if (section is int index) view.SelectSection(index);
+        ContentDialog dialog = view.CreateDialog(Root.XamlRoot);
         if (await DialogGate.ShowAsync(dialog) != ContentDialogResult.Primary)
         {
             view.Discard();
@@ -561,6 +560,8 @@ internal sealed partial class MainWindow : Window, IShellHost
     /// <summary>El desplegable de herramientas rápidas, para la autoprueba.</summary>
     internal Views.Tools.ToolsBar QuickTools => Timeline.QuickToolsMenu;
 
+    internal void SelectTrackHeader(string? trackId) => Timeline.SelectHeader(trackId);
+
     internal ExportJobList Exports => _exports;
 
     internal ModuleManager Modules => _modules;
@@ -611,6 +612,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             ModalTitle.Text = "Complementos";
         }
 
+        if (ModalContent.Content is PluginsView previous && !ReferenceEquals(previous, view)) previous.CancelCommunity();
         ModalContent.Content = view;
         ModalLayer.Visibility = Visibility.Visible;
 
@@ -620,6 +622,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     public void ClosePage()
     {
+        if (ModalContent.Content is PluginsView plugins) plugins.CancelCommunity();
         ModalLayer.Visibility = Visibility.Collapsed;
         ModalContent.Content = null;
         _pageShortcuts?.Dispose();
@@ -1366,6 +1369,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         }
 
         _closed = true;
+        _pluginsView?.CancelCommunity();
         ChaosRun.Mark("OnClosed");
         Views.Inspector.DispatcherQueueLater.StopAfterWindowClosed();
         CloseOpenPopups();

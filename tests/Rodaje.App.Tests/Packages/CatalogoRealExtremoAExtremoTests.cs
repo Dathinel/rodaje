@@ -81,8 +81,23 @@ public sealed partial class CatalogoRealExtremoAExtremoTests(ITestOutputHelper o
         Assert.Null(service.UpdatesProblem);
         Assert.Equal("1.2.0", available["rodaje-transiciones"].ToString());
         Assert.Equal("1.1.0", available["rodaje-filtros"].ToString());
-        Assert.All(Contenido.Concat(Modulos), id => Assert.Equal(id == "modulo-traducir" ? "1.0.1" : "1.0.0", available[id].ToString()));
-        Assert.All(service.Catalog.Entries, e => Assert.True(available.ContainsKey(e.Id), $"{e.Id} no está publicado."));
+        // Una nueva publicación compatible debe aparecer sin tener que cambiar el test con cada lanzamiento.
+        foreach (CatalogEntry entry in service.Catalog.Entries)
+        {
+            Assert.True(available.ContainsKey(entry.Id), $"{entry.Id} no está publicado.");
+            var releases = index.Entries.Where(e => e.Id == entry.Id && e.WorksWith(CatalogSource.AppVersion));
+            Assert.Equal(releases.Max(e => e.Version), available[entry.Id]);
+        }
+        foreach (string id in Contenido.Concat(Modulos))
+        {
+            string minimum = id switch
+            {
+                "modulo-traducir" => "1.0.1",
+                "modulo-subtitulos" or "modulo-vision" or "modulo-raw" => "1.1.0",
+                _ => "1.0.0",
+            };
+            Assert.True(available[id].CompareTo(PackageVersion.Parse(minimum)) >= 0, $"{id} retrocedió a {available[id]}.");
+        }
         Note($"Índice {index.Generated:O}: {index.Entries.Count} entradas.");
 
         // Transiciones y filtros 1.0.0 (bajadas con el hash del índice) y actualización a la más nueva desde el catálogo.
@@ -185,7 +200,7 @@ public sealed partial class CatalogoRealExtremoAExtremoTests(ITestOutputHelper o
 
     /// <summary>
     /// Cada módulo publicado se baja del catálogo, se instala (sin sus modelos, para no bajar 3,5 GB) y su proceso abre y
-    /// saluda con su id y la versión 1.0.0; el exe va en la raíz, donde busca <c>modelos\</c>.
+    /// saluda con su id y la versión instalada. El exe va en la raíz, donde busca <c>modelos\</c>.
     /// </summary>
     [RedFact]
     public async Task Cada_modulo_publicado_se_instala_y_saluda()
@@ -330,11 +345,15 @@ public sealed partial class CatalogoRealExtremoAExtremoTests(ITestOutputHelper o
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 internal sealed class RedFactAttribute : FactAttribute
 {
-    public RedFactAttribute()
+    public RedFactAttribute(string? requiredVariable = null)
     {
         if (Environment.GetEnvironmentVariable("RODAJE_PRUEBAS_RED") != "1")
         {
             Skip = "Contra GitHub y Hugging Face: solo con RODAJE_PRUEBAS_RED=1.";
+        }
+        else if (requiredVariable is not null && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(requiredVariable)))
+        {
+            Skip = $"Falta {requiredVariable} para probar el paquete candidato.";
         }
     }
 }

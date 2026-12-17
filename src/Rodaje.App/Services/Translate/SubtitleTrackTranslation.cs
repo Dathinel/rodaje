@@ -347,7 +347,7 @@ public static class SubtitleTrackTranslation
     /// (<see cref="ModelValidator.MaxTextLines"/>, <see cref="ModelValidator.MaxTextLength"/>), las líneas se unen con
     /// espacios y, como último recurso, se recorta sin partir un par sustituto, para que la pista nueva sea válida.
     /// </summary>
-    private static string Joined(IReadOnlyDictionary<string, string> texts, string clipId)
+    internal static string Joined(IReadOnlyDictionary<string, string> texts, string clipId)
     {
         List<string> parts = [texts[clipId]];
         for (int k = 2; texts.TryGetValue(PartId(clipId, k), out string? part); k++)

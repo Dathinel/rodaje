@@ -248,6 +248,20 @@ public static class PatchApply
         for (int i = 0; i < ops.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // PatchCanon agrupa las bajas de clips al principio y las altas y movimientos al final.
+            if (ops[i].Kind == ElementKind.Clip)
+            {
+                int end = i + 1;
+                while (end < ops.Length && ops[end].Kind == ElementKind.Clip && ops[end].IsDelete == ops[i].IsDelete) end++;
+                if (end > i + 1)
+                {
+                    if (ApplyClips(project, ops.AsSpan(i, end - i), decoded.AsSpan(i, end - i), cancellationToken) is { } failure)
+                        return failure;
+                    i = end - 1;
+                    continue;
+                }
+            }
+
             if (ops[i].Kind == ElementKind.Media && ops[i].Content is not null)
             {
                 mediaIndex ??= IndexById(project.Media);
@@ -470,6 +484,45 @@ public static class PatchApply
 
         int index = parent.Clips.FindIndex(c => c.Start > clip.Start);
         parent.Clips.Insert(index < 0 ? parent.Clips.Count : index, clip);
+        return null;
+    }
+
+    // Una copia inicial o un movimiento en grupo recorría cada pista por cada clip. Se retiran los afectados
+    // en una pasada y se ordena cada destino una vez. WireSanitizer ya comprobó que cada id aparece una sola vez.
+    private static PatchRejection? ApplyClips(Project project, ReadOnlySpan<PatchOp> ops, ReadOnlySpan<Decoded> decoded,
+        CancellationToken cancellationToken)
+    {
+        HashSet<string> ids = new(ops.Length, StringComparer.Ordinal);
+        foreach (PatchOp op in ops) ids.Add(op.Id);
+        Dictionary<string, Track> tracks = new(StringComparer.Ordinal);
+        foreach (Sequence sequence in project.Sequences)
+        {
+            foreach (Track track in sequence.AllTracks)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                tracks.TryAdd(track.Id, track);
+                track.Clips.RemoveAll(clip => ids.Remove(clip.Id));
+            }
+        }
+
+        if (ops[0].IsDelete)
+        {
+            foreach (PatchOp op in ops)
+                if (ids.Contains(op.Id)) return Gone(op);
+            return null;
+        }
+
+        HashSet<Track> destinations = [];
+        for (int i = 0; i < ops.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ops[i].Parent is not { } parent || !tracks.TryGetValue(parent, out Track? track))
+                return Unknown(ops[i]);
+            track.Clips.Add(decoded[i].Clip!);
+            destinations.Add(track);
+        }
+        foreach (Track track in destinations)
+            track.Clips.Sort(static (a, b) => a.Start.CompareTo(b.Start));
         return null;
     }
 

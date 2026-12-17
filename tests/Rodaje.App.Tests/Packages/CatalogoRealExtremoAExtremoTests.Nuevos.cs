@@ -51,7 +51,16 @@ public sealed partial class CatalogoRealExtremoAExtremoTests
     };
 
     [RedFact]
-    public void Todo_el_contenido_se_instala_se_usa_en_un_proyecto_se_exporta_y_se_desinstala() => UiThread.Run(async () =>
+    public void Todo_el_contenido_se_instala_se_usa_en_un_proyecto_se_exporta_y_se_desinstala() => CheckContent(null);
+
+    // El ensayo del paquete candidato es independiente. La publicación siempre se prueba tal como está en el índice.
+    private const string PresetCandidate = "RODAJE_PREAJUSTES_PRUEBA";
+
+    [RedFact(PresetCandidate)]
+    public void Una_actualizacion_local_de_preajustes_exporta_AV1_emision_y_360() =>
+        CheckContent(Environment.GetEnvironmentVariable(PresetCandidate) ?? throw new InvalidOperationException(PresetCandidate));
+
+    private void CheckContent(string? candidate) => UiThread.Run(async () =>
     {
         PackageService service = Service();
         var downloader = Assert.IsType<GitHubReleaseDownloader>(service.Downloader);
@@ -67,6 +76,15 @@ public sealed partial class CatalogoRealExtremoAExtremoTests
             InstallResult result = await service.InstallFromCatalogAsync(service.Catalog.Find(id)!);
             Assert.Equal(InstallOutcome.Installed, result.Outcome);
             Note($"{id} {result.Package.Manifest.Version}: {Size(Latest(index, id).Size)} en {watch.Elapsed.TotalSeconds:0.0} s, {result.Package.Manifest.Items.Count} elementos.");
+        }
+
+        if (candidate is not null)
+        {
+            InstallResult replacement = await service.InstallFromFileAsync(candidate);
+            Assert.Equal("rodaje-preajustes-pro", replacement.Package.Id);
+            Assert.Equal(PackageKind.Content, replacement.Package.Manifest.Kind);
+            Assert.Equal(InstallOutcome.Updated, replacement.Outcome);
+            Note($"Preajustes de prueba: {replacement.PreviousVersion} → {replacement.Package.Manifest.Version}.");
         }
 
         PackageScan installed = service.Installed;
@@ -138,7 +156,20 @@ public sealed partial class CatalogoRealExtremoAExtremoTests
         Assert.All(presets, p => Assert.Empty(ExportSettingsValidator.Validate(p.Settings,
             p.Settings.Video is { } v ? ExportPlan.Choose(v.Codec, v.EncoderId, encoders) : null,
             p.Settings.Audio is { } a ? ExportPlan.Choose(a.Codec, a.EncoderId, encoders) : null)));
-        ExportPreset broadcast = Assert.Single(presets, p => p.Id == "rodaje-preajustes-pro@1.0.0/emision-1080i25-ebu");
+        string prefix = $"rodaje-preajustes-pro@{installed.Find("rodaje-preajustes-pro")!.Manifest.Version}/";
+        if (candidate is not null)
+        {
+            ExportPreset av1 = Assert.Single(presets, p => p.Id == prefix + "web-av1-1080p");
+            string web = Path.Combine(_folder.Path, "web-av1.mp4");
+            double elapsed = await ExportAsync(runner, session.Project.Clone(), session.SequenceId, web, av1.Settings);
+            string streams = await ProbeAsync("-count_frames", "-show_entries", "stream=codec_name,width,height,nb_read_frames", "-of", "compact", web);
+            Assert.Contains("codec_name=av1", streams, StringComparison.Ordinal);
+            Assert.Contains("width=1920|height=1080", streams, StringComparison.Ordinal);
+            Assert.Contains("codec_name=opus", streams, StringComparison.Ordinal);
+            Note($"Exportado con «{av1.Name}» en {elapsed:0.0} s ({streams.Trim()}).");
+        }
+
+        ExportPreset broadcast = Assert.Single(presets, p => p.Id == prefix + "emision-1080i25-ebu");
         string interlaced = Path.Combine(_folder.Path, "emisión 1080i25.mov");
         double seconds = await ExportAsync(runner, session.Project.Clone(), session.SequenceId, interlaced, broadcast.Settings);
         string probe = await ProbeAsync("-select_streams", "v:0", "-count_frames", "-show_entries", "stream=codec_name,width,height,field_order,r_frame_rate,nb_read_frames", "-of", "compact", interlaced);
@@ -171,7 +202,6 @@ public sealed partial class CatalogoRealExtremoAExtremoTests
         Assert.DoesNotContain(EffectCatalog.For(TrackKind.Video), e => e.Type == BuiltInEffects.Reframe360);
         Assert.Empty(PackageExportPresets.Load(service.Installed));
         Note($"Desinstalados los {TodoElContenido.Length} complementos de contenido; el reencuadre 360 y los preajustes de paquete ya no se ofrecen.");
-        _ = installed;
     }, TimeSpan.FromMinutes(20));
 
     /// <summary>

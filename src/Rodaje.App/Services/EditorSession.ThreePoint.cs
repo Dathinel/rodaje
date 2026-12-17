@@ -59,7 +59,7 @@ public sealed partial class EditorSession
     public string? TargetAudioTrackId { get; private set; }
 
     /// <summary>El cursor de la secuencia, también mientras el reproductor muestra el origen.</summary>
-    public Time ProgramPosition => IsSourceActive ? _programPosition : Position;
+    public Time ProgramPosition => IsSourceActive ? _programPosition : _pendingProgramSeek?.Position ?? Position;
 
     public MediaRef? SourceMedia => SourceMediaId is { } id ? Project.FindMedia(id) : null;
 
@@ -76,7 +76,13 @@ public sealed partial class EditorSession
         {
             SourceMediaId = mediaId;
             (SourceIn, SourceOut, _sourcePosition) = (null, null, Time.Zero);
-            IsSourceActive = false;
+            if (IsSourceActive)
+            {
+                // Cambiar de toma conserva el cursor de la secuencia. Position
+                // pertenece todavía al origen anterior.
+                LoadSource();
+                return true;
+            }
         }
 
         ShowSource();
@@ -105,9 +111,14 @@ public sealed partial class EditorSession
             return;
         }
 
-        _programPosition = Position;
+        _programPosition = ProgramPosition;
         IsSourceActive = true;
-        _playback.Load(PlaybackProject(), SourceSequenceId);
+        LoadSource();
+    }
+
+    private void LoadSource()
+    {
+        LoadPlayback(PlaybackProject(), SourceSequenceId);
         _playback.Seek(_sourcePosition);
         SourceChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -122,8 +133,8 @@ public sealed partial class EditorSession
 
         _sourcePosition = Position;
         IsSourceActive = false;
-        _playback.Load(PlaybackProject(), SequenceId);
-        _playback.Seek(_programPosition);
+        LoadPlayback(PlaybackProject(), SequenceId);
+        Seek(_programPosition);
         SourceChanged?.Invoke(this, EventArgs.Empty);
     }
 

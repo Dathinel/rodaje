@@ -60,12 +60,14 @@ public sealed partial class EditorSession : ObservableObject
     private readonly int _threadId;
     private List<string> _selection = [];
     private PlaybackSnapshot _transport = PlaybackSnapshot.Empty;
+    private (long Version, Time Position)? _pendingProgramSeek;
     private string _durationText = Timecode.Format(Time.Zero);
     private string _originDescription = "Proyecto nuevo";
     private string? _filePath;
     private int _busy;
     private Task _saving = Task.CompletedTask;
     private long _editVersion;
+    internal long EditVersion => _editVersion;
 
     // Cuántas veces cambió el historial: dice si una excepción llegó antes o después de aplicar la edición.
     private long _historyChanges;
@@ -96,7 +98,7 @@ public sealed partial class EditorSession : ObservableObject
         SequenceId = project.Sequences[0].Id;
         History = new UndoStack(project);
         History.Changed += OnHistoryChanged;
-        _playback.Load(project.Clone(), SequenceId);
+        LoadPlayback(project.Clone(), SequenceId);
         ProjectOpened += (_, _) => RefreshDurationText();
         ProjectEdited += (_, _) => RefreshDurationText();
         SourceChanged += (_, _) => RefreshDurationText();
@@ -504,7 +506,21 @@ public sealed partial class EditorSession : ObservableObject
     public void Seek(Time position)
     {
         Time end = PlaybackDuration;
-        _playback.Seek(position < Time.Zero ? Time.Zero : position > end ? end : position);
+        Time at = position < Time.Zero ? Time.Zero : position > end ? end : position;
+        _playback.Seek(at);
+        // Un corte inmediato debe respetar el destino aunque el visor aún muestre el
+        // cuadro anterior. Una confirmación atrasada no desplaza la última solicitud.
+        long version = _playback.SeekVersion;
+        if (!IsSourceActive && version > _transport.SeekVersion)
+        {
+            _pendingProgramSeek = (version, at);
+        }
+    }
+
+    private void LoadPlayback(Project project, string sequenceId)
+    {
+        _pendingProgramSeek = null;
+        _playback.Load(project, sequenceId);
     }
 
     /// <summary>
@@ -535,6 +551,11 @@ public sealed partial class EditorSession : ObservableObject
         if (snapshot.Equals(previous))
         {
             return;
+        }
+
+        if (_pendingProgramSeek is { } pending && snapshot.SeekVersion >= pending.Version)
+        {
+            _pendingProgramSeek = null;
         }
 
         _transport = snapshot;
@@ -691,7 +712,7 @@ public sealed partial class EditorSession : ObservableObject
         UiTask.Run(ShowSavedAtAsync(_diskWrite));
         _previewOff.Clear();
         _playbackStale = false;
-        _playback.Load(project.Clone(), sequenceId);
+        LoadPlayback(project.Clone(), sequenceId);
         RaiseHistoryProperties();
         OnPropertyChanged(nameof(Project));
         OnPropertyChanged(nameof(ProjectName));
@@ -735,7 +756,7 @@ public sealed partial class EditorSession : ObservableObject
         if (LeaveRemovedSequences() | lostSource)
         {
             _playbackStale = false;
-            _playback.Load(PlaybackProject(), PlaybackSequenceId);
+            LoadPlayback(PlaybackProject(), PlaybackSequenceId);
         }
         else
         {

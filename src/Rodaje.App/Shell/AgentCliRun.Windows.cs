@@ -16,7 +16,7 @@ internal static class AgentCliRun
             List<string> folders = [.. run.Options.Folders];
             if (run.Options.Project is { } project) folders.Add(Path.GetDirectoryName(project)!);
             var audit = new AgentAudit(AppDataPaths.Root);
-            if (!audit.Write("cli.iniciar", null, false, "ok"))
+            if (!audit.Write(run.Options.Mcp ? "mcp.iniciar" : "cli.iniciar", null, false, "ok"))
             {
                 // Como la puerta: sin registro no se atiende a ningún agente (sale «interno»).
                 throw new IOException("No se puede escribir el registro de agentes.");
@@ -37,19 +37,19 @@ internal static class AgentCliRun
                 }
                 catch (AgentException ex)
                 {
-                    Program.ExitCode = AgentCli.Failure(run.Output, run.Error, 1, ex.Code, ex.Message);
+                    Program.ExitCode = AgentCli.Failure(run.Options.Mcp ? TextWriter.Null : run.Output, run.Error, 1, ex.Code, ex.Message);
                     return;
                 }
             }
-            Program.ExitCode = await AgentCli.RunOrdersAsync(run.Options, run.Input,
-                order => AgentCli.ExecuteLocalAsync(dispatcher, order, run.Output, run.Error),
-                (code, name, message) => AgentCli.Failure(run.Output, run.Error, code, name, message));
+            // Las tuberías de stdio pueden bloquear incluso en ReadAsync. La interfaz debe seguir
+            // atendiendo las órdenes y los trabajos de exportación mientras el cliente piensa.
+            Program.ExitCode = await Task.Run(() => AgentCli.RunLocalAsync(dispatcher, run));
         }
 #pragma warning disable CA1031 // Cualquier fallo debe informar por JSON y cerrar el proceso.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            Program.ExitCode = AgentCli.InternalFailure(run.Output, run.Error);
+            Program.ExitCode = AgentCli.InternalFailure(run.Output, run.Error, run.Options.Mcp);
         }
         finally
         {

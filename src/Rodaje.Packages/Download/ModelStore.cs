@@ -16,25 +16,23 @@ public sealed partial class ModelStore(string folder, FileDownloader downloader,
 
     public string Folder { get; } = Path.GetFullPath(folder ?? throw new ArgumentNullException(nameof(folder)));
 
-    /// <summary>La ruta del modelo si ya está (en la carpeta de datos o en la de la distribución completa) con su tamaño exacto.</summary>
+    /// <summary>Consulta rápida por tamaño para la interfaz. Para usar el archivo verificado, llama a <see cref="EnsureAsync"/>.</summary>
     public string? Find(ModelSpec model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (!SignedIndex.IsSha256(model.Sha256))
-        {
-            return null;
-        }
+        return SignedIndex.IsSha256(model.Sha256) && model.Size > 0 ? Candidates(model).FirstOrDefault() : null;
+    }
 
+    private IEnumerable<string> Candidates(ModelSpec model)
+    {
         foreach (string directory in (IEnumerable<string>)[Folder, .. bundledFolders ?? []])
         {
             string path = Path.Combine(directory, model.Sha256);
             if (File.Exists(path) && new FileInfo(path).Length == model.Size)
             {
-                return path;
+                yield return path;
             }
         }
-
-        return null;
     }
 
     /// <summary>Devuelve la ruta del modelo, bajándolo si falta.</summary>
@@ -43,15 +41,20 @@ public sealed partial class ModelStore(string folder, FileDownloader downloader,
     public async Task<string> EnsureAsync(ModelSpec model, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (Find(model) is { } existing)
-        {
-            progress?.Report(new DownloadProgress(model.Size, model.Size));
-            return existing;
-        }
-
+        cancellationToken.ThrowIfCancellationRequested();
         if (!SignedIndex.IsSha256(model.Sha256) || model.Size <= 0)
         {
             throw new PackageDownloadException($"El modelo «{model.Id}» no trae un SHA-256 y un tamaño válidos.");
+        }
+
+        // Una copia dañada con el tamaño correcto no debe ocultar otra válida de la distribución.
+        foreach (string existing in Candidates(model))
+        {
+            if (await FileDownloader.HashFileAsync(existing, cancellationToken).ConfigureAwait(false) == model.Sha256)
+            {
+                progress?.Report(new DownloadProgress(model.Size, model.Size));
+                return existing;
+            }
         }
 
         if (!_policy.IsAllowed(model.Url, out string? reason))
@@ -78,13 +81,16 @@ public sealed partial class ModelStore(string folder, FileDownloader downloader,
             throw new PackageDownloadException($"El modelo «{model.Id}» apunta fuera de la carpeta del módulo o a una ruta no permitida.");
         }
 
-        if (model.IsPresentIn(moduleDirectory))
+        cancellationToken.ThrowIfCancellationRequested();
+        if (model.IsPresentIn(moduleDirectory) && model.Size > 0 && SignedIndex.IsSha256(model.Sha256)
+            && await FileDownloader.HashFileAsync(target, cancellationToken).ConfigureAwait(false) == model.Sha256)
         {
             progress?.Report(new DownloadProgress(model.Size, model.Size));
             return target;
         }
 
         string stored = await EnsureAsync(model.Spec, progress, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         LinkOrCopy(stored, target);
         return target;
     }

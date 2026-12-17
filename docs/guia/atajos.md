@@ -91,7 +91,7 @@ Sin tecla de fábrica (se asignan en el panel): Invertir, Fundido de entrada has
 | Cambiar control de huecos | Ctrl+L | (sin tecla) | = |
 | Calcular de entrada a salida | Ctrl+Mayús+R | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Añadir pista de subtítulos, Añadir pista de video, Añadir pista de audio, Pista principal magnética, Fundido cruzado automático, Bloquear envolventes, Ignorar grupos, Salir del clip compuesto, Cerrar todos los huecos, Ir al hueco siguiente, Ir al hueco anterior, Silenciar u ocultar la pista elegida, Solo de la pista elegida, Bloquear la pista elegida.
+Sin tecla de fábrica (se asignan en el panel): Añadir pista de subtítulos, Añadir pista de video, Añadir pista de audio, Pista principal magnética, Fundido cruzado automático, Bloquear envolventes, Ignorar grupos, Salir del clip compuesto, Cerrar todos los huecos, Ir al hueco siguiente, Ir al hueco anterior, Silenciar u ocultar la pista elegida, Solo de la pista elegida, Bloquear la pista elegida, Panel de marcadores.
 
 ## Herramientas
 
@@ -107,7 +107,7 @@ Sin tecla de fábrica (se asignan en el panel): Añadir pista de subtítulos, A�
 | Herramienta de rango | G | (sin tecla) | = |
 | Herramienta de zoom | Z | (sin tecla) | = |
 
-Sin tecla de fábrica (se asignan en el panel): Herramienta de selección, Quitar muletillas….
+Sin tecla de fábrica (se asignan en el panel): Herramienta de selección, Quitar muletillas…, Montaje automático…, Doblar pista de subtítulos….
 
 ## Vista
 
@@ -121,8 +121,9 @@ Sin tecla de fábrica (se asignan en el panel): Herramienta de selección, Quita
 | Mezclador | Alt+M | = | = |
 | Visor de origen o de programa | Mayús+2 | = | = |
 | Reproductor en pantalla completa | F | = | = |
+| Buscar acciones… | Ctrl+Mayús+P | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
+Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Preferencias › General, Preferencias › Rendimiento, Preferencias › Teclado, Preferencias › Personalización, Preferencias › Temas, Preferencias › Colaboración, Preferencias › Agentes, Transcripción, Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
 
 ## Archivo
 

@@ -24,6 +24,37 @@ public class TransitionAndEnvelopeTests
     private static TimelineViewport Viewport() => new() { PixelsPerSecond = 100, Width = 3000 };
 
     [Fact]
+    public void Los_bloques_conservan_la_prioridad_del_archivo_y_los_simbolos_incluyen_los_bordes()
+    {
+        var track = new Track { Id = "v" };
+        for (int i = 0; i < 9; i++)
+        {
+            track.Clips.Add(new Clip { Id = $"c{i}", Start = S(i), SourceOut = S(i == 6 ? 0.5 : 1) });
+        }
+
+        var first = new TransitionInstance { Id = "t4", From = "c4", To = "c5", Duration = S(0.5) };
+        var second = new TransitionInstance { Id = "t1", From = "c1", To = "c2", Duration = S(0.5) };
+        track.Transitions = [first, new TransitionInstance { From = "ausente" }, second];
+        Assert.Equal([(track.Clips[4], first), (track.Clips[1], second)], TransitionPlanning.Blocks(track));
+        Assert.Equal([(track.Clips[2], S(3)), (track.Clips[3], S(4)), (track.Clips[5], S(6))],
+            TransitionPlanning.OpenCuts(track, S(3), S(6)));
+        Assert.Empty(TransitionPlanning.OpenCuts(track, S(6.01), S(7.99)));
+
+        TrackLayout layout = TrackLayout.Build(new Sequence { VideoTracks = [track] }, track);
+        double y = layout.Rows[0].Top + (layout.Rows[0].Height / 2);
+        var far = new TimelineViewport { PixelsPerSecond = 2, Width = 1000 };
+        Assert.Same(first, TransitionPlanning.Hit(layout, far, 7, y, track).Transition);
+        TimelineViewport viewport = Viewport();
+        viewport.ScrollX = 210;
+        Assert.Same(track.Clips[2], TransitionPlanning.Hit(layout, viewport, 81, y, track).From);
+        Assert.Same(track.Clips[2], TransitionPlanning.Hit(layout, viewport, 99, y, track).From);
+        Assert.Equal(TransitionHitKind.None, TransitionPlanning.Hit(layout, viewport, 99.1, y, track).Kind);
+        Assert.Equal(TransitionHitKind.None, TransitionPlanning.Hit(layout, viewport, 90, y + 10, track).Kind);
+        track.Transitions.Reverse();
+        Assert.Same(second, TransitionPlanning.Hit(layout, far, 7, y, track).Transition);
+    }
+
+    [Fact]
     public void ElSimboloCreaUnFundidoQueSeSeleccionaYSeBorraConSupr() => UiThread.Run(async () =>
     {
         EditorSession session = await TwoClips();

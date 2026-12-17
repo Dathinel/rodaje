@@ -30,25 +30,28 @@ public sealed class ModuleSubtitleTranslator(ModuleManager modules)
 
         if (TranslatorModel.IsMissing(module))
         {
-            throw new TranslationException(TranslatorModel.Missing);
+            throw new TranslationException(module.Origin == ModuleOrigin.Bundled
+                ? TranslatorModel.BundledInstructions(module.Version) : TranslatorModel.Missing);
         }
 
         AiPlan? plan = modules.Ai?.Plan();
         IReadOnlyList<System.Text.Json.JsonElement> requests = SubtitleTrackTranslation.Requests(texts, source, target,
             plan is null ? null : w => AiParameters.WriteTranslate(w, plan.Translate));
-        ModuleDemand? demand = plan is null ? null : AiParameters.Demand(plan.Translate.Device, plan.Translate.VramMb);
+        ModuleDemand? demand = plan is null ? null : AiParameters.TranslateDemand(plan.Translate);
         int characters = Characters(texts);
         return modules.RunAsync(SubtitleTrackTranslation.ModuleId, title, demand, async call =>
         {
             var watch = Stopwatch.StartNew();
             Dictionary<string, string> all = new(StringComparer.Ordinal);
             List<string> untranslated = [];
+            bool usedPlan = true;
             for (int i = 0; i < requests.Count; i++)
             {
                 string[] ids = [.. texts.Skip(i * SubtitleTrackTranslation.MaxPerCall).Take(SubtitleTrackTranslation.MaxPerCall).Select(t => t.ClipId)];
                 ModuleResult result = await call.InvokeAsync(SubtitleTrackTranslation.Function, requests[i], null,
                     (double)i / requests.Count, (double)(i + 1) / requests.Count).ConfigureAwait(false);
                 Dictionary<string, string> parsed = SubtitleTrackTranslation.ParseResult(result.Value, ids, out IReadOnlyList<string> missing);
+                usedPlan &= plan is not null && AiParameters.UsedTranslatePlan(result.Value, plan.Translate);
                 foreach ((string id, string text) in parsed)
                 {
                     all[id] = text;
@@ -57,7 +60,7 @@ public sealed class ModuleSubtitleTranslator(ModuleManager modules)
                 untranslated.AddRange(missing);
             }
 
-            if (plan is not null)
+            if (plan is not null && usedPlan)
             {
                 modules.Ai?.Rates.Record(AiEstimator.ForTranslate(plan, characters).Key, characters, watch.Elapsed.TotalSeconds);
             }

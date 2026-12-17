@@ -30,6 +30,8 @@ public static class SequenceBuilder
         var reuse = new Dictionary<string, string>(StringComparer.Ordinal);
         var alias = new Dictionary<string, string>(StringComparer.Ordinal);
         var byKey = new Dictionary<string, MediaRef>(StringComparer.OrdinalIgnoreCase);
+        var available = target.Media.Where(m => m.Path.Length > 0)
+            .ToLookup(m => MediaKey(m.Path, targetDirectory), StringComparer.OrdinalIgnoreCase);
         foreach (MediaRef media in working.Media)
         {
             string key = MediaKey(media.Path, null);
@@ -52,8 +54,11 @@ public static class SequenceBuilder
                 continue;
             }
 
-            MediaRef? existing = target.Media.FirstOrDefault(m => m.Path.Length > 0 && string.Equals(MediaKey(m.Path, targetDirectory), key, StringComparison.OrdinalIgnoreCase));
-            if (existing is not null && existing.IsStillImage == media.IsStillImage)
+            // Un archivo medido manda. A falta de él, la referencia provisional más larga puede cubrir más cortes.
+            var candidates = available[key].Where(m => m.IsStillImage == media.IsStillImage);
+            MediaRef? existing = candidates.FirstOrDefault(m => !RelinkProbe.Of(m).IsProvisional)
+                ?? candidates.MaxBy(m => m.Duration);
+            if (existing is not null)
             {
                 reuse[media.Id] = existing.Id;
             }
@@ -221,6 +226,15 @@ public static class SequenceBuilder
             }
 
             Time used = clips.Max(c => c.Clip.SourceOut);
+            if (!ReferenceEquals(actual, media) && RelinkProbe.Of(actual).IsProvisional && used > actual.Duration)
+            {
+                // Otra pista de la misma EDL puede usar tomas posteriores. La duración deducida de la
+                // primera pista no es el final del archivo. No modificar el medio del proyecto abierto.
+                reuse.Remove(media.Id);
+                actual = media;
+                report.Add(IssueSeverity.Info, IssueKind.Media,
+                    "Se conserva otra referencia al material porque la duración provisional anterior no cubre este corte.", media.Name);
+            }
             if (ReferenceEquals(actual, media) && RelinkProbe.Of(media).IsProvisional)
             {
                 media.Duration = Time.Max(media.Duration, used);

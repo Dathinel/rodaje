@@ -74,6 +74,7 @@ internal static partial class ThemeResources
     public static string? ApplyCurrent(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _controlDepth = settings.ControlDepth;
         TimelineFontScale = Personalization.FontFactor(settings.TimelineFontSize);
         bool windowsIsLight = settings.Theme == Personalization.FollowWindowsTheme && WindowsIsLight();
         Follower.Applied(settings.Theme, windowsIsLight);
@@ -119,6 +120,7 @@ internal static partial class ThemeResources
         ArgumentNullException.ThrowIfNull(theme);
         if (IsHighContrast)
         {
+            RefreshDepth();
             ThemeChanged?.Invoke(null, EventArgs.Empty);
             return;
         }
@@ -175,6 +177,7 @@ internal static partial class ThemeResources
             }
         }
 
+        RefreshDepth();
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
@@ -236,9 +239,14 @@ internal static partial class ThemeResources
         own |= IsOwn(dictionary);
         foreach (KeyValuePair<object, object> entry in dictionary)
         {
-            if (entry.Key is string key && entry.Value is SolidColorBrush brush)
+            if (entry.Key is not string key) continue;
+            if (entry.Value is SolidColorBrush brush)
             {
                 yield return (key, brush, own, stockLight);
+            }
+            else if (own && entry.Value is LinearGradientBrush surface && surface.GradientStops.Count == 2)
+            {
+                RegisterDepth(key, surface);
             }
         }
 

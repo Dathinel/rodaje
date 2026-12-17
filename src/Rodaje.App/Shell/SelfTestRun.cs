@@ -12,6 +12,7 @@ using Rodaje.App.Views.Export;
 using Rodaje.App.Views.Inspector;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Views.Player;
+using Rodaje.App.Views.Plugins;
 using Rodaje.App.Views.Preferences;
 using Rodaje.App.Views.Shortcuts;
 using Rodaje.Core.Commands;
@@ -511,12 +512,13 @@ internal static partial class SelfTestRun
         }
     }
 
-    /// <summary>El píxel es del contorno del lienzo (#3A3A3A).</summary>
+    /// <summary>El píxel coincide con el trazo del lienzo en el tema activo, incluido el alto contraste.</summary>
     private static bool IsOutline((byte[] Bgra, int Width, int Height) shot, int x, int y)
     {
+        var stroke = Theme.ThemeResources.SolidColor("StrokeBrush");
         int at = ((y * shot.Width) + x) * 4;
         return x >= 0 && y >= 0 && x < shot.Width && y < shot.Height
-            && Math.Abs(shot.Bgra[at] - 0x3A) <= 3 && Math.Abs(shot.Bgra[at + 1] - 0x3A) <= 3 && Math.Abs(shot.Bgra[at + 2] - 0x3A) <= 3;
+            && Math.Abs(shot.Bgra[at] - stroke.B) <= 3 && Math.Abs(shot.Bgra[at + 1] - stroke.G) <= 3 && Math.Abs(shot.Bgra[at + 2] - stroke.R) <= 3;
     }
 
     /// <summary>Desde (x, y) hacia (dx, dy): dónde está el primer píxel que no es el gris del visor (#242424).</summary>
@@ -774,8 +776,72 @@ internal static partial class SelfTestRun
 
         await check;
         await CaptureAsync(window, "complementos");
+        if (window.PluginsPage is not { } page) throw new InvalidOperationException("No se abrió el gestor.");
+        var query = (TextBox)page.FindName("PluginQuery");
+        var filter = (ComboBox)page.FindName("StatusFilter");
+        query.Text = "quitar ruido";
+        await Task.Delay(200);
+        if (page.Modules.Where(r => r.RowVisibility == Visibility.Visible).Select(r => r.Entry.Id).ToArray() is not ["modulo-audio-ia"]
+            || page.ContentPackages.Any(r => r.RowVisibility == Visibility.Visible))
+            throw new InvalidOperationException("El filtro de tarea no encontró el módulo de audio.");
+        await CaptureAsync(window, "complementos-busqueda");
+        query.Text = "zz-sin-coincidencias-autoprueba";
+        await Task.Delay(100);
+        if (((TextBlock)page.FindName("NoResults")).Visibility != Visibility.Visible ||
+            ((Border)page.FindName("ContentEmptyState")).Visibility != Visibility.Collapsed ||
+            ((Border)page.FindName("ModulesEmptyState")).Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Una búsqueda sin coincidencias se confundió con un catálogo vacío.");
+        filter.SelectedIndex = 1;
+        query.Text = "";
+        await Task.Delay(120);
+        if (page.Modules.Concat(page.ContentPackages).Any(r => r.Entry.IsInstalled != (r.RowVisibility == Visibility.Visible)))
+            throw new InvalidOperationException("El filtro de instalados no coincide con el inventario.");
+        if (page.Problems.Any(p => File.Exists(Path.Combine(p.Folder, "dathinel-red.exe"))
+            && !File.Exists(Path.Combine(p.Folder, "paquete.json")) && Path.GetFileName(p.Folder) == "red"))
+            throw new InvalidOperationException("El gestor confundió el transporte de Sala con un complemento.");
+        if (page.ContentPackages.FirstOrDefault(r => r.Entry.Id == "plano-sonidos"
+            && r.Entry.Installed?.Manifest.Items.Any(i => i.Name == "Paso de madera") == true) is { } sounds)
+        {
+            query.Text = "paso de madera";
+            await Task.Delay(200);
+            if (sounds.RowVisibility != Visibility.Visible)
+                throw new InvalidOperationException("No se encontró el sonido por su nombre.");
+            await CaptureAsync(window, "complementos-elemento");
+            await CheckDetailsAsync(sounds, "Paso de madera", "complementos-ficha");
+            query.Text = "";
+        }
+        if (page.Modules.FirstOrDefault(r => r.NeedsModels && r.CanUninstallNow) is { } pending)
+            await CheckDetailsAsync(pending, "SHA-256", "complementos-modelos", "Verificar y reparar");
+        filter.SelectedIndex = 0;
         Program.Metrics.Note($"autoprueba: complementos, {window.PluginsPage?.DownloadNoteShown}");
         window.ClosePage();
+
+        async Task CheckDetailsAsync(PluginRow row, string expected, string capture, string? primary = null)
+        {
+            Task details = page.ShowDetailsAsync(row);
+            ContentDialog? popup = null;
+            try
+            {
+                for (int i = 0; i < 50 && popup is null && !details.IsCompleted; i++)
+                {
+                    await Task.Delay(40);
+                    popup = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(window.XamlRoot)
+                        .Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault();
+                }
+                if (popup?.Content is not StackPanel body ||
+                    body.Children.OfType<ScrollViewer>().Single().Content is not TextBlock list ||
+                    !list.Text.Contains(expected, StringComparison.Ordinal) ||
+                    (primary is not null && (popup.PrimaryButtonText != primary || !popup.IsPrimaryButtonEnabled)))
+                    throw new InvalidOperationException($"Falta información o una acción de «{row.Name}» en la ficha del complemento.");
+                await Task.Delay(200);
+                await CaptureElementAsync(popup, capture);
+            }
+            finally
+            {
+                popup?.Hide();
+                await details;
+            }
+        }
     }
 
     /// <summary>
@@ -799,7 +865,7 @@ internal static partial class SelfTestRun
         window.InspectorPane.Show(InspectorView.Tab.Jobs);
         using System.Text.Json.JsonDocument parameters = System.Text.Json.JsonDocument.Parse("""{"pasos":20,"msPorPaso":20}""");
         Rodaje.Modules.Protocol.ModuleResult result = await modules.InvokeAsync("rodaje-eco", "contar", parameters.RootElement, "Autoprueba: contar");
-        if (result.Value is not { } value || value.GetProperty("pasos").GetInt32() != 20 || modules.ProcessIds.Count != 1)
+        if (result.Value is not { } value || value.GetProperty("pasos").GetInt32() != 20 || modules.ProcessIdFor("rodaje-eco") is not > 0)
         {
             throw new InvalidOperationException("El módulo eco no respondió como se esperaba.");
         }
@@ -872,6 +938,89 @@ internal static partial class SelfTestRun
         await Task.Delay(200);
     }
 
+    private static async Task FindActionAsync(MainWindow window)
+    {
+        ShortcutRouter router = window.Router;
+        var lines = new List<string> { "Grupo\tAcción\tId\tAtajo\tConectada" };
+        List<string> missing = [];
+        foreach (ShortcutAction action in router.Registry.Actions)
+        {
+            bool bound = router.HasBinding(action.Id);
+            lines.Add($"{action.Group}\t{action.Label}\t{action.Id}\t{router.Registry.GetKeyText(action.Id)}\t{(bound ? "Sí" : "No")}");
+            if (!bound) missing.Add(action.Id);
+        }
+
+        File.WriteAllLines(Path.Combine(AppDataPaths.Root, "autoprueba-acciones.tsv"), lines);
+        var differences = ShortcutCatalog.All.Select(action => action.Id).ToHashSet(StringComparer.Ordinal);
+        differences.SymmetricExceptWith(router.Registry.Actions.Select(action => action.Id));
+        if (differences.Count > 0)
+        {
+            throw new InvalidOperationException($"El catálogo de teclado y la ventana difieren en estas acciones: {string.Join(", ", differences)}.");
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"Acciones de teclado sin conectar a la ventana: {string.Join(", ", missing)}.");
+        }
+
+        var view = new ActionFinderView(router.Registry, [], [], () =>
+            new ProjectFinder(window.Session.Project, window.Session.Sequence, window.LibraryPane.Organization));
+        var dialog = new ContentDialog { XamlRoot = window.XamlRoot, Title = "Buscar acciones", Content = view, CloseButtonText = "Cerrar" };
+        view.TitleChanged += (_, title) => dialog.Title = title;
+        var showing = dialog.ShowAsync();
+        await Task.Delay(350);
+        var query = (TextBox)view.FindName("Query");
+        var results = (ListView)view.FindName("Results");
+        await CaptureElementAsync(view, "buscar-inicio");
+        query.Text = "proxies";
+        await Task.Delay(150);
+        if (results.SelectedItem is not ActionResult { Id: "view.preferences.performance" })
+        {
+            throw new InvalidOperationException("El buscador no encontró la configuración de proxies.");
+        }
+        await CaptureElementAsync(view, "buscar-acciones");
+        view.TogglePin();
+        query.Text = "";
+        await Task.Delay(150);
+        if (results.SelectedItem is not ActionResult { Id: "view.preferences.performance", PinVisibility: Visibility.Visible }
+            || view.Pinned is not ["view.preferences.performance"])
+        {
+            throw new InvalidOperationException("Fijar la acción no la dejó en primer lugar.");
+        }
+        await CaptureElementAsync(view, "buscar-fijada");
+        view.TogglePin();
+        if (view.Pinned.Count != 0 || results.SelectedItem is not ActionResult { Id: ActionIds.Import })
+        {
+            throw new InvalidOperationException("Al desfijar no se recuperó la primera sugerencia.");
+        }
+        query.Text = "muletillas";
+        await Task.Delay(150);
+        if (results.SelectedItem is not ActionResult { Id: TranscriptShortcuts.RemoveFillers })
+        {
+            throw new InvalidOperationException("El buscador no encontró «Quitar muletillas…».");
+        }
+        query.Text = "zz-orden-inexistente";
+        await Task.Delay(100);
+        view.TogglePin();
+        if (results.Items.Count != 0 || results.SelectedItem is not null || view.Pinned.Count != 0
+            || ((Button)view.FindName("PinAction")).IsEnabled)
+        {
+            throw new InvalidOperationException("Una búsqueda vacía dejó seleccionada la acción anterior.");
+        }
+        query.Text = "";
+        view.SetProjectMode(true);
+        await Task.Delay(200);
+        await CaptureElementAsync(view, "buscar-proyecto");
+        if (results.SelectedItem is not ActionResult { Hit: { } hit } || hit.At is null)
+            throw new InvalidOperationException("El buscador no localizó el primer elemento del montaje.");
+        view.TogglePin();
+        if (view.Pinned.Count != 0) throw new InvalidOperationException("Un clip se guardó erróneamente como comando.");
+        dialog.Hide();
+        await showing;
+        if (!window.GoToHit(hit) || window.Session.EditPosition != hit.At.Value.SnapToFrame(window.Session.Sequence.FrameRate))
+            throw new InvalidOperationException("El buscador no llevó al fotograma seleccionado.");
+    }
+
     /// <summary>
     /// Preferencias: la pestaña Personalización con el tema Claro en vista previa (los pinceles se recoloran en caliente) y
     /// la de Temas; al cerrar vuelve al tema de los ajustes.
@@ -880,11 +1029,38 @@ internal static partial class SelfTestRun
     {
         var view = new PreferencesView();
         view.Attach(window.Settings, window.Router.Registry, new Services.Settings.WorkspaceProfile());
-        var dialog = new ContentDialog { XamlRoot = window.XamlRoot, Title = "Preferencias", Content = view, PrimaryButtonText = "Guardar", CloseButtonText = "Cancelar" };
+        ContentDialog dialog = view.CreateDialog(window.XamlRoot!);
         var showing = dialog.ShowAsync();
         await Task.Delay(400);
+        if (Theme.ThemeResources.IsHighContrast)
+        {
+            view.ShowForSelfTest(3, null);
+            await Task.Delay(250);
+            CheckDepth(expected: false);
+            await CaptureElementAsync(view, "preferencias-contraste");
+            view.Discard();
+            dialog.Hide();
+            await showing;
+            return;
+        }
+
+        void CheckDepth(bool expected)
+        {
+            var combo = (ComboBox)view.FindName("ThemeBox");
+            bool raised = combo.Background is Microsoft.UI.Xaml.Media.LinearGradientBrush brush
+                && brush.GradientStops.Any(stop => stop.Color != brush.GradientStops[0].Color);
+            if (raised != expected)
+                throw new InvalidOperationException($"Relieve de opciones incorrecto. Se esperaba {expected}, se obtuvo {raised}.");
+        }
+
         view.ShowForSelfTest(3, Services.Settings.Themes.LightName);
         await Task.Delay(400);
+        var depth = (CheckBox)view.FindName("ControlDepthBox");
+        depth.IsChecked = false;
+        CheckDepth(expected: false);
+        await CaptureElementAsync(view, "preferencias-plano");
+        depth.IsChecked = true;
+        CheckDepth(expected: true);
         if (Theme.ThemeResources.Current.Name != Services.Settings.Themes.LightName)
         {
             throw new InvalidOperationException("La vista previa del tema Claro no se aplicó.");
@@ -897,6 +1073,7 @@ internal static partial class SelfTestRun
 
         await CaptureElementAsync(view, "preferencias-personalizacion");
         await CaptureAsync(window, "tema-claro");
+        depth.IsChecked = !window.Settings.ControlDepth;
         view.ShowForSelfTest(4, null);
         await Task.Delay(400);
         await CaptureElementAsync(view, "preferencias-temas");
@@ -908,13 +1085,34 @@ internal static partial class SelfTestRun
         await showing;
         var reopened = new PreferencesView();
         reopened.Attach(window.Settings, window.Router.Registry, new Services.Settings.WorkspaceProfile());
-        if (reopened.FindName("Tabs") is not TabView { SelectedIndex: 6 })
+        if (reopened.FindName("Sections") is not ListView { SelectedIndex: 6 })
         {
             throw new InvalidOperationException("Preferencias no recordó la última pestaña al reabrir.");
         }
 
+        ContentDialog again = reopened.CreateDialog(window.XamlRoot!);
+        var showingAgain = again.ShowAsync();
+        await Task.Delay(350);
+        if (reopened.FindName("Pages") is not Grid pages || pages.Children[6].Visibility != Visibility.Visible
+            || pages.Children[6].ActualSize.X < 240
+            || reopened.FindName("CompactSections") is not ComboBox { SelectedIndex: 6 })
+        {
+            throw new InvalidOperationException("No quedó visible Agentes tras reabrir Preferencias.");
+        }
+        await CaptureElementAsync(reopened, "preferencias-reabrir");
+        for (int i = 0; i < Services.Settings.PreferenceSections.All.Count; ++i)
+        {
+            reopened.SelectSection(i);
+            await Task.Delay(50);
+            if (pages.Children[i].Visibility != Visibility.Visible || pages.Children.Count(c => c.Visibility == Visibility.Visible) != 1)
+            {
+                throw new InvalidOperationException($"No se pudo abrir la sección {i} de Preferencias.");
+            }
+        }
+        again.Hide();
+        await showingAgain;
         reopened.ShowForSelfTest(0, null);
-        if (reopened.FindName("Tabs") is not TabView { SelectedIndex: 0 })
+        if (reopened.FindName("Sections") is not ListView { SelectedIndex: 0 })
         {
             throw new InvalidOperationException("La pestaña explícita no prevaleció sobre la recordada.");
         }

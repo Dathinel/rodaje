@@ -1,8 +1,11 @@
 using System.IO.Compression;
 using Rodaje.App.Services.Modules;
 using Rodaje.App.Services.Packages;
+using Rodaje.App.Services.Translate;
 using Rodaje.App.Tests.Modules;
 using Rodaje.App.Tests.Support;
+using Rodaje.App.Views.Analysis;
+using Rodaje.App.Views.Plugins.Logic;
 using Rodaje.Modules.Protocol;
 using Rodaje.Packages;
 using Rodaje.Packages.Download;
@@ -64,6 +67,76 @@ public sealed class ModuleInstallTests : IAsyncLifetime, IDisposable
             models: new ModelStore(StoreFolder, new FileDownloader(_http, SignedIndex.MaxEntrySize) { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, DownloadUrlPolicy.WithLoopback("Dathinel")));
 
     private static CatalogEntry Entry(PackageService service) => service.Catalog.Find("modulo-voz")!;
+
+    [Fact]
+    public void ElTraductorIncluidoSinQwenSeCompletaEnElPerfilSinRebajarVersionNiDescargarAlInstalar() => UiThread.Run(async () =>
+    {
+        const string id = SubtitleTrackTranslation.ModuleId;
+        const string file = "modelos/prueba-qwen.gguf";
+        byte[] data = TestPayloads.Deterministic(8192, seed: 13);
+        string archive = WriteModule(id, "1.1.0", Model("qwen", file, data));
+        string bundled = _folder.File("incluidos");
+        string original = Path.Combine(bundled, id);
+        ZipFile.ExtractToDirectory(archive, original);
+        var service = new PackageService(Locations with { Bundled = [bundled] }, PackageService.LoadBundledCatalog(),
+            new SingleFileDownloader(archive), models: new ModelStore(StoreFolder, new FileDownloader(_http, SignedIndex.MaxEntrySize),
+                DownloadUrlPolicy.WithLoopback("Dathinel")));
+        await using var modules = new ModuleManager(new ModuleManagerOptions
+        {
+            Roots = [new(Locations.Modules, ModuleOrigin.Installed), new(bundled, ModuleOrigin.Bundled)],
+        }, null);
+        await service.RefreshAsync();
+        modules.Refresh();
+        Assert.False(StoryRanker.Available(modules));
+        var row = service.Entries().Single(e => e.Id == id);
+        Assert.True(row.IsBundledTranslator);
+        var guide = new PluginGuide(row, service.HasUpdate(row), Assert.Single(service.MissingModelsOf(id)).Size);
+        Assert.True(guide.Matches(PluginFilter.MissingModels, PluginGuide.Words("qwen")));
+        Assert.Contains("modulo-traducir-1.1.0.paquete", guide.Location, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<PackageDownloadException>(() => service.EnsureModelsAsync(id));
+        string older = WriteModule(id, "1.0.1");
+        await Assert.ThrowsAsync<PackageInstallException>(() => service.InstallFromFileAsync(older, PackageInstaller.ComputeSha256(older)));
+        Assert.False(Directory.Exists(Path.Combine(Locations.Modules, id)));
+
+        var installation = await service.InstallLocalFileAsync(archive, () => Task.FromResult(true));
+        Assert.Equal(LocalInstallOutcome.Installed, installation.Outcome);
+        modules.Refresh();
+        Assert.Equal(ModuleOrigin.Installed, modules.Find(id)!.Origin);
+        Assert.False(StoryRanker.Available(modules));
+        Assert.False(service.Entries().Single(e => e.Id == id).IsBundledTranslator);
+        Assert.Single(service.MissingModelsOf(id));
+        Assert.Empty(_server.Requests);
+
+        await service.EnsureModelsAsync(id);
+        Assert.Single(_server.Requests);
+        Assert.True(StoryRanker.Available(modules));
+        Assert.Empty(service.MissingModelsOf(id));
+        Assert.Equal(data, File.ReadAllBytes(Path.Combine(Locations.Modules, id, file)));
+        Assert.False(File.Exists(Path.Combine(original, file)));
+    });
+
+    [Fact]
+    public void ElTraductorIncluidoCompruebaElTamanoYRespetaElModeloExterno()
+    {
+        const string file = "modelos/prueba-traductor.gguf";
+        byte[] data = TestPayloads.Deterministic(128, seed: 17);
+        string archive = WriteModule(SubtitleTrackTranslation.ModuleId, "1.1.0", Model("qwen", file, data));
+        string bundled = _folder.File("distribucion");
+        string directory = Path.Combine(bundled, SubtitleTrackTranslation.ModuleId);
+        ZipFile.ExtractToDirectory(archive, directory);
+        var module = Assert.Single(ModuleCatalog.Scan([new(bundled, ModuleOrigin.Bundled)]));
+        Assert.True(TranslatorModel.IsMissing(module));
+        string external = Path.Combine(bundled, ".entorno", file);
+        Directory.CreateDirectory(Path.GetDirectoryName(external)!);
+        File.WriteAllBytes(external, data);
+        Assert.False(TranslatorModel.IsMissing(module));
+        string local = Path.Combine(directory, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+        File.WriteAllBytes(local, [0]);
+        Assert.True(TranslatorModel.IsMissing(module));
+        File.WriteAllBytes(local, data);
+        Assert.False(TranslatorModel.IsMissing(module));
+    }
 
     [Fact]
     public void Installing_a_module_downloads_its_models_into_its_folder() => UiThread.Run(async () =>
@@ -217,11 +290,12 @@ public sealed class ModuleInstallTests : IAsyncLifetime, IDisposable
                 zip.CreateEntryFromFile(Path.Combine(AppContext.BaseDirectory, file), file);
             }
 
+            string functions = id == SubtitleTrackTranslation.ModuleId ? """["traducir", "ordenar-fragmentos"]""" : """["eco", "contar"]""";
             using var writer = new StreamWriter(zip.CreateEntry(PackageManifest.FileName).Open());
             writer.Write($$"""
                 { "formatVersion": 1, "id": "{{id}}", "version": "{{version}}", "kind": "module", "name": "Eco como {{id}}", "author": "Pruebas",
                   "license": "GPL-3.0-only", "apps": ["rodaje"],
-                  "module": { "entry": "Rodaje.Module.Echo.exe", "protocol": 1, "functions": ["eco", "contar"], "vramMb": 0, "models": [ {{models_}} ] } }
+                  "module": { "entry": "Rodaje.Module.Echo.exe", "protocol": 1, "functions": {{functions}}, "vramMb": 0, "models": [ {{models_}} ] } }
                 """);
         }
 

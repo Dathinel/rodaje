@@ -43,6 +43,9 @@ internal static class VoiceDialog
         VoiceSettings start = existing?.Settings ?? services.Settings.Current.Voice.ToSettings(session.SelectedClipText() ?? _last?.Text ?? "");
 
         var panel = new StackPanel { Spacing = 4, Width = AnalysisUi.PreviewWidth };
+        bool dubTrack = false;
+        var dub = new HyperlinkButton { Content = "Doblar pista de subtítulos…", Padding = new Thickness(0), IsEnabled = false };
+        if (DubbingSource.HasSubtitles(session.Sequence)) panel.Children.Add(dub);
         var text = new TextBox
         {
             Text = start.Text,
@@ -96,6 +99,11 @@ internal static class VoiceDialog
         panel.Children.Add(saveIn.Element);
 
         ContentDialog dialog = AnalysisUi.Dialog(root, "Texto a voz", existing is null ? "Insertar en el cursor" : "Regenerar", panel);
+        dub.Click += (_, _) =>
+        {
+            dubTrack = true;
+            dialog.Hide();
+        };
         if (existing is not null)
         {
             dialog.SecondaryButtonText = "Insertar nuevo";
@@ -118,6 +126,7 @@ internal static class VoiceDialog
         {
             bool ready = !generating && catalog.Voices.Count > 0 && Chosen(voice, choices) is not null && !string.IsNullOrWhiteSpace(text.Text);
             listen.IsEnabled = ready || player.IsPlaying;
+            dub.IsEnabled = !generating && catalog.Voices.Count > 0;
             dialog.IsPrimaryButtonEnabled = ready && (existing is null || existing.Value.Settings.SoundsDifferent(Current()));
             dialog.IsSecondaryButtonEnabled = ready;
         }
@@ -277,6 +286,12 @@ internal static class VoiceDialog
 
         player.Stop();
         await work.CloseAsync(services.LongActions, "Texto a voz", scope);
+        if (dubTrack)
+        {
+            await DubbingDialog.ShowAsync(services, scope, catalog, Current());
+            return;
+        }
+
         if (answer is not (ContentDialogResult.Primary or ContentDialogResult.Secondary) || chosen is null || made is not { } done)
         {
             return;

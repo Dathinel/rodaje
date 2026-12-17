@@ -20,6 +20,8 @@ param(
     [string]$Base = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos'),
     [string]$Resultados = (Join-Path ([IO.Path]::GetTempPath()) 'rodaje-caos-resultados'),
     [switch]$SinPublicar,
+    # Recorre primero las acciones de teclado con medios sintéticos y registra cada respuesta del ejecutor.
+    [switch]$Catalogo,
     [switch]$ConservarCorpus,
     # Guarda también el caos.log de las semillas que pasan (para ver qué hizo).
     [switch]$GuardarRegistros
@@ -143,6 +145,33 @@ function Descoordinar([string]$linea) {
     Set-Content -LiteralPath $Coordinacion -Value $resto -Encoding UTF8
 }
 
+function Revisar-Catalogo([string]$registro) {
+    if (-not (Test-Path -LiteralPath $registro)) { return 'No hay registro del catálogo.' }
+    $vistos = @{}
+    $fallaron = @()
+    $esperadas = $null
+    foreach ($linea in (Get-Content -LiteralPath $registro -Encoding UTF8)) {
+        if ($linea -match '^catálogo: fin de (\d+) acciones, (\d+) fallos$') {
+            if ($null -ne $esperadas) { return 'Hay dos cierres del catálogo en un mismo registro.' }
+            $esperadas = [int]$Matches[1]
+            $errores = [int]$Matches[2]
+        } elseif ($linea -match '^catálogo\t([^\t]+)\t(comprobada|invocada|falló|deshabilitada|excluida)$') {
+            $id = $Matches[1]
+            $estado = $Matches[2]
+            if ($vistos.ContainsKey($id)) { return "Acción duplicada en el catálogo: $id" }
+            $vistos[$id] = $estado
+            if ($estado -in 'falló', 'deshabilitada') { $fallaron += "$id ($estado)" }
+        }
+    }
+    if (-not $esperadas) { return 'Falta el cierre del catálogo. Comprueba que el ejecutable esté al día.' }
+    if ($vistos.Count -ne $esperadas -or $fallaron.Count -ne $errores) {
+        return "Registro incoherente. Se reconocieron $($vistos.Count) de $esperadas acciones y $($fallaron.Count) de $errores fallos."
+    }
+    $totales = $vistos.Values | Group-Object | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }
+    Nota "Catálogo ($esperadas acciones) · $($totales -join ', ')"
+    if ($fallaron.Count -gt 0) { return "Fallos del catálogo. $($fallaron -join ', ')." }
+}
+
 function Causa([string]$carpeta, [int]$codigo, [string]$registro) {
     $log = if (Test-Path -LiteralPath $registro) { @(Get-Content -LiteralPath $registro -Encoding UTF8) } else { @() }
     $cuelgue = $log | Where-Object { $_ -match "`t(CUELGUE|ATASCADO)`t" } | Select-Object -First 1
@@ -172,7 +201,7 @@ $antes = Foto-Rastro
 Coordinar $linea
 $fallos = @()
 $reloj = [Diagnostics.Stopwatch]::StartNew()
-$variables = 'RODAJE_DATOS', 'RODAJE_PROXIES', 'RODAJE_RENDER', 'TEMP', 'TMP', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'
+$variables = 'RODAJE_DATOS', 'RODAJE_PROXIES', 'RODAJE_RENDER', 'RODAJE_CAOS_CATALOGO', 'TEMP', 'TMP', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'
 $guardadas = @{}
 foreach ($v in $variables) { $guardadas[$v] = [Environment]::GetEnvironmentVariable($v) }
 try {
@@ -188,6 +217,7 @@ try {
         New-Item -ItemType Directory -Force -Path $datos, $tmp, $actual | Out-Null
         Remove-Item -LiteralPath $ErrorTxt -ErrorAction SilentlyContinue
         $env:RODAJE_DATOS = $datos
+        $env:RODAJE_CAOS_CATALOGO = if ($Catalogo) { '1' } else { '0' }
         $env:RODAJE_PROXIES = Join-Path $carpeta 'proxies'
         $env:RODAJE_RENDER = Join-Path $carpeta 'render'
         $env:TEMP = $tmp; $env:TMP = $tmp
@@ -199,6 +229,7 @@ try {
         foreach ($v in $variables) { [Environment]::SetEnvironmentVariable($v, $guardadas[$v]) }
         $null = $p.Handle
         $limite = [int](($Minutos * 60 + 90) * 1000)
+        if ($Catalogo) { $limite += 120000 }
         $termino = $p.WaitForExit($limite)
         if (-not $termino) { try { $p.Kill() } catch { }; $p.WaitForExit(10000) | Out-Null }
         $p.Refresh()
@@ -208,7 +239,8 @@ try {
         $pasos = if (Test-Path -LiteralPath $registro) { @(Select-String -LiteralPath $registro -Pattern "^\d+`t[^ ]" -Encoding UTF8).Count } else { 0 }
         $informes = @(Get-ChildItem -LiteralPath (Join-Path $datos 'fallos') -File -ErrorAction SilentlyContinue)
         $relativos = @(Get-ChildItem -LiteralPath $actual -Recurse -File -Force -ErrorAction SilentlyContinue)
-        $mal = -not $termino -or $codigo -ne 0 -or $informes.Count -gt 0 -or (Test-Path -LiteralPath $ErrorTxt) -or $relativos.Count -gt 0
+        $errorCatalogo = if ($Catalogo) { Revisar-Catalogo $registro }
+        $mal = -not $termino -or $codigo -ne 0 -or $informes.Count -gt 0 -or (Test-Path -LiteralPath $ErrorTxt) -or $relativos.Count -gt 0 -or $errorCatalogo
         $segundos = [int]((Get-Date) - $inicio).TotalSeconds
         if ($mal) {
             $guardar = Join-Path $Resultados "semilla-$semilla"
@@ -219,11 +251,12 @@ try {
             if (Test-Path -LiteralPath $ErrorTxt) { Move-Item -LiteralPath $ErrorTxt -Destination $guardar -Force }
             if ($relativos.Count -gt 0) { $relativos | ForEach-Object { $_.FullName.Substring($actual.Length) } | Set-Content -LiteralPath (Join-Path $guardar 'escritos-con-ruta-relativa.txt') -Encoding UTF8 }
             $causa = if ($relativos.Count -gt 0 -and $codigo -eq 0 -and $informes.Count -eq 0) { "escribió con ruta relativa: $($relativos[0].FullName.Substring($actual.Length))" } elseif (-not $termino) { 'no terminó a tiempo (cuelgue sin vigilante o cierre trabado)' } else { Causa $guardar $codigo (Join-Path $guardar 'caos.log') }
+            if ($errorCatalogo -and $codigo -in 0, 2 -and $informes.Count -eq 0 -and $relativos.Count -eq 0) { $causa = $errorCatalogo }
             $fallos += [pscustomobject]@{ Semilla = $semilla; Codigo = ('0x{0:X8}' -f $codigo); Pasos = $pasos; Causa = $causa; Carpeta = $guardar }
             Mal ("Semilla {0}: falló tras {1} pasos y {2} s: {3}" -f $semilla, $pasos, $segundos, $causa)
         } else {
             Bien ("Semilla {0}: {1} pasos en {2} s sin fallos." -f $semilla, $pasos, $segundos)
-            if ($GuardarRegistros -and (Test-Path -LiteralPath $registro)) {
+            if (($GuardarRegistros -or $Catalogo) -and (Test-Path -LiteralPath $registro)) {
                 New-Item -ItemType Directory -Force -Path $Resultados | Out-Null
                 Copy-Item -LiteralPath $registro -Destination (Join-Path $Resultados "caos-$semilla.log") -Force
             }

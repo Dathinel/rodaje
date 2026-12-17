@@ -52,17 +52,77 @@ public static class TransitionPlanning
     public static List<(Clip From, Time Cut)> OpenCuts(Track track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        var cuts = new List<(Clip, Time)>();
-        for (int i = 1; i < track.Clips.Count; i++)
+        return [.. OpenCuts(track, Time.Zero, Sequence.MaxTime)];
+    }
+
+    /// <summary>Solo los símbolos en la ventana visible o en el radio del puntero, incluidos ambos extremos.</summary>
+    internal static IEnumerable<(Clip From, Time Cut)> OpenCuts(Track track, Time start, Time end)
+    {
+        // Retroceder uno para incluir también un corte justo en «start».
+        int first = Math.Max(0, TimelineHitTest.FirstEndingAfter(track.Clips, start) - 1);
+        HashSet<string>? occupied = null;
+        bool queried = false;
+        for (int i = first; i + 1 < track.Clips.Count && track.Clips[i + 1].Start <= end; i++)
         {
-            Clip from = track.Clips[i - 1];
-            if (from.End == track.Clips[i].Start && track.TransitionFrom(from.Id) is null)
+            Clip from = track.Clips[i];
+            Time cut = track.Clips[i + 1].Start;
+            if (cut < start || from.End != cut)
             {
-                cuts.Add((from, from.End));
+                continue;
+            }
+
+            // Bajo el puntero suele caber a lo sumo un corte. Al mirar varios, indexar una vez los ocupados.
+            if (track.Transitions.Count > 0)
+            {
+                if (queried)
+                {
+                    occupied ??= track.Transitions.Select(t => t.From).ToHashSet(StringComparer.Ordinal);
+                }
+
+                queried = true;
+                if (occupied?.Contains(from.Id) ?? (track.TransitionFrom(from.Id) is not null))
+                {
+                    continue;
+                }
+            }
+
+            yield return (from, cut);
+        }
+    }
+
+    /// <summary>Los bloques en orden de dibujo y de puntero. Las dos listas se recorren una sola vez.</summary>
+    internal static IEnumerable<(Clip From, TransitionInstance Transition)> Blocks(Track track)
+    {
+        int i = 0;
+        Dictionary<string, Clip>? byId = null;
+        foreach (TransitionInstance transition in track.Transitions)
+        {
+            if (byId is null)
+            {
+                while (i < track.Clips.Count && track.Clips[i].Id != transition.From)
+                {
+                    i++;
+                }
+
+                if (i < track.Clips.Count)
+                {
+                    yield return (track.Clips[i], transition);
+                    continue;
+                }
+
+                // Archivo con transiciones fuera de orden o con un clip ausente. Se respeta igualmente su prioridad.
+                byId = new Dictionary<string, Clip>(track.Clips.Count, StringComparer.Ordinal);
+                foreach (Clip clip in track.Clips)
+                {
+                    byId.TryAdd(clip.Id, clip);
+                }
+            }
+
+            if (byId.TryGetValue(transition.From, out Clip? from))
+            {
+                yield return (from, transition);
             }
         }
-
-        return cuts;
     }
 
     /// <summary>El instante del corte de la transición; <c>null</c> si su clip ya no está.</summary>
@@ -112,15 +172,11 @@ public static class TransitionPlanning
 
         Track track = row.Track;
         (double top, double bottom) = Band(row);
-        if (contentY >= top && contentY < bottom)
+        if (track.Transitions.Count > 0 && contentY >= top && contentY < bottom)
         {
-            foreach (TransitionInstance transition in track.Transitions)
+            foreach ((Clip from, TransitionInstance transition) in Blocks(track))
             {
-                if (CutOf(track, transition) is not { } cut)
-                {
-                    continue;
-                }
-
+                Time cut = from.End;
                 (double left, double right) = Span(viewport, cut, transition);
                 if (x < left - 2 || x > right + 2)
                 {
@@ -132,14 +188,20 @@ public static class TransitionPlanning
                 TransitionHitKind kind = x - left <= grab && transition.Alignment != TransitionAlignment.After ? TransitionHitKind.StartHandle
                     : right - x <= grab && transition.Alignment != TransitionAlignment.Before ? TransitionHitKind.EndHandle
                     : TransitionHitKind.Body;
-                return new TransitionHit(kind, row, track.Clips.Find(c => c.Id == transition.From), transition, cut);
+                return new TransitionHit(kind, row, from, transition, cut);
             }
         }
 
         if (ReferenceEquals(track, symbolTrack))
         {
             double centerY = row.Top + (row.Height / 2);
-            foreach ((Clip from, Time cut) in OpenCuts(track))
+            double reach = SymbolRadius + 1 - Math.Abs(contentY - centerY);
+            if (reach < 0)
+            {
+                return TransitionHit.None;
+            }
+
+            foreach ((Clip from, Time cut) in OpenCuts(track, viewport.XToTime(x - reach), viewport.XToTime(x + reach)))
             {
                 double cx = viewport.TimeToX(cut);
                 if (Math.Abs(x - cx) + Math.Abs(contentY - centerY) <= SymbolRadius + 1)

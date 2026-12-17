@@ -22,7 +22,11 @@ public static class EffectEdits
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
-        Host host = EditableHost(ctx, clipId);
+        return AddEffect(ctx, EditableHost(ctx, clipId), type, index).Id;
+    }
+
+    private static EffectInstance AddEffect(EditContext ctx, Host host, string type, int? index)
+    {
         EnsureApplicable(host, type);
         List<EffectInstance> effects = host.Effects;
         int at = index ?? effects.Count;
@@ -33,7 +37,7 @@ public static class EffectEdits
 
         var effect = new EffectInstance { Id = ctx.Ids.NewId("effect"), Type = type };
         effects.Insert(at, effect);
-        return effect.Id;
+        return effect;
     }
 
     /// <summary>Agrega el efecto si el clip no tiene ninguno de ese tipo.</summary>
@@ -106,7 +110,11 @@ public static class EffectEdits
         ArgumentNullException.ThrowIfNull(ctx);
         EnsureFinite(value, name);
         Host host = EditableHost(ctx, clipId);
-        EffectInstance effect = FindEffect(host, effectId);
+        SetParameter(host, FindEffect(host, effectId), name, value, at);
+    }
+
+    private static void SetParameter(Host host, EffectInstance effect, string name, double value, Time at)
+    {
         value = Limit(effect, name, value);
         if (effect.Parameters.TryGetValue(name, out Parameter? parameter) && parameter.Keyframes.Count > 0)
         {
@@ -181,7 +189,11 @@ public static class EffectEdits
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(defaults);
-        EffectInstance effect = FindEffect(EditableHost(ctx, clipId), effectId);
+        ResetParameters(FindEffect(EditableHost(ctx, clipId), effectId), defaults);
+    }
+
+    private static void ResetParameters(EffectInstance effect, IReadOnlyDictionary<string, double> defaults)
+    {
         foreach ((string name, double value) in defaults)
         {
             EnsureFinite(value, name);
@@ -241,19 +253,10 @@ public static class EffectEdits
             return;
         }
 
-        EffectInstance effect = host.Effects.Find(e => e.Type == type) ?? FindEffect(host, AddEffect(ctx, clipId, type));
+        Dictionary<string, Parameter> parameters = PresetParameters(type, values);
+        EffectInstance effect = host.Effects.Find(e => e.Type == type) ?? AddEffect(ctx, host, type, null);
         effect.Enabled = true;
-        effect.Parameters.Clear();
-        foreach ((string name, double value) in values)
-        {
-            EnsureFinite(value, name);
-            if (EffectRegistry.Find(type)?.FindParameter(name) is null)
-            {
-                throw new EditException($"«{type}» no tiene el parámetro «{name}».");
-            }
-
-            effect.Parameters[name] = new Parameter { Value = Limit(effect, name, value) };
-        }
+        effect.Parameters = parameters;
     }
 
     /// <summary>
@@ -265,18 +268,27 @@ public static class EffectEdits
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(values);
         EffectInstance effect = FindEffect(EditableHost(ctx, clipId), effectId);
+        effect.Parameters = PresetParameters(effect.Type, values);
         effect.Enabled = true;
-        effect.Parameters.Clear();
+    }
+
+    // Validar el preajuste completo antes de crear o reemplazar una inserción con automatización.
+    private static Dictionary<string, Parameter> PresetParameters(string type, IReadOnlyDictionary<string, double> values)
+    {
+        var parameters = new Dictionary<string, Parameter>(values.Count, StringComparer.Ordinal);
+        EffectDefinition? definition = EffectRegistry.Find(type);
         foreach ((string name, double value) in values)
         {
             EnsureFinite(value, name);
-            if (EffectRegistry.Find(effect.Type)?.FindParameter(name) is null)
+            if (definition?.FindParameter(name) is not { } parameter)
             {
-                throw new EditException($"«{effect.Type}» no tiene el parámetro «{name}».");
+                throw new EditException($"«{type}» no tiene el parámetro «{name}».");
             }
 
-            effect.Parameters[name] = new Parameter { Value = Limit(effect, name, value) };
+            parameters[name] = new Parameter { Value = parameter.Clamp(value) };
         }
+
+        return parameters;
     }
 
     /// <summary>Cambia la curva que va del keyframe de <paramref name="at"/> al siguiente.</summary>
@@ -527,10 +539,77 @@ public static class EffectEdits
         public TrackKind Kind => Track?.Kind ?? TrackKind.Audio;
     }
 
-    private static Host EditableHost(EditContext ctx, string clipId)
+    // El índice solo vive durante un comando que cambia efectos sin insertar, quitar ni mover clips.
+    // Para una selección pequeña es más barato buscar directamente que indexar toda la secuencia.
+    internal readonly struct ClipBatch
+    {
+        private readonly EditContext _context;
+        private readonly Dictionary<string, (Track Track, Clip Clip)>? _clips;
+
+        internal ClipBatch(EditContext context, int count)
+        {
+            _context = context;
+            if (count < 16)
+            {
+                return;
+            }
+
+            _clips = new(context.Sequence.AllTracks.Sum(t => t.Clips.Count), StringComparer.Ordinal);
+            foreach (Track track in context.Sequence.AllTracks)
+            {
+                foreach (Clip clip in track.Clips)
+                {
+                    _clips.TryAdd(clip.Id, (track, clip));
+                }
+            }
+        }
+
+        internal string Add(string clipId, string type)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(type);
+            return AddEffect(_context, EditableHost(_context, clipId, _clips), type, null).Id;
+        }
+
+        internal void Remove(string clipId, string effectId)
+        {
+            Host host = EditableHost(_context, clipId, _clips);
+            host.Effects.Remove(FindEffect(host, effectId));
+        }
+
+        internal void Reset(string clipId, string effectId, IReadOnlyDictionary<string, double> defaults)
+        {
+            ArgumentNullException.ThrowIfNull(defaults);
+            ResetParameters(FindEffect(EditableHost(_context, clipId, _clips), effectId), defaults);
+        }
+
+        internal void Set(string clipId, string? effectId, string type, string name, double value, Time at)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(type);
+            EnsureFinite(value, name);
+            Host host = EditableHost(_context, clipId, _clips);
+            if (host.Clip is null)
+            {
+                throw new EditException($"El destino «{clipId}» no es un clip.");
+            }
+
+            EffectInstance effect = effectId is not null ? FindEffect(host, effectId)
+                : host.Effects.Find(e => e.Type == type && e.Enabled) ?? host.Effects.Find(e => e.Type == type)
+                    ?? AddEffect(_context, host, type, null);
+            if (effect.Type != type)
+            {
+                throw new EditException($"El efecto «{effect.Id}» no es de tipo «{type}».");
+            }
+
+            SetParameter(host, effect, name, value, at);
+        }
+    }
+
+    private static Host EditableHost(EditContext ctx, string clipId, Dictionary<string, (Track Track, Clip Clip)>? clips = null)
     {
         ArgumentNullException.ThrowIfNull(clipId);
-        Host host = ctx.Sequence.FindClip(clipId) is { } found
+        (Track Track, Clip Clip)? item = clips is null ? ctx.Sequence.FindClip(clipId)
+            : clips.TryGetValue(clipId, out var match) ? match : null;
+        Host host = item is { } found
             ? new Host(found.Track, found.Clip)
             : ctx.Sequence.FindTrack(clipId) is { } track
                 ? new Host(track, null)

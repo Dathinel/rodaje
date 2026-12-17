@@ -274,6 +274,7 @@ internal sealed class AgentGate : IAsyncDisposable
                     throw new AgentException(AgentErrorCodes.Arguments, query ? "Falta «que»." : "Falta «orden».");
                 }
 
+                ValidateParameters(p, query);
                 if (query && _dispatcher.Orders.FirstOrDefault(o => o.Name == name) is { Kind: not AgentOrderKind.Query })
                 {
                     throw new AgentException(AgentErrorCodes.Arguments, $"«{name}» no es una consulta: va por «ejecutar».");
@@ -319,6 +320,27 @@ internal sealed class AgentGate : IAsyncDisposable
 
     private static string? Text(JsonElement parameters, string name) =>
         parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    // Una simulación mal escrita no debe convertirse en una edición real. El cliente 1.0.6
+    // envía null en las dos banderas cuando no se pidieron, de ahí esa excepción.
+    private static void ValidateParameters(JsonElement parameters, bool query)
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (JsonProperty property in parameters.EnumerateObject())
+        {
+            bool valid = property.Name switch
+            {
+                "args" => property.Value.ValueKind == JsonValueKind.Object,
+                "proyecto" => property.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.Value.GetString()),
+                "simular" or "confirmar" => !query && property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null,
+                _ => property.Name == (query ? "que" : "orden"),
+            };
+            if (!valid || !seen.Add(property.Name))
+            {
+                throw new AgentException(AgentErrorCodes.Arguments, "La petición contiene un campo repetido, desconocido o de tipo incorrecto.");
+            }
+        }
+    }
 
     private static bool Flag(JsonElement parameters, string name) =>
         parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.True;

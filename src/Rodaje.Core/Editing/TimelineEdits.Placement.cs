@@ -243,9 +243,11 @@ public static partial class TimelineEdits
             // una pista por dos caminos (el video y su audio) se cierra una sola vez.
             var spansByTrack = new Dictionary<Track, List<(Time Start, Time End)>>();
             var addedTracks = new HashSet<Track>();
+            // Hasta que se han reunido todos los huecos no se mueve ni se quita ningún clip.
+            var linkTracks = targets.Count > 1 && targets.Exists(t => t.Clip.LinkId is not null) ? ctx.IndexLinkTracks() : null;
             foreach ((Track track, Clip clip) in targets)
             {
-                List<Track> tracks = ctx.LinkedRippleTracks([track], clip.End, removed);
+                List<Track> tracks = ctx.LinkedRippleTracks([track], clip.End, removed, linkTracks);
                 foreach (Track t in tracks)
                 {
                     if (!spansByTrack.TryGetValue(t, out List<(Time Start, Time End)>? spans))

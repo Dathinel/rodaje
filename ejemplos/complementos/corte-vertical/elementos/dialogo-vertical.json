@@ -1,0 +1,42 @@
+{
+  "format": "rodaje.safezones",
+  "version": 1,
+  "id": "dialogo-vertical",
+  "name": "Entrevista a dos en 9:16",
+  "aspect": {
+    "width": 9,
+    "height": 16
+  },
+  "zones": [
+    {
+      "label": "Cámara A 16:9",
+      "kind": "safe",
+      "rect": [0.05, 0.05, 0.8, 0.253125]
+    },
+    {
+      "label": "Voz A",
+      "kind": "safe",
+      "rect": [0.05, 0.3125, 0.8, 0.09375]
+    },
+    {
+      "label": "Cámara B 16:9",
+      "kind": "safe",
+      "rect": [0.05, 0.41875, 0.8, 0.253125]
+    },
+    {
+      "label": "Voz B",
+      "kind": "safe",
+      "rect": [0.05, 0.68125, 0.8, 0.09375]
+    },
+    {
+      "label": "Controles",
+      "kind": "interface",
+      "rect": [0.875, 0.05, 0.125, 0.73]
+    },
+    {
+      "label": "Pie del vídeo",
+      "kind": "interface",
+      "rect": [0, 0.79, 1, 0.21]
+    }
+  ]
+}

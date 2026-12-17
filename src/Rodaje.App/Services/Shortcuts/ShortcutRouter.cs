@@ -58,6 +58,9 @@ public sealed partial class ShortcutRouter
         return binding;
     }
 
+    /// <summary>Distingue una acción sin conectar de una temporalmente deshabilitada por el contexto.</summary>
+    internal bool HasBinding(string actionId) => _bindings.TryGetValue(actionId, out var list) && list.Count > 0;
+
     public bool CanInvoke(string actionId) => FindHandler(actionId) is not null;
 
     /// <summary>Ejecuta la acción si alguien puede; <c>true</c> si se ejecutó.</summary>

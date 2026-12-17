@@ -65,7 +65,13 @@ internal static class AudioPresetCommands
         return definition.Parameters.All(p =>
         {
             double expected = values.TryGetValue(p.Name, out double v) ? v : p.DefaultValue;
-            double actual = effect.Parameters.TryGetValue(p.Name, out Parameter? parameter) ? parameter.Value : p.DefaultValue;
+            // El valor fijo se conserva al automatizar. Por sí solo no representa lo que suena.
+            if (effect.Parameters.TryGetValue(p.Name, out Parameter? parameter) && parameter.Keyframes.Count != 0)
+            {
+                return false;
+            }
+
+            double actual = parameter?.Value ?? p.DefaultValue;
             return Math.Abs(expected - actual) < 1e-6;
         });
     }

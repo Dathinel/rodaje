@@ -125,14 +125,14 @@ public static class TimeInput
             return false;
         }
 
-        Span<char> normalized = stackalloc char[text.Length];
-        text.CopyTo(normalized);
-        normalized.Replace(',', '.');
+        // Analiza el texto pegado sin reservar en la pila un búfer del tamaño de la entrada.
         // Tope de mil millones (más de treinta años en segundos): por encima, los ticks no caben en un long.
-        return double.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+        return double.TryParse(text, NumberStyles.AllowDecimalPoint,
+                text.Contains(',') ? DecimalComma : NumberFormatInfo.InvariantInfo, out value)
             && double.IsFinite(value)
             && value <= MaxValue;
     }
 
+    private static readonly NumberFormatInfo DecimalComma = NumberFormatInfo.ReadOnly(new NumberFormatInfo { NumberDecimalSeparator = "," });
     private const double MaxValue = 1_000_000_000;
 }

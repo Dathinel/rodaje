@@ -1,0 +1,28 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "subtitulo-dia",
+  "name": "Subtítulo · Día",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 62,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "center",
+  "fill": {
+    "color": "#14233C"
+  },
+  "background": {
+    "color": "#FFF6DE",
+    "padding": [20, 10],
+    "radius": 12
+  }
+}

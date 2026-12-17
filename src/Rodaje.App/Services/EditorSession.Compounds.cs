@@ -105,7 +105,7 @@ public sealed partial class EditorSession
         _selection = [];
         _selectedTransition = null;
         _editVersion++;
-        _playback.Load(PlaybackProject(), sequenceId);
+        LoadPlayback(PlaybackProject(), sequenceId);
         OnPropertyChanged(nameof(SequenceId));
         OnPropertyChanged(nameof(SequencePath));
         ProjectEdited?.Invoke(this, new ProjectEditedEventArgs(EditKind.SequenceChanged, null));

@@ -1,3 +1,4 @@
+using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
 
 namespace Rodaje.App.Views.Library;
@@ -61,6 +62,7 @@ public sealed partial class LibraryOrganization
 
     public const int MaxTagsPerMedia = 32;
 
+    private readonly Dictionary<string, string> _mediaNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _ratings = new(StringComparer.Ordinal);
     private readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _tags = new(StringComparer.Ordinal);
@@ -75,6 +77,38 @@ public sealed partial class LibraryOrganization
     private readonly List<MulticamGroup> _multicams = [];
 
     public IReadOnlyDictionary<string, int> Ratings => _ratings;
+
+    /// <summary>El nombre local de la ficha. El original se conserva en el proyecto y en el disco.</summary>
+    public string DisplayName(MediaRef media)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        return _mediaNames.GetValueOrDefault(media.Id) ?? media.Name;
+    }
+
+    /// <summary>Con un nombre vacío o el original, la ficha vuelve a seguir el nombre del proyecto.</summary>
+    public bool SetDisplayName(MediaRef media, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        string clean = Clean(name);
+        if (clean.Length == 0 || clean == media.Name)
+        {
+            if (!_mediaNames.Remove(media.Id))
+            {
+                return false;
+            }
+        }
+        else if (clean == DisplayName(media))
+        {
+            return false;
+        }
+        else
+        {
+            _mediaNames[media.Id] = clean;
+        }
+
+        Revision++;
+        return true;
+    }
 
     public IReadOnlyCollection<string> Rejected => _rejected;
 
@@ -342,6 +376,12 @@ public sealed partial class LibraryOrganization
     private int PruneMarks(HashSet<string> existing)
     {
         int removed = 0;
+        foreach (string id in _mediaNames.Keys.Where(id => !existing.Contains(id)).ToList())
+        {
+            _mediaNames.Remove(id);
+            removed++;
+        }
+
         foreach (string id in _ratings.Keys.Where(id => !existing.Contains(id)).ToList())
         {
             _ratings.Remove(id);
@@ -395,6 +435,14 @@ public sealed partial class LibraryOrganization
         if (marks is null)
         {
             return;
+        }
+
+        foreach ((string id, string name) in marks.MediaNames ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(id) && Clean(name) is { Length: > 0 } clean)
+            {
+                _mediaNames[id] = clean;
+            }
         }
 
         foreach ((string id, int rating) in marks.Ratings ?? [])
@@ -461,13 +509,14 @@ public sealed partial class LibraryOrganization
     /// <summary>Lo que se escribe al disco; <c>null</c> si no hay nada.</summary>
     internal LibraryMarks? ExportMarks()
     {
-        if (_ratings.Count == 0 && _rejected.Count == 0 && _tags.Count == 0 && _subclips.Count == 0 && _collections.Count == 0 && _multicams.Count == 0)
+        if (_mediaNames.Count == 0 && _ratings.Count == 0 && _rejected.Count == 0 && _tags.Count == 0 && _subclips.Count == 0 && _collections.Count == 0 && _multicams.Count == 0)
         {
             return null;
         }
 
         return new LibraryMarks
         {
+            MediaNames = _mediaNames.Count == 0 ? null : _mediaNames.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
             Ratings = _ratings.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
             Rejected = [.. _rejected.Order(StringComparer.Ordinal)],
             Tags = _tags.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal),
@@ -493,6 +542,9 @@ public sealed partial class LibraryOrganization
 /// <summary>La parte del archivo de la biblioteca (versión 2) con marcas, etiquetas, subclips, colecciones y multicámaras.</summary>
 internal sealed class LibraryMarks
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? MediaNames { get; set; }
+
     public Dictionary<string, int>? Ratings { get; set; }
 
     public List<string>? Rejected { get; set; }

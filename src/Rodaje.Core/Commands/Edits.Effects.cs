@@ -31,10 +31,11 @@ public static partial class Edits
             sequenceId,
             ctx =>
             {
-                List<string> created = [];
+                var batch = new EffectEdits.ClipBatch(ctx, array.Length);
+                var created = new List<string>(array.Length);
                 foreach (string clipId in array)
                 {
-                    created.Add(EffectEdits.AddEffect(ctx, clipId, type));
+                    created.Add(batch.Add(clipId, type));
                 }
 
                 return created;
@@ -54,9 +55,10 @@ public static partial class Edits
             sequenceId,
             ctx =>
             {
+                var batch = new EffectEdits.ClipBatch(ctx, array.Length);
                 foreach ((string clipId, string effectId) in array)
                 {
-                    EffectEdits.RemoveEffect(ctx, clipId, effectId);
+                    batch.Remove(clipId, effectId);
                 }
             },
             ids);
@@ -102,7 +104,7 @@ public static partial class Edits
     /// <summary>
     /// Cambia un parámetro en varios clips a la vez (el inspector con varios seleccionados), cada uno en su instante del
     /// origen; al que no tiene el efecto se le agrega. Es un solo paso, que se funde con el siguiente del mismo parámetro
-    /// en los mismos clips.
+    /// en los mismos clips e instantes.
     /// </summary>
     public static SequenceEditCommand SetParameterOnClips(
         string sequenceId,
@@ -144,17 +146,14 @@ public static partial class Edits
             sequenceId,
             ctx =>
             {
+                var batch = new EffectEdits.ClipBatch(ctx, points.Length);
                 foreach ((string clipId, string? targetEffectId, Time at) in points)
                 {
-                    Clip clip = ctx.Sequence.GetClip(clipId).Clip;
-                    string effectId = targetEffectId
-                        ?? EffectEdits.EnsureEffect(ctx, clipId, effectType)
-                        ?? (clip.Effects.Find(e => e.Type == effectType && e.Enabled) ?? clip.Effects.Find(e => e.Type == effectType))!.Id;
-                    EffectEdits.SetParameter(ctx, clipId, effectId, name, value, at);
+                    batch.Set(clipId, targetEffectId, effectType, name, value, at);
                 }
             },
             ids,
-            $"params:{effectType}:{name}:" + string.Join(',', points.Select(p => p.ClipId + (p.EffectId is not null ? ":" + p.EffectId : ""))));
+            $"params:{effectType}:{name}:" + string.Join(',', points.Select(p => $"{p.ClipId}:{p.EffectId}:{p.At.Ticks}")));
     }
 
     /// <summary>Crea el keyframe en <paramref name="at"/> o cambia el que ya hay ahí.</summary>
@@ -206,9 +205,10 @@ public static partial class Edits
             sequenceId,
             ctx =>
             {
+                var batch = new EffectEdits.ClipBatch(ctx, points.Length);
                 foreach ((string clipId, string effectId, IReadOnlyDictionary<string, double> defaults) in points)
                 {
-                    EffectEdits.ResetParameters(ctx, clipId, effectId, defaults);
+                    batch.Reset(clipId, effectId, defaults);
                 }
             },
             ids);

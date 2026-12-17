@@ -80,6 +80,8 @@ internal sealed class EdlList
         }
 
         var list = new EdlList { Title = Clean(sequence.Name), DropFrame = origin.DropFrame };
+        // El primer cuadro del día siguiente también vuelve a 00:00:00:00 al formatearlo.
+        long dayFrames = (long)nominal * 86_400 - (origin.DropFrame ? nominal / 15 * 1296 : 0);
         int videoIndex = options.VideoTracks is { Count: > 0 } chosen ? chosen[0] : 0;
         bool withAudio = options.IncludeAudio && (options.VideoTracks is not { Count: > 0 } c || c[0] == videoIndex);
         IReadOnlyList<WalkTrack> walk = TimelineWalk.Of(project, sequence, flattenCompounds: true, options.Limits, report);
@@ -233,9 +235,9 @@ internal sealed class EdlList
 
             long recordIn = origin.Frame + Frames(item.Start);
             long duration = Math.Max(1, Frames(item.Start + item.Duration) - Frames(item.Start));
-            if (recordIn + duration > (long)nominal * 86_400 - (origin.DropFrame ? nominal / 15 * 1296 : 0))
+            if (recordIn + duration >= dayFrames)
             {
-                report.Add(IssueSeverity.Lost, IssueKind.Rounding, "Un clip que pasa de las 24 h del TC no cabe en la EDL (el TC daría la vuelta).", media.Name, clip.Id, item.Start);
+                report.Add(IssueSeverity.Lost, IssueKind.Rounding, "Un clip que llega a las 24 h del TC de la secuencia no cabe en la EDL (el TC daría la vuelta).", media.Name, clip.Id, item.Start);
                 return null;
             }
             ClipSpeed? speed = clip.Speed;
@@ -274,6 +276,12 @@ internal sealed class EdlList
             if (sourceIn < 0)
             {
                 report.Add(IssueSeverity.Lost, IssueKind.Media, "Un clip que empieza antes del inicio de su medio no cabe en la EDL.", media.Name, clip.Id, item.Start);
+                return null;
+            }
+
+            if (sourceIn + duration >= dayFrames)
+            {
+                report.Add(IssueSeverity.Lost, IssueKind.Rounding, "Un clip que llega a las 24 h del TC de origen no cabe en la EDL (el TC daría la vuelta).", media.Name, clip.Id, item.Start);
                 return null;
             }
 

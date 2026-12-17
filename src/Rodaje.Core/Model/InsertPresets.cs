@@ -125,9 +125,13 @@ public static class InsertPresets
             foreach (Effects.ParameterDefinition parameter in definition.Parameters)
             {
                 double expected = preset.Values.TryGetValue(parameter.Name, out double v) ? v : parameter.DefaultValue;
-                double actual = effect.Parameters.TryGetValue(parameter.Name, out Parameter? p) && p.Keyframes.Count == 0 ? p.Value
-                    : effect.Parameters.ContainsKey(parameter.Name) ? double.NaN : parameter.DefaultValue;
-                same &= Math.Abs(expected - actual) < 1e-9;
+                effect.Parameters.TryGetValue(parameter.Name, out Parameter? p);
+                double actual = p?.Value ?? parameter.DefaultValue;
+                if (p is { Keyframes.Count: > 0 } || !double.IsFinite(actual) || Math.Abs(expected - actual) >= 1e-9)
+                {
+                    same = false;
+                    break;
+                }
             }
 
             if (same)

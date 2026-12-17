@@ -28,7 +28,8 @@ public sealed class ManifestTests
         Assert.Equal(PackageKind.Module, result.Manifest!.Kind);
         Assert.Equal("modulo-traducir", result.Manifest.Id);
         Assert.Equal(1, result.Manifest.Module!.Protocol);
-        Assert.Equal(["traducir"], result.Manifest.Module.Functions);
+        Assert.Equal(["traducir", "ordenar-fragmentos"], result.Manifest.Module.Functions);
+        Assert.Equal("1.1.0", result.Manifest.Version.ToString());
     }
 
     [Fact]

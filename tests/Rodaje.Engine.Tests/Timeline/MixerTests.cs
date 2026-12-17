@@ -25,6 +25,30 @@ public sealed class MixerTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Fact]
+    public void The_review_finds_the_loudest_block_before_output_protection_only_in_the_requested_range()
+    {
+        var b = new TimelineBuilder(0, 2);
+        b.AddMedia("voz", Rational.Fps30, 900, video: false);
+        b.AddAudio(0, "voz", Time.Zero, Time.Zero, S(2));
+        b.AddAudio(1, "voz", Time.Zero, Time.Zero, S(2));
+        static float Signal(long sample) => sample is Rate / 2 or Rate + Rate / 2 ? 0.8f : 0;
+        var backend = new Backend(_ => new FunctionPcm(Signal, 2L * Rate));
+        using var audio = new OfflineAudio(b.Project, b.Sequence.Id, _folder, backend, limit: false);
+        MixPeakMeasurement peak = audio.MeasurePeak(S(1), S(2), null, CancellationToken.None);
+        Assert.InRange(peak.TruePeakDbtp, 4, 4.2);
+        Assert.True(peak.Start <= S(1.5) && peak.End > S(1.5));
+        Assert.InRange((peak.End - peak.Start).ToSeconds(), 0.001, 0.086);
+        Assert.True(double.IsNegativeInfinity(audio.MeasurePeak(S(0.8), S(1.2), null, CancellationToken.None).TruePeakDbtp));
+        Assert.Throws<OperationCanceledException>(() => audio.MeasurePeak(S(0), S(2), null, new CancellationToken(true)));
+
+        using var normal = new OfflineAudio(b.Project, b.Sequence.Id, _folder, backend);
+        Assert.True(normal.MeasurePeak(S(1), S(2), null, CancellationToken.None).TruePeakDbtp <= 0);
+        b.Sequence.AudioTracks[1].Muted = true;
+        using var muted = new OfflineAudio(b.Project, b.Sequence.Id, _folder, backend, limit: false);
+        Assert.True(muted.MeasurePeak(S(1), S(2), null, CancellationToken.None).TruePeakDbtp < 0);
+    }
+
+    [Fact]
     public void Track_pan_follows_the_minus_3_db_law_and_balance_lowers_one_side()
     {
         var b = new TimelineBuilder(0, 1);

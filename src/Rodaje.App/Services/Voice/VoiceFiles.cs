@@ -40,9 +40,14 @@ public static class VoiceFiles
         ArgumentNullException.ThrowIfNull(voice);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, FileName(settings));
+        SaveAt(path, settings, voice);
+        return path;
+    }
+
+    internal static void SaveAt(string path, VoiceSettings settings, SynthesizedVoice voice)
+    {
         WriteWav(path, voice.Samples, voice.SampleRate);
         AppDataPaths.WriteAllTextAtomic(SidecarOf(path), settings.Clamped().ToSidecar());
-        return path;
     }
 
     /// <summary>Los ajustes con que se generó <paramref name="wavPath"/>, o <c>null</c> si no es una voz generada.</summary>

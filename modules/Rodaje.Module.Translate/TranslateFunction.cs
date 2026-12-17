@@ -34,7 +34,7 @@ internal sealed class TranslateFunction : IDisposable
         string model = ModelFiles.Find(request.Model);
 
         await call.ReportProgressAsync(0, "cargando", cancellationToken).ConfigureAwait(false);
-        LlamaGenerator generator = await GeneratorAsync(model, request, cancellationToken).ConfigureAwait(false);
+        LlamaGenerator generator = await GeneratorAsync(model, request.Device, request.Threads, request.GpuLayers, cancellationToken).ConfigureAwait(false);
 
         double fraction = 0;
         using CancellationTokenSource pumpStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -55,6 +55,23 @@ internal sealed class TranslateFunction : IDisposable
         await call.ReportProgressAsync(1, "traduciendo", cancellationToken).ConfigureAwait(false);
         SharedBufferRef? output = call.Buffers.Count == 2 ? call.Buffers[1] : call.Buffers.Count == 1 && !inputBuffer ? call.Buffers[0] : null;
         return Output(call, result, output);
+    }
+
+    public async ValueTask<ModuleOutput> RankAsync(ModuleCall call, CancellationToken cancellationToken)
+    {
+        if (call.Buffers.Count != 0)
+        {
+            throw new ModuleCallException(ErrorCodes.InvalidParameters, "«ordenar-fragmentos» solo recibe texto en el mensaje.");
+        }
+
+        StoryRequest request = StoryRequest.Parse(call.Parameters);
+        await call.ReportProgressAsync(0, "cargando", cancellationToken).ConfigureAwait(false);
+        LlamaGenerator generator = await GeneratorAsync(ModelFiles.Find(null), request.Device, request.Threads, request.GpuLayers,
+            cancellationToken).ConfigureAwait(false);
+        await call.ReportProgressAsync(0.2, "ordenando", cancellationToken).ConfigureAwait(false);
+        int[] ranking = await request.RankAsync(generator, cancellationToken).ConfigureAwait(false);
+        await call.ReportProgressAsync(1, "ordenando", cancellationToken).ConfigureAwait(false);
+        return new ModuleOutput(StoryRequest.Result(ranking));
     }
 
     public void Dispose()
@@ -92,12 +109,12 @@ internal sealed class TranslateFunction : IDisposable
     private static bool HasInlineSegments(JsonElement? parameters) =>
         parameters is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("segments", out _);
 
-    private async Task<LlamaGenerator> GeneratorAsync(string model, TranslationRequest request, CancellationToken cancellationToken)
+    private async Task<LlamaGenerator> GeneratorAsync(string model, string device, int threads, int gpuLayers, CancellationToken cancellationToken)
     {
         await _load.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            string key = LlamaGenerator.KeyFor(model, request.Device, request.Threads, request.GpuLayers);
+            string key = LlamaGenerator.KeyFor(model, device, threads, gpuLayers);
             if (_generator is not null && _generator.Key == key)
             {
                 return _generator;
@@ -105,7 +122,7 @@ internal sealed class TranslateFunction : IDisposable
 
             _generator?.Dispose();
             _generator = null;
-            _generator = await LlamaGenerator.LoadAsync(model, request.Device, request.Threads, request.GpuLayers, cancellationToken).ConfigureAwait(false);
+            _generator = await LlamaGenerator.LoadAsync(model, device, threads, gpuLayers, cancellationToken).ConfigureAwait(false);
             return _generator;
         }
         finally

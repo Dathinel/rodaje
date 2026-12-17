@@ -47,7 +47,7 @@ public sealed class TitleBarMenuTests
         [
             "analysis.silences", "analysis.beats", "analysis.ducking", "analysis.syncAudio", "analysis.noise",
             "analysis.stabilize", "analysis.autocolor", "analysis.whitebalance", "vision.removeBackground", "vision.reframe",
-            "tools.autoSubtitles", "tools.translateTrack", "transcript.removeFillers", "voice.textToSpeech", "audio.voiceOver",
+            "tools.autoSubtitles", "tools.translateTrack", "transcript.removeFillers", "voice.textToSpeech", "audio.voiceOver", "voice.dubTrack", "analysis.montage",
         ];
         string[] quickToolIds = QuickTools.All.Select(tool => tool.ActionId).Where(id => id != QuickTools.AddText).ToArray();
         Assert.Equal(quickToolIds.Append("tools.translateTrack").Order(), actionIds.Order());
@@ -55,7 +55,7 @@ public sealed class TitleBarMenuTests
         Assert.Equal("Herramientas", ParentNamedElement(menu, "AiQualityAuto"));
         Assert.All(actionIds.Take(5), id => Assert.Equal("Audio", ParentSubMenu(menu, id)));
         Assert.All(actionIds.Skip(5).Take(5), id => Assert.Equal("Imagen", ParentSubMenu(menu, id)));
-        Assert.All(actionIds.Skip(10), id => Assert.Equal("Texto y voz", ParentSubMenu(menu, id)));
+        Assert.All(actionIds.Skip(10).SkipLast(1), id => Assert.Equal("Texto y voz", ParentSubMenu(menu, id)));
         Assert.DoesNotContain("analysis.silences", ItemsUnder(menu, "Editar"));
     }
 

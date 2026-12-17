@@ -5,24 +5,18 @@ using Rodaje.Media.Audio;
 namespace Rodaje.App.Views.Analysis;
 
 /// <summary>
-/// Escucha A/B del diálogo «Reducir ruido»: un tramo corto del original y del limpio en memoria, en bucle, por su propia
-/// salida de audio. Cambiar entre A y B (o mover la intensidad) no corta: sigue en la misma muestra.
+/// Preescucha del original, el audio limpio o solo lo eliminado, en bucle y con salida independiente.
 /// </summary>
 internal sealed partial class NoisePreview : IAudioSampleSource, IDisposable
 {
     public static readonly Time Length = Time.FromSeconds(15);
 
-    private readonly float[] _original;
-    private readonly float[] _clean;
+    private readonly NoisePreviewSignal _signal;
     private IAudioOutput? _output;
-    private int _position;
-    private volatile bool _listenOriginal;
-    private volatile float _limit;
 
     private NoisePreview(float[] original, float[] clean)
     {
-        _original = original;
-        _clean = clean;
+        _signal = new NoisePreviewSignal(original, clean);
     }
 
     /// <summary>Lee <see cref="Length"/> desde <paramref name="sourceTime"/> (tiempo del medio) del original y del limpio.</summary>
@@ -56,24 +50,19 @@ internal sealed partial class NoisePreview : IAudioSampleSource, IDisposable
 
     public bool IsPlaying => _output is not null;
 
-    /// <summary>A: el original; B: el limpio con la intensidad elegida.</summary>
-    public bool ListenOriginal
-    {
-        get => _listenOriginal;
-        set => _listenOriginal = value;
-    }
+    public NoiseMonitor Mode { set => _signal.Mode = value; }
 
     /// <summary>Reducción en dB (≥ <see cref="NoiseReduction.MaxReductionDb"/>: sin límite).</summary>
     public double ReductionDb
     {
-        set => _limit = value >= NoiseReduction.MaxReductionDb ? 0f : (float)Math.Pow(10, -value / 20);
+        set => _signal.ReductionDb = value;
     }
 
     /// <summary>Empieza a sonar; <c>false</c> (con el motivo) si no hay salida de audio.</summary>
     public bool Play(out string? problem)
     {
         problem = null;
-        if (_output is not null || _clean.Length == 0)
+        if (_output is not null || _signal.IsEmpty)
         {
             return _output is not null;
         }
@@ -101,28 +90,7 @@ internal sealed partial class NoisePreview : IAudioSampleSource, IDisposable
         }
     }
 
-    public int Read(Span<float> interleaved)
-    {
-        int frames = interleaved.Length / NoiseReduction.Channels;
-        float limit = _limit;
-        bool original = _listenOriginal;
-        for (int i = 0; i < frames; i++)
-        {
-            if (_position >= _clean.Length)
-            {
-                _position = 0;
-            }
-
-            for (int c = 0; c < NoiseReduction.Channels; c++, _position++)
-            {
-                interleaved[(i * NoiseReduction.Channels) + c] = original
-                    ? _original[_position]
-                    : (limit * _original[_position]) + ((1 - limit) * _clean[_position]);
-            }
-        }
-
-        return frames;
-    }
+    public int Read(Span<float> interleaved) => _signal.Read(interleaved);
 
     public void Dispose() => Stop();
 }

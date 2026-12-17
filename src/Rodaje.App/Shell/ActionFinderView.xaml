@@ -1,0 +1,83 @@
+<UserControl
+    x:Class="Rodaje.App.Shell.ActionFinderView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Rodaje.App.Shell">
+    <Grid RowSpacing="10" x:Name="LayoutRoot" Background="{ThemeResource BarBrush}" Width="480" Height="438" PreviewKeyDown="OnPreviewKey">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="Query" AutomationProperties.Name="Buscar acciones o contenido"
+                     PlaceholderText="Acciones y ajustes, por ejemplo «proxies»"
+                     TextChanged="OnQueryChanged" KeyDown="OnQueryKeyDown" />
+            <ToggleButton x:Name="ProjectMode" Grid.Column="1" Content="Proyecto" Click="OnModeChanged" Padding="10,4"
+                          ToolTipService.ToolTip="Buscar en el montaje y la biblioteca (Ctrl+F)" AutomationProperties.AcceleratorKey="Ctrl+F"/>
+        </Grid>
+        <ListView x:Name="Results" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
+                  ItemClick="OnResultClick" SelectionChanged="OnResultChanged" AutomationProperties.Name="Acciones" SingleSelectionFollowsFocus="True">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:ActionResult">
+                    <Grid ColumnSpacing="8" Padding="14,6,10,6" ToolTipService.ToolTip="{x:Bind Hint}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE718;" Visibility="{x:Bind PinVisibility}" FontSize="13" Margin="0,0,6,0"
+                                          Foreground="{ThemeResource AccentBrush}" AutomationProperties.Name="Fijada"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis"
+                                       TextWrapping="Wrap" MaxLines="2"/>
+                        </StackPanel>
+                        <Border Grid.Column="1" Visibility="{x:Bind KeyVisibility}" BorderBrush="{ThemeResource StrokeBrush}" BorderThickness="1"
+                                Background="{ThemeResource PanelBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Keys}" Style="{StaticResource CaptionTextStyle}"/>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="Empty" Grid.Row="1" Text="Sin coincidencias. Prueba otra palabra o una combinación de teclas."
+                   TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <Border Grid.Row="2" BorderBrush="{ThemeResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="4,8,4,0">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="Hints" Text="↑ ↓  Elegir     Intro  Ejecutar     Esc  Cerrar" Style="{StaticResource CaptionTextStyle}"
+                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" x:Name="Pages" Orientation="Horizontal" Visibility="Collapsed" Spacing="6">
+                    <Button x:Name="Previous" Content="‹" AutomationProperties.Name="Página anterior" Click="OnPreviousPage"/>
+                    <Button x:Name="Next" Content="›" AutomationProperties.Name="Página siguiente" Click="OnNextPage"/>
+                </StackPanel>
+                <Button x:Name="PinAction" Grid.Column="1" Click="OnPinAction" Padding="10,3"
+                        ToolTipService.ToolTip="Fijar o quitar del inicio del buscador (Ctrl+D)" AutomationProperties.AcceleratorKey="Ctrl+D">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE718;" FontSize="14"/>
+                        <TextBlock x:Name="PinLabel" Text="Fijar"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

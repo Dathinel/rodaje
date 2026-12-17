@@ -181,7 +181,7 @@ internal sealed class RoomPanel
 
     private void Build(RoomState state)
     {
-        RenderUnsettled();
+        RenderUnsettled(state);
         if (state.Phase == RoomPhase.Closed)
         {
             _root.Children.Add(Text("No estás en ninguna sala.", FontWeights.SemiBold));
@@ -206,7 +206,7 @@ internal sealed class RoomPanel
 
         foreach (RoomRequest request in state.Requests)
         {
-            _root.Children.Add(RequestCard(request, state.Requests.Count, CollabNames.AliasTaken(request.Alias, request.Key, state.Members)));
+            _root.Children.Add(RequestCard(request, state));
         }
 
         if (state.Members.Count > 0)
@@ -284,14 +284,16 @@ internal sealed class RoomPanel
         _ => "Abriendo la sala…",
     };
 
-    private Border RequestCard(RoomRequest request, int pending, bool aliasTaken)
+    private Border RequestCard(RoomRequest request, RoomState state)
     {
+        string label = RoomPanelView.RequestName(request, state);
+        int pending = state.Requests.Count;
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(Text($"{request.Alias} quiere entrar", FontWeights.SemiBold, ThemeResources.Size("TitleFontSize")));
         card.Children.Add(Text("Palabras de comprobación: " + request.Phrase, FontWeights.SemiBold));
-        if (aliasTaken)
+        if (label != request.Alias)
         {
-            card.Children.Add(Text($"Ya hay alguien en la sala que se llama {request.Alias}, con otras palabras de comprobación. Puede ser otra persona: compara las palabras antes de aceptar.", FontWeights.SemiBold));
+            card.Children.Add(Text($"Otra persona usa el nombre {request.Alias}. Compara las palabras de comprobación antes de aceptar.", FontWeights.SemiBold));
         }
 
         card.Children.Add(InviteDialog.Hint("Acepta solo si conoces a esta persona y las palabras de comprobación coinciden con las que ella ve."));
@@ -304,9 +306,9 @@ internal sealed class RoomPanel
         var view = Tagged(new Button { Content = "Dejar entrar solo para mirar" }, "mirar:" + request.Key);
         var reject = Tagged(new Button { Content = "Rechazar" }, "rechazar:" + request.Key);
         // Con varias tarjetas, el nombre accesible dice a quién se deja entrar.
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, RoomPanelView.ApproveEditName(request.Alias));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, RoomPanelView.ApproveViewName(request.Alias));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reject, RoomPanelView.RejectName(request.Alias));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, RoomPanelView.ApproveEditName(label));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, RoomPanelView.ApproveViewName(label));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reject, RoomPanelView.RejectName(label));
         (_collab.DefaultRole == Rol.Editar ? edit : view).Style = ThemeResources.Style("AccentButtonStyle");
         edit.Click += (_, _) => Act(Room.ApproveAsync(request.Key, Rol.Editar));
         view.Click += (_, _) => Act(Room.ApproveAsync(request.Key, Rol.Mirar));
@@ -335,10 +337,12 @@ internal sealed class RoomPanel
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 12, Height = 12, Fill = CollabPalette.BrushOf(member.ColorIndex), Opacity = member.Online ? 1 : 0.35, VerticalAlignment = VerticalAlignment.Center };
         string tag = member.IsMe ? " (tú)" : "";
+        string label = CollabNames.Label(member, state.Members);
         string who = member.IsHost ? " · quien hospeda" : "";
         string standby = RoomRecoveryView.IsStandby(member, state.StandbyKey) ? " · suplente" : "";
         var text = new StackPanel();
         text.Children.Add(new TextBlock { Text = member.Alias + tag, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (label != member.Alias) text.Children.Add(InviteDialog.Hint(member.Phrase));
         text.Children.Add(InviteDialog.Hint((member.Online ? (member.Role == Rol.Editar ? "Puede editar" : "Solo puede mirar") + who : "Desconectado · puede volver sin pedir permiso") + standby));
         grid.Children.Add(dot);
         Grid.SetColumn(text, 1);
@@ -346,7 +350,8 @@ internal sealed class RoomPanel
         if (state.IsHost && !member.IsMe && state.Phase == RoomPhase.Hosting)
         {
             var more = Tagged(new Button { Content = "…", Padding = new Thickness(8, 2, 8, 2) }, "mas:" + member.Key);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, $"Opciones de {member.Alias}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, $"Opciones de {label}");
+            ToolTipService.SetToolTip(more, $"Opciones de {label}");
             var menu = new MenuFlyout();
             // Con el menú abierto el panel no se repinta (lo cerraría a medio elegir): lo que llegue se pinta al cerrarlo.
             menu.Opened += (_, _) => _gate.Hold();
@@ -384,7 +389,7 @@ internal sealed class RoomPanel
         {
             XamlRoot = root,
             Title = "¿Pasar el anfitrión?",
-            Content = InviteDialog.Hint(RoomRecoveryView.HandOverConfirmation(member.Alias)),
+            Content = InviteDialog.Hint(RoomRecoveryView.HandOverConfirmation(CollabNames.Label(member, Room.State.Members))),
             PrimaryButtonText = "Pasar anfitrión",
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Close,
@@ -395,7 +400,7 @@ internal sealed class RoomPanel
         }
     }
 
-    private void RenderUnsettled()
+    private void RenderUnsettled(RoomState state)
     {
         if (_recoveryEngine is not { } engine) return;
         IReadOnlyList<UnsettledChange> items = engine.Unsettled.Items;
@@ -414,13 +419,15 @@ internal sealed class RoomPanel
         _root.Children.Add(show);
         if (!_showUnsettled) return;
         _root.Children.Add(Text("Cambios que no entraron", FontWeights.SemiBold));
+        if (state.MyRole == Rol.Mirar)
+            _root.Children.Add(InviteDialog.Hint("Necesitas permiso para editar si quieres conservar un cambio como nuevo. Mientras tanto, seguirá en esta lista."));
         if (_recoveryProblem.Length > 0) _root.Children.Add(InviteDialog.Hint(_recoveryProblem));
         foreach (UnsettledChange item in items)
         {
             var card = new StackPanel { Spacing = 8 };
             card.Children.Add(Text(item.Description, FontWeights.SemiBold));
             card.Children.Add(InviteDialog.Hint(item.Reason));
-            var keep = Tagged(new Button { Content = "Conservar como nuevo" }, "conservar:" + item.Id);
+            var keep = Tagged(new Button { Content = "Conservar como nuevo", IsEnabled = state.InRoom && state.MyRole == Rol.Editar }, "conservar:" + item.Id);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(keep, RoomPanelView.KeepName(item.Description));
             keep.Click += (_, _) => UiTask.Run(() =>
             {
@@ -469,7 +476,7 @@ internal sealed class RoomPanel
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = $"¿Quieres expulsar a {member.Alias} de la sala?",
+            Title = $"¿Quieres expulsar a {CollabNames.Label(member, Room.State.Members)} de la sala?",
             Content = new TextBlock
             {
                 Text = CollabMessages.KickWarning,

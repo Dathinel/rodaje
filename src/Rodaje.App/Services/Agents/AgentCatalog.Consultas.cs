@@ -37,6 +37,7 @@ internal static partial class AgentCatalog
             result["nombre"] = ctx.Session.ProjectName;
         }
 
+        result["id"] = ctx.Session.Project.Id;
         result["modificado"] = ctx.Session.IsDirty;
         return result;
     }

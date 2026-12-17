@@ -4,8 +4,10 @@ Diez minutos: importar un video, cortarlo, ponerle música, un título y sacarlo
 
 ![La ventana de Rodaje: biblioteca, reproductor, panel derecho, herramientas y línea de tiempo](img/herramientas.png)
 
-La ventana principal de Rodaje está organizada en cinco áreas ergonómicas:
-- **Biblioteca (panel izquierdo):** Organizada mediante un riel de categorías (Medios, Audio, Texto, Transiciones, Filtros, Efectos, Módulos de IA y Marcadores) con vista de cuadrícula o lista detallada.
+Si no recuerdas dónde está una herramienta, pulsa **Ctrl+Mayús+P** o la lupa de la barra superior. Escribe «cortar», «marcador» o «historial», elige con las flechas y pulsa **Intro**. **Esc** cierra la búsqueda.
+
+La ventana principal tiene cinco áreas.
+- **Biblioteca (panel izquierdo):** Organizada mediante un riel de categorías (Medios, Audio, Texto, Transiciones, Filtros, Efectos, Plantillas, Módulos de IA y Transcripción) con vista de cuadrícula o lista detallada. Abre **Secuencia › Panel de marcadores** para ver tus marcas y regiones.
 - **Reproductor y visor (centro):** Monitor de previsualización a pantalla completa o dividida, con controles de transporte y medidores de sonoridad estéreo / LUFS a la derecha.
 - **Inspector (panel derecho):** Pestañas contextuales que se adaptan al elemento seleccionado (*Propiedades*, *Texto*, *Velocidad*, *Filtros*, *Máscaras*, *Seguimiento*, *Dinámica* y la pestaña contextual *Transición* al seleccionarla). El **Historial** (`Ctrl+H`) y los **Trabajos** en segundo plano se supervisan cómodamente desde la barra de estado inferior.
 - **Barra de herramientas:** Acceso rápido a herramientas de edición y automatizaciones de IA sobre la línea de tiempo.
@@ -65,7 +67,7 @@ El botón de zonas seguras del reproductor sombrea lo que las apps tapan en vert
 ## 7. Guarda y exporta
 
 - **Ctrl+S** guarda el proyecto (`.rodaje`). El autoguardado hace copias mientras trabajas y, si Rodaje se cerrara de golpe, al volver ofrece **Recuperar**.
-- Pulsa **EXPORTAR** (Ctrl+E). Elige el preajuste **Vertical 9:16** (H.264, 1080×1920, 30 fps, AAC, −14 LUFS), la carpeta y el nombre, y **Exportar**. Deja marcado «Bajo rendimiento» si quieres seguir editando sin tirones; «Alto rendimiento» termina antes.
+- Pulsa **EXPORTAR** (Ctrl+E). Comprueba que el proyecto esté en **9:16**. Elige el preajuste **Vertical 9:16** (H.264, 1080×1920, 30 fps, AAC, −14 LUFS), la carpeta y el nombre, y **Exportar**. Deja marcado «Bajo rendimiento» si quieres seguir editando sin tirones; «Alto rendimiento» termina antes.
 - La página se cierra y el avance sale en **Trabajos**. Al terminar, «Abrir carpeta» o «Reproducir». Un minuto de 1080p con dos capas y efectos sale en unos 9 s con una GPU NVIDIA.
 - ¿Quieres también la versión horizontal? En Exportar, **Varias versiones...** y marca «Web 1080p» además de la vertical: salen las dos de una vez.
 

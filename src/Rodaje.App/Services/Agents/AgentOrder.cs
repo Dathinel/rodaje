@@ -37,6 +37,8 @@ internal interface IAgentPaths
 /// <summary>Con qué corre una consulta o una acción. Siempre en el hilo de la interfaz.</summary>
 internal sealed record AgentRunContext(EditorSession Session, AppSettings Settings, IAgentPaths Paths, bool Confirmed)
 {
+    /// <summary>Las acciones que crean un paso lo registran por identidad, sin inferirlo del historial.</summary>
+    public Action<ICommand>? OwnStep { get; init; }
     public AgentJobs Jobs { get; init; } = new();
     public Views.Export.IExportRunner? ExportRunner { get; init; }
     public Func<string, CancellationToken, Rodaje.Media.Export.ExportReport>? InspectExport { get; init; }

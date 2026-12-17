@@ -51,13 +51,15 @@ public enum SmartField
 /// <summary>Una regla: un campo y un valor escrito como texto (número con punto, nombre de enumeración o texto libre).</summary>
 public sealed record SmartRule(SmartField Field, string Value)
 {
+    internal const string NotRejected = "!Rejected";
+
     /// <summary>Texto para la lista de reglas: «Al menos 3 estrellas», «Etiqueta: boda».</summary>
     public string Describe() => Field switch
     {
         SmartField.Text => $"Contiene «{Value}»",
         SmartField.Kind => $"Tipo: {LibraryFilter.Kinds.FirstOrDefault(k => k.Kind.ToString() == Value).Label ?? Value}",
         SmartField.MinRating => $"Al menos {Value} {(Value == "1" ? "estrella" : "estrellas")}",
-        SmartField.Mark => Value switch { nameof(MediaMark.Favorite) => "Favoritos", nameof(MediaMark.Rejected) => "Rechazados", _ => "Sin marca" },
+        SmartField.Mark => Value switch { nameof(MediaMark.Favorite) => "Favoritos", nameof(MediaMark.Rejected) => "Rechazados", NotRejected => "Sin rechazados", _ => "Sin marca" },
         SmartField.Tag => $"Etiqueta: {Value}",
         SmartField.MinSeconds => $"Dura al menos {Value} s",
         SmartField.MaxSeconds => $"Dura como mucho {Value} s",
@@ -82,6 +84,55 @@ public sealed record SmartRule(SmartField Field, string Value)
 /// </summary>
 public sealed record SmartBin(string Id, string Name, IReadOnlyList<SmartRule> Rules, bool MatchAll = true)
 {
+    /// <summary>Guarda los filtros activos, incluidos la estrella y el rechazo, además de las reglas abiertas.</summary>
+    public static SmartBin FromFilters(string name, LibraryQuery query, LibraryOrganization organization)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(organization);
+        SmartBin? active = organization.FindCollection(query.CollectionId);
+        if (active is { MatchAll: false })
+        {
+            throw new ArgumentException("Una colección con alternativas no se puede combinar con otros filtros.", nameof(query));
+        }
+
+        List<SmartRule> rules = [.. active?.Rules ?? []];
+        if (!string.IsNullOrWhiteSpace(query.Text))
+        {
+            rules.Add(new SmartRule(SmartField.Text, query.Text.Trim()));
+        }
+
+        if (query.Kind != LibraryKind.All)
+        {
+            rules.Add(new SmartRule(SmartField.Kind, query.Kind.ToString()));
+        }
+
+        if (query.MinRating > 0)
+        {
+            rules.Add(new SmartRule(SmartField.MinRating, query.MinRating.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (query.FavoritesOnly)
+        {
+            rules.Add(new SmartRule(SmartField.Mark, nameof(MediaMark.Favorite)));
+        }
+
+        if (query.Mark is { } mark)
+        {
+            rules.Add(new SmartRule(SmartField.Mark, mark.ToString()));
+        }
+        else if (query.HideRejected && !query.FavoritesOnly)
+        {
+            rules.Add(new SmartRule(SmartField.Mark, SmartRule.NotRejected));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Tag))
+        {
+            rules.Add(new SmartRule(SmartField.Tag, query.Tag));
+        }
+
+        return new SmartBin("", name, [.. rules.Distinct()]);
+    }
+
     public bool Matches(MediaFacts facts, LibraryOrganization organization, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -107,7 +158,7 @@ public sealed record SmartBin(string Id, string Name, IReadOnlyList<SmartRule> R
             SmartField.Text => LibraryFilter.Matches(facts, SearchText.Words(rule.Value)),
             SmartField.Kind => facts.Kind.ToString() == rule.Value,
             SmartField.MinRating => organization.RatingOf(id) >= rule.Number,
-            SmartField.Mark => organization.MarkOf(id).ToString() == rule.Value,
+            SmartField.Mark => rule.Value == SmartRule.NotRejected ? !organization.IsRejected(id) : organization.MarkOf(id).ToString() == rule.Value,
             SmartField.Tag => organization.TagsOf(id).Any(t => SearchText.Fold(t) == SearchText.Fold(rule.Value)),
             SmartField.MinSeconds => facts.Media.Duration.ToSeconds() >= rule.Number,
             SmartField.MaxSeconds => facts.Media.Duration.ToSeconds() <= rule.Number,

@@ -18,11 +18,13 @@
   <a href="https://github.com/Dathinel/rodaje/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dathinel/rodaje/ci.yml?branch=main&style=flat-square&labelColor=1D1D1D&label=CI" alt="Estado de la CI"></a>
 </p>
 
+> **[Montaje automático local (beta)](docs/guia/montaje-automatico.md)** · Abre **Herramientas › Montaje automático** y elige entre ocho estilos. Rodaje prepara una secuencia editable y conserva el original.
+
 ## Descargar
 
-La última versión es la **[1.0.6](https://github.com/Dathinel/rodaje/releases/latest)**. Hay tres descargas: el **instalador** (recomendado, por usuario y sin permisos de administrador), el **portable** (descomprimir y abrir) y el **completo** (portable con los complementos y los módulos de IA ya dentro). Detalle en [Instalar Rodaje](docs/guia/instalar.md).
+La última versión es la **[1.0.7](https://github.com/Dathinel/rodaje/releases/latest)**. Hay tres descargas: el **instalador** (recomendado, por usuario y sin permisos de administrador), el **portable** (descomprimir y abrir) y el **completo** (portable con los complementos y los módulos de IA ya dentro). Detalle en [Instalar Rodaje](docs/guia/instalar.md).
 
-Lo nuevo de la 1.0.6: Rodaje se puede manejar desde la línea de órdenes y por agentes de IA (con la puerta apagada por defecto, carpetas autorizadas e historial que se deshace), 38 mejoras de calidad de vida en biblioteca, línea de tiempo, visor, audio y exportar, y una revisión a fondo de la colaboración con 46 arreglos.
+La 1.0.7 trae controles con [relieve opcional y búsqueda de acciones](docs/guia/personalizacion.md), [carpetas de material en bruto](docs/guia/edicion.md#organizar-el-material-en-bruto), [MCP local](docs/guia/agentes.md), [complementos](docs/guia/complementos.md) y [mejoras para líneas de tiempo largas](docs/rendimiento-linea-tiempo.md).
 
 ## Qué es y qué hace
 
@@ -60,6 +62,8 @@ El entorno de compilación (SDK de .NET 10 y bibliotecas LGPL de FFmpeg) se desc
 |---|---|
 | **Compilar y abrir el editor** | Doble clic en `Rodaje.bat` (prepara el entorno en el primer inicio y publica en `dist\Rodaje\`) |
 | **Correr toda la suite de pruebas** | Doble clic en `Probar.bat` (más de 5 000 pruebas automatizadas) |
+| **Probar la interfaz nativa y la GPU** | `pwsh -NoProfile -File build/probar-interfaz.ps1` genera una toma con audio y deja capturas, lista de acciones y métricas en `TestResults`. Con `-PlanoFijo` se detiene el movimiento antes del giro. |
+| **Probar MCP y la CLI** | Después de compilar, `pwsh -NoProfile -File build/probar-mcp.ps1` recorre las 24 herramientas con medios de prueba y verifica la exportación. |
 | **Medir cobertura de código** | `Probar.bat cobertura` (Core ≥ 99 %, Export ≥ 90 %) |
 | **Comandos de dotnet** | `build\dotnet-local.cmd <argumentos>` (ejemplo: `build\dotnet-local.cmd test`) |
 | **Generar instalador y paquetes** | `powershell -ExecutionPolicy Bypass -File build\distribuir.ps1` |
@@ -82,7 +86,7 @@ Medidas en banco de pruebas estándar (AMD Ryzen 7 7435HS, NVIDIA RTX 3050 Lapto
 ## Documentación
 
 - **[Guía de usuario completa](docs/guia/README.md):** [Instalación](docs/guia/instalar.md), [Primer proyecto](docs/guia/primer-proyecto.md), [Edición](docs/guia/edicion.md), [Color e imagen](docs/guia/imagen.md), [Audio](docs/guia/audio.md), [Títulos y subtítulos](docs/guia/titulos-y-subtitulos.md), [IA local](docs/guia/ia-local.md), [Exportación](docs/guia/exportar.md), [Atajos](docs/guia/atajos.md) y [Solución de problemas](docs/guia/solucion-de-problemas.md).
-- **[Historial de cambios](CHANGELOG.md):** Novedades de la versión 1.0.6 y versiones previas.
+- **[Historial de cambios](CHANGELOG.md):** Novedades de la versión 1.0.7 y versiones previas.
 - **[Cómo contribuir](CONTRIBUTING.md):** Entorno de trabajo, convención de commits, firma DCO y flujo de pull requests.
 - **[Arquitectura interna](docs/README.md):** Documentación técnica detallada de cada capa (`Core`, `Media`, `Engine`, `Audio`, `Playback`, `Render`, `Export`, `App`).
 

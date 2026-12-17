@@ -47,6 +47,28 @@ public class ThreePointSessionTests
     });
 
     [Fact]
+    public void CambiarDeOrigen_ConservaElCursorDelProgramaYReiniciaLasMarcas() => UiThread.Run(async () =>
+    {
+        (EditorSession session, FakePlayback playback, string media) = await TwoClips();
+        playback.ConfirmSeeks = true;
+        At(session, 1);
+        session.Seek(S(4));
+        Assert.True(session.OpenSource(media));
+        At(session, 10);
+        session.MarkIn();
+
+        string next = session.Project.Media.First(m => m.Id != media).Id;
+        Assert.True(session.OpenSource(next));
+        Assert.Equal(S(4), session.ProgramPosition);
+        Assert.Equal(next, session.SourceMediaId);
+        Assert.Null(session.SourceIn);
+        Assert.Equal(Time.Zero, playback.Seeks[^1]);
+        session.ShowProgram();
+        Assert.Equal(S(4), playback.Seeks[^1]);
+        Assert.Equal(S(4), session.EditPosition);
+    });
+
+    [Fact]
     public void ElFotogramaDelVisor_EsElDelOrigenSiEstaActivo() => UiThread.Run(async () =>
     {
         (EditorSession session, _, string media) = await TwoClips();

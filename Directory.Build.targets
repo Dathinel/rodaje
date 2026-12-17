@@ -1,0 +1,15 @@
+<Project>
+  <!-- En Windows, link.exe guarda en CodeView la ruta completa del PDB aunque luego se quite
+       el fichero del paquete. %_PDB% conserva su nombre y permite seguir cargando los símbolos. -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(Configuration)' == 'Release' and $(RuntimeIdentifier.StartsWith('win-'))">
+    <LinkerArg Include="/PDBALTPATH:%_PDB%" />
+  </ItemGroup>
+
+  <!-- Los módulos sin AOT (Traducir) distribuyen también las DLL de Roslyn y de Protocolo.
+       Mantener un prefijo estable en sus símbolos sin cambiar Debug ni los proyectos de pruebas. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(PathMap)' == '' and
+                            ('$(MSBuildProjectName)' == 'Rodaje.Modules.Protocol' or
+                             ($(MSBuildProjectName.StartsWith('Rodaje.Module.')) and !$(MSBuildProjectName.EndsWith('.Tests'))))">
+    <PathMap>$(MSBuildProjectDirectory.Replace(',', ',,').Replace('=', '=='))=/_/$(MSBuildProjectName)</PathMap>
+  </PropertyGroup>
+</Project>

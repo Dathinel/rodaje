@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "id": "plano-revision",
+  "version": "1.0.0",
+  "kind": "content",
+  "name": "Plano · Revisión",
+  "description": "Dos borradores ligeros, una entrega de vídeo 4:5 y una escucha de voz en mono. Conservan la cadencia de la secuencia.",
+  "author": "Ejemplos de Rodaje",
+  "license": "CC0-1.0",
+  "apps": [
+    "rodaje"
+  ],
+  "items": [
+    {
+      "id": "revision-apaisada",
+      "kind": "export-preset",
+      "name": "Borrador apaisado · 540p",
+      "file": "elementos/revision-apaisada.json",
+      "description": "MP4 a 960 × 540 para revisar cortes. H.264 a 1,5 Mbps y AAC estéreo a 96 kbps."
+    },
+    {
+      "id": "revision-vertical",
+      "kind": "export-preset",
+      "name": "Borrador vertical · 540 × 960",
+      "file": "elementos/revision-vertical.json",
+      "description": "MP4 para revisar un montaje 9:16 en el teléfono. H.264 a 1,5 Mbps y AAC estéreo a 96 kbps."
+    },
+    {
+      "id": "entrega-cuatro-cinco",
+      "kind": "export-preset",
+      "name": "Entrega 4:5 · 1080 × 1350",
+      "file": "elementos/entrega-cuatro-cinco.json",
+      "description": "MP4 en 4:5 con H.264 a 8 Mbps y AAC estéreo a 192 kbps. Mantiene el encuadre con bandas si hace falta."
+    },
+    {
+      "id": "escucha-mono",
+      "kind": "export-preset",
+      "name": "Escucha de voz · Mono",
+      "file": "elementos/escucha-mono.json",
+      "description": "M4A de revisión con AAC mono a 96 kbps y 48 kHz, normalizado a −16 LUFS con techo de −1,5 dBTP."
+    }
+  ]
+}

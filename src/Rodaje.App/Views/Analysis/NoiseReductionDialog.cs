@@ -16,8 +16,8 @@ using Rodaje.Modules.Protocol;
 namespace Rodaje.App.Views.Analysis;
 
 /// <summary>
-/// «Reducir ruido»: limpia la voz de cada clip elegido con modulo-audio-ia (DeepFilterNet3), deja escuchar A/B el original y
-/// el limpio (del primero) con la intensidad elegida y, al aplicar, pasa los clips a su audio limpio en un paso del
+/// «Reducir ruido»: limpia la voz de cada clip elegido con modulo-audio-ia (DeepFilterNet3), deja comparar el original,
+/// el limpio y lo eliminado del primero y, al aplicar, pasa los clips a su audio limpio en un paso del
 /// historial. Cancelar o cerrar deja el proyecto como estaba.
 /// </summary>
 internal static class NoiseReductionDialog
@@ -77,16 +77,20 @@ internal static class NoiseReductionDialog
         advice.Show(NoiseReduction.Estimate(modules, (Time.Zero, works.Aggregate(Time.Zero, (t, w) => t + (w.Window.End - w.Window.Start)))));
         panel.Children.Add(advice.Panel);
 
-        var listen = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+        var listen = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = Visibility.Collapsed };
         var play = new Button { Content = "Escuchar" };
-        var original = new ToggleButton { Content = "A: original" };
-        var cleaned = new ToggleButton { Content = "B: limpio", IsChecked = true };
+        var original = new ToggleButton { Content = "A · Original" };
+        var cleaned = new ToggleButton { Content = "B · Limpio", IsChecked = true };
+        var removed = new ToggleButton { Content = "C · Eliminado" };
+        ToolTipService.SetToolTip(removed, "Escucha solo lo que se quitará. Si oyes partes de la voz, baja la intensidad.");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(removed, "C, escuchar solo lo eliminado");
         listen.Children.Add(play);
         listen.Children.Add(original);
         listen.Children.Add(cleaned);
+        listen.Children.Add(removed);
         panel.Children.Add(listen);
 
-        // La escucha A/B se carga después de limpiar; si llega con el diálogo ya cerrado, se suelta al llegar.
+        // La preescucha se carga después de limpiar y se suelta si el diálogo ya se cerró.
         var preview = new DialogOwned<NoisePreview>();
         Slider? intensity = null;
         double reduction = NoiseReduction.MaxReductionDb;
@@ -97,24 +101,31 @@ internal static class NoiseReductionDialog
                 preview.Value?.ReductionDb = reduction;
             });
         intensity.IsEnabled = false;
-        panel.Children.Add(new TextBlock
+        const string normalHint = "Con menos intensidad queda algo del ambiente y la voz suena más natural.";
+        var hint = new TextBlock
         {
-            Text = "Con menos intensidad queda algo del ambiente y la voz suena más natural.",
+            Text = normalHint,
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.7,
-        });
+        };
+        panel.Children.Add(hint);
         var saveIn = new GeneratedFolderRow(services);
         panel.Children.Add(saveIn.Element);
 
-        void Choose(bool listenOriginal)
+        void Choose(NoiseMonitor mode)
         {
-            original.IsChecked = listenOriginal;
-            cleaned.IsChecked = !listenOriginal;
-            preview.Value?.ListenOriginal = listenOriginal;
+            original.IsChecked = mode == NoiseMonitor.Original;
+            cleaned.IsChecked = mode == NoiseMonitor.Clean;
+            removed.IsChecked = mode == NoiseMonitor.Removed;
+            hint.Text = mode == NoiseMonitor.Removed
+                ? "Si oyes partes de la voz, baja la intensidad. Aplicar guarda el audio limpio (B)."
+                : normalHint;
+            preview.Value?.Mode = mode;
         }
 
-        original.Click += (_, _) => Choose(true);
-        cleaned.Click += (_, _) => Choose(false);
+        original.Click += (_, _) => Choose(NoiseMonitor.Original);
+        cleaned.Click += (_, _) => Choose(NoiseMonitor.Clean);
+        removed.Click += (_, _) => Choose(NoiseMonitor.Removed);
         play.Click += (_, _) =>
         {
             if (preview.Value is not { } listening)
@@ -294,8 +305,8 @@ internal static class NoiseReductionDialog
 
                 loaded.ReductionDb = reduction;
                 progress.Visibility = Visibility.Collapsed;
-                status.Text = results.Count == 1 ? "Listo. Escucha A (original) y B (limpio) y elige cuánto ruido quitar."
-                    : $"Listo. Escucha A (original) y B (limpio) del primer clip y elige cuánto ruido quitar: vale para los {results.Count}.";
+                status.Text = results.Count == 1 ? "Compara la voz y escucha qué se elimina antes de aplicar."
+                    : $"Compara el primer clip. La intensidad se aplicará a los {results.Count} clips.";
                 listen.Visibility = Visibility.Visible;
                 intensity.IsEnabled = true;
                 dialog.IsPrimaryButtonEnabled = true;

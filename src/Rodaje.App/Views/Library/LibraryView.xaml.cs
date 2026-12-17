@@ -106,6 +106,8 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         _mediaMenu.Items.Add(_removeItem);
         AddProMenuItems();
         KindButton.Flyout = FilterFlyout();
+        FolderNavigator.Flyout = NavigationFlyout();
+        FolderActions.Flyout = FolderActionsFlyout();
     }
 
     public ObservableCollection<MediaItem> Media { get; } = [];
@@ -126,7 +128,14 @@ internal sealed partial class LibraryView : UserControl, IEditorView
 
     public void ShowMarkers(string? editMarkerId = null)
     {
-        TranscriptTab.IsChecked = false;
+        // Marcadores se abre desde Secuencia. Dejar la categoría anterior marcada
+        // impedía volver a ella con un clic y mostraba el título del panel anterior.
+        foreach (RadioButton tab in LibraryRail.Children.OfType<RadioButton>())
+        {
+            if (tab.IsChecked == true) tab.IsChecked = false;
+        }
+
+        CategoryTitle.Text = "Marcadores";
         _transcriptOpen = false;
         _markersOpen = true;
         UpdateVisibility();
@@ -134,6 +143,12 @@ internal sealed partial class LibraryView : UserControl, IEditorView
     }
 
     internal Transcript.TranscriptPanel TranscriptPanel => TranscriptView;
+
+    internal bool RevealMark(string id, bool region)
+    {
+        ShowMarkers();
+        return MarkersView.Reveal(id, region);
+    }
 
     public void ShowTranscript()
     {
@@ -178,6 +193,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         WatchOwnElements(services.Packages.Locations.Own);
         MarkersView.Attach(services);
         TranscriptView.Attach(services);
+        services.ShortcutRegistry.RegisterRange(TranscriptShortcuts.Catalog);
         services.Shortcuts.Bind(Analysis.QuickTools.RemoveFillers, () =>
         {
             EditorSession session = services.Session;
@@ -325,7 +341,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         bool audio = !special && _category == LibraryCategory.Audio;
         bool ai = !special && _category == LibraryCategory.Ai;
         bool elements = !special && !media && !audio && !ai;
-        bool library = _allMedia.Count > 0 || _organization.Folders.Count > 0;
+        bool library = _allMedia.Count > 0 || _organization.Folders.Count > 0 || _organization.Collections.Count > 0;
         bool details = DetailsToggle.IsChecked == true;
         LibraryQuery query = Query();
         MarkersView.Visibility = markers ? Visibility.Visible : Visibility.Collapsed;
@@ -336,8 +352,9 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         MediaList.Visibility = details && Media.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DetailsHeader.Visibility = MediaList.Visibility;
         FolderGrid.Visibility = Folders.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        FolderBar.Visibility = !query.IsGlobal && _folderId is not null ? Visibility.Visible : Visibility.Collapsed;
-        NewFolderButton.Visibility = media && library ? Visibility.Visible : Visibility.Collapsed;
+        UpButton.Visibility = !query.IsGlobal && _folderId is not null ? Visibility.Visible : Visibility.Collapsed;
+        NewFolderButton.Visibility = media ? Visibility.Visible : Visibility.Collapsed;
+        LimitFolderHeight();
         AudioPanel.Visibility = audio && (AudioMedia.Count > 0 || Sounds.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
         AudioGrid.Visibility = AudioMedia.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyAudioText.Visibility = AudioMedia.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -349,15 +366,41 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         string? empty = special ? null : _category switch
         {
             LibraryCategory.Media when !library =>
-                "Importa videos o audios, o arrástralos aquí. Doble clic en uno lo añade al final de la pista principal; también puedes arrastrarlo a la línea de tiempo.",
+                "Arrastra aquí tus videos, imágenes y audios o pulsa Importar.",
             LibraryCategory.Media when Media.Count == 0 && Folders.Count == 0 && LibraryFilter.EmptyMessage(query, FolderHasMedia()) is { Length: > 0 } message => message,
             LibraryCategory.Audio when AudioMedia.Count == 0 && Sounds.Count == 0 =>
                 "Importa música o efectos de sonido, o instala un paquete de sonidos desde Complementos.",
             _ when elements && Elements.Count + OwnElements.Count == 0 => "Instala un paquete desde Complementos para ver más elementos aquí.",
             _ => null,
         };
+        // El estado vacío de una carpeta cabe debajo del buscador sin tapar la navegación en paneles pequeños.
+        bool emptyFolder = media && library && empty is not null;
+        EmptyFolder.Visibility = emptyFolder ? Visibility.Visible : Visibility.Collapsed;
+        if (emptyFolder)
+        {
+            EmptyFolderText.Text = empty;
+            EmptyFolderAction.Visibility = CanClearFilters() ? Visibility.Visible : Visibility.Collapsed;
+            empty = null;
+        }
+
         EmptyText.Text = empty ?? "";
         EmptyText.Visibility = empty is null ? Visibility.Collapsed : Visibility.Visible;
+        string? action = empty is null ? null : _category switch
+        {
+            LibraryCategory.Media when !library => "Abrir proyecto…",
+            LibraryCategory.Media when CanClearFilters() => "Quitar filtros",
+            LibraryCategory.Media => null,
+            _ => "Ver complementos",
+        };
+        EmptyAction.Content = action;
+        EmptyAction.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnEmptyActionClick(object sender, RoutedEventArgs e)
+    {
+        if (_category != LibraryCategory.Media) _services?.Shortcuts.Invoke(ActionIds.ShowPlugins);
+        else if ((_allMedia.Count > 0 || _organization.Folders.Count > 0 || _organization.Collections.Count > 0) && CanClearFilters()) ClearLibraryFilters();
+        else _services?.Shortcuts.Invoke(ActionIds.OpenProject);
     }
 
     private void OnCategoryChecked(object sender, RoutedEventArgs e)
@@ -365,15 +408,6 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         if (sender is RadioButton { Tag: "Transcript" } && CategoryTitle is not null)
         {
             ShowTranscript();
-            return;
-        }
-
-        if (sender is RadioButton { Tag: "Markers" } markersButton && CategoryTitle is not null)
-        {
-            _transcriptOpen = false;
-            _markersOpen = true;
-            CategoryTitle.Text = ToolTipService.GetToolTip(markersButton) as string ?? "Marcadores";
-            UpdateVisibility();
             return;
         }
 
@@ -531,7 +565,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
     private void OnMediaKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_services is null || sender is not ListViewBase view || KeyboardShortcutHost.CurrentModifiers() != KeyModifiers.None
-            || e.Key is not (Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Enter))
+            || e.Key is not (Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.F2))
         {
             return;
         }
@@ -542,6 +576,17 @@ internal sealed partial class LibraryView : UserControl, IEditorView
             {
                 return;
             }
+        }
+
+        if (e.Key == Windows.System.VirtualKey.F2)
+        {
+            if (view.SelectedItems.Count == 1 && view.SelectedItem is MediaItem item)
+            {
+                e.Handled = true;
+                DispatcherQueue.RunAfterEvent(() => UiTask.Run(RenameMediaAsync(item)));
+            }
+
+            return;
         }
 
         List<MediaItem> selected = [.. view.Items.OfType<MediaItem>().Where(view.SelectedItems.Contains)];
@@ -740,7 +785,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
                 : $"Pedir todos los originales ({missing.Count} {(missing.Count == 1 ? "medio" : "medios")})";
         }
         _addItem.Text = TargetItems().Count > 1 ? $"Añadir {TargetItems().Count} a la línea de tiempo" : "Añadir a la línea de tiempo";
-        _moveItem.Text = targetIds.Count > 1 ? $"Mover {targetIds.Count} a" : "Mover a";
+        _moveItem.Text = targetIds.Count > 1 ? $"Mover {targetIds.Count} a" : item.IsSubclip ? "Mover medio y subclips a" : "Mover a";
         if (targetIds.Count > 1)
         {
             int videos = targets.Count(i => MediaDetails.CanGenerateProxy(i.IsStillImage, i.HasVideo, i.IsOffline));
@@ -1206,7 +1251,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         if (e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "Importar a la biblioteca";
+            e.DragUIOverride.Caption = FolderUnder(e.OriginalSource) is { } folder ? $"Importar en «{folder.Name}»" : "Importar a la biblioteca";
             e.Handled = true;
         }
     }
@@ -1225,7 +1270,7 @@ internal sealed partial class LibraryView : UserControl, IEditorView
         {
             Project project = _services.Session.Project;
             LibraryOrganization organization = _organization;
-            string? folder = _folderId;
+            string? folder = FolderUnder(e.OriginalSource)?.Id ?? _folderId;
             HashSet<string> previous = project.Media.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
             ImportResult result = await DropFilesAsync(_services, e.DataView);
             if (ReferenceEquals(project, _services.Session.Project) && ReferenceEquals(organization, _organization) && folder is not null)

@@ -22,7 +22,7 @@ public sealed class ModuleProcessTests(ITestOutputHelper output)
     {
         await using ModuleProcess module = await ModuleProcess.StartAsync(Exe);
         Assert.Equal("modulo-traducir", module.Client.Module.Id);
-        Assert.Equal(["traducir"], module.Client.Module.Functions.Select(f => f.Id));
+        Assert.Equal(["traducir", "ordenar-fragmentos"], module.Client.Module.Functions.Select(f => f.Id));
 
         ModuleException error = await Assert.ThrowsAnyAsync<ModuleException>(() =>
             module.Client.InvokeAsync("traducir", RequestTests.Json("""{"target":"xx","segments":[{"id":"a","text":"Hola"}]}""")));
@@ -46,6 +46,22 @@ public sealed class ModuleProcessTests(ITestOutputHelper output)
 
         await module.Client.PingAsync();
         Assert.False(module.Exited.IsCompleted);
+    }
+
+    [ModelFact]
+    public async Task Ranks_a_story_on_the_local_cpu_through_the_protocol()
+    {
+        await using ModuleProcess module = await ModuleProcess.StartAsync(Exe);
+        ModuleResult response = await module.Client.InvokeAsync("ordenar-fragmentos", RequestTests.Json("""
+            {"device":"cpu","threads":2,"style":"Gameplay","excerpts":["Un segundo, estoy ajustando el micrófono.","¡Con uno de vida, esquivé al jefe y ganamos la final en el último segundo!","Bueno, a ver, voy a buscar la carpeta."]}
+            """));
+        JsonElement result = response.Value!.Value;
+        Assert.Single(result.EnumerateObject());
+        int[] indices = [.. result.GetProperty("indices").EnumerateArray().Select(i => i.GetInt32())];
+        output.WriteLine("Orden de interés con Qwen local " + string.Join(", ", indices));
+        Assert.Equal([0, 1, 2], indices.Order());
+        Assert.Equal(1, indices[0]);
+        await module.Client.PingAsync();
     }
 
     [ModelFact]

@@ -49,6 +49,8 @@ public sealed class RoomService : IAsyncDisposable
     private readonly Func<DateTimeOffset> _now;
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private CancellationTokenSource? _openings;
+    private bool _disposed;
     private RoomState _state = RoomState.Closed;
     private Dathinel.Sala.Sala? _sala;
     private string _folder = "";
@@ -113,11 +115,28 @@ public sealed class RoomService : IAsyncDisposable
 
     // ---------- abrir ----------
 
+    // Agrupa los intentos en curso y los que aún esperan su turno. Salir los interrumpe aunque el llamante
+    // no haya pasado un token, sin cancelar su token ni el de una entrada posterior.
+    private CancellationTokenSource BeginOpening(CancellationToken caller, out Task turn)
+    {
+        lock (_gate)
+        {
+            if (_disposed) throw new CollabException("Rodaje ya cerró el servicio de colaboración.");
+            _openings ??= new CancellationTokenSource();
+            CancellationTokenSource opening = CancellationTokenSource.CreateLinkedTokenSource(caller, _openings.Token);
+            // El turno se pide al comprobar el estado para que DisposeAsync no pueda destruir el semáforo entre ambos.
+            turn = _lifecycle.WaitAsync(opening.Token);
+            return opening;
+        }
+    }
+
     /// <summary>Abre la sala de este proyecto. <paramref name="folder"/> es la carpeta de sala del proyecto (dentro van los anclados).</summary>
     public async Task HostAsync(string alias, string folder, CancellationToken cancellationToken = default)
     {
         string name = CheckAlias(alias);
-        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using CancellationTokenSource opening = BeginOpening(cancellationToken, out Task turn);
+        cancellationToken = opening.Token;
+        await turn.ConfigureAwait(false);
         try
         {
             EnsureFree();
@@ -158,7 +177,9 @@ public sealed class RoomService : IAsyncDisposable
         }
 
         string name = CheckAlias(alias);
-        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using CancellationTokenSource opening = BeginOpening(cancellationToken, out Task turn);
+        cancellationToken = opening.Token;
+        await turn.ConfigureAwait(false);
         try
         {
             EnsureFree();
@@ -192,9 +213,36 @@ public sealed class RoomService : IAsyncDisposable
     public Task LeaveAsync() => LeaveAsync(warnClosed: true);
 
     // Al desechar (cerrar Rodaje, pruebas) no se avisa: para los demás es una caída y el suplente puede tomar la sala.
-    internal async Task LeaveAsync(bool warnClosed)
+    internal Task LeaveAsync(bool warnClosed) => LeaveCoreAsync(warnClosed, disposing: false);
+
+    private async Task LeaveCoreAsync(bool warnClosed, bool disposing)
     {
-        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        // La entrada conserva _lifecycle hasta recibir la aprobación. Hay que pedir la cancelación antes de
+        // esperar ese turno. Se encola el cierre bajo _gate para que una entrada nueva quede detrás de él.
+        CancellationTokenSource? openings;
+        Task turn;
+        lock (_gate)
+        {
+            // StateChanged(Closed) puede intentar abrir otra sala antes de que terminemos de salir.
+            // Solo el cierre definitivo debe impedirlo, incluso si se vuelve a llamar a DisposeAsync.
+            if (_disposed) return;
+            if (disposing) _disposed = true;
+            openings = _openings;
+            _openings = null;
+            turn = _lifecycle.WaitAsync();
+        }
+        if (openings is not null)
+        {
+            using (openings)
+            {
+                try { await openings.CancelAsync().ConfigureAwait(false); }
+                catch (AggregateException)
+                {
+                    // Aunque un receptor de la cancelación falle, hay que terminar el cierre y liberar el turno.
+                }
+            }
+        }
+        await turn.ConfigureAwait(false);
         try
         {
             Dathinel.Sala.Sala? sala;
@@ -219,6 +267,7 @@ public sealed class RoomService : IAsyncDisposable
         finally
         {
             _lifecycle.Release();
+            if (disposing) _lifecycle.Dispose();
         }
     }
 
@@ -262,11 +311,7 @@ public sealed class RoomService : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await LeaveAsync(warnClosed: false).ConfigureAwait(false);
-        _lifecycle.Dispose();
-    }
+    public ValueTask DisposeAsync() => new(LeaveCoreAsync(warnClosed: false, disposing: true));
 
     // ---------- anfitrión ----------
 

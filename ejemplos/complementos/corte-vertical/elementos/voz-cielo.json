@@ -1,0 +1,29 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "voz-cielo",
+  "name": "Voz A · Cielo",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": ["Arial"]
+  },
+  "size": 54,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.16,
+  "align": "left",
+  "fill": {
+    "color": "#101C2B"
+  },
+  "background": {
+    "color": "#BDEAFF",
+    "padding": [22, 10],
+    "radius": 14
+  },
+  "highlight": {
+    "color": "#691463"
+  }
+}

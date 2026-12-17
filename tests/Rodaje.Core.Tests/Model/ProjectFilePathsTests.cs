@@ -56,6 +56,70 @@ public sealed class ProjectFilePathsTests : IDisposable
         Assert.DoesNotContain("Material común", project.Media[1].Path, StringComparison.Ordinal);
     }
     [Fact]
+    public void ElMapeoDeMediosRecuperaTambienLaLutLaMascaraYLaTransicion()
+    {
+        string current = Path.Combine(_root, "Material nuevo");
+        Directory.CreateDirectory(current);
+        string lut = Path.Combine(current, "cine.cube");
+        string matte = Path.Combine(current, "máscara.mov");
+        string wipe = Path.Combine(current, "barrido.png");
+        foreach (string file in new[] { lut, matte, wipe })
+        {
+            File.WriteAllText(file, "referencia de prueba");
+        }
+
+        Project project = WithLut("file:X:/MATERIAL/cine.cube");
+        project.Media[0].Path = @"X:\Material\clip.mp4";
+        Track track = project.Sequences[0].VideoTracks[0];
+        track.Clips[0].Effects.Add(new EffectInstance
+        {
+            Id = "fx-matte",
+            Type = BuiltInEffects.Mask,
+            Options = { [BuiltInEffects.MaskOptions.Matte] = "file:/mnt/video/máscara.mov" },
+        });
+        track.Transitions.Add(new TransitionInstance
+        {
+            Id = "tr-luma",
+            Type = BuiltInTransitions.Luma,
+            Options = { [BuiltInTransitions.LumaOptions.Image] = "file://red/recurso/barrido.png" },
+        });
+
+        ProjectFilePaths.MakeAbsolute(project, _root,
+            [new(@"X:\Material", current), new("/mnt/video", current), new(@"\\red\recurso", current)]);
+
+        Assert.Equal(Path.Combine(current, "clip.mp4"), project.Media[0].Path);
+        Assert.Equal(FileRef(lut), Lut(project));
+        Assert.Equal(FileRef(matte), track.Clips[0].Effects[^1].Options[BuiltInEffects.MaskOptions.Matte]);
+        Assert.Equal(FileRef(wipe), track.Transitions[^1].Options[BuiltInTransitions.LumaOptions.Image]);
+        Project saved = ProjectFilePaths.ForSaving(project, current);
+        Assert.Equal("file:cine.cube", Lut(saved));
+        Track savedTrack = saved.Sequences[0].VideoTracks[0];
+        Assert.Equal("file:máscara.mov", savedTrack.Clips[0].Effects[^1].Options[BuiltInEffects.MaskOptions.Matte]);
+        Assert.Equal("file:barrido.png", savedTrack.Transitions[^1].Options[BuiltInTransitions.LumaOptions.Image]);
+    }
+
+    [Fact]
+    public void ElMapeoDeEfectosSoloCambiaReferenciasAbsolutasDeLaCarpetaConfigurada()
+    {
+        string current = Path.Combine(_root, "Otra carpeta");
+        PathMapping[] mappings = [new("luts", current), new(@"X:\filtros", current), new(@"Y:\filtros", "otra")];
+        foreach (string original in new[]
+        {
+            "file:luts/look.cube", "file:X:/filtros/../otro/look.cube", "file:X:/filtros2/look.cube",
+            "file:Y:/filtros/look.cube", "rodaje-filtros@1.0.0/look",
+        })
+        {
+            Project control = WithLut(original);
+            ProjectFilePaths.MakeAbsolute(control, _root);
+            Project mapped = WithLut(original);
+            ProjectFilePaths.MakeAbsolute(mapped, _root, mappings);
+            Assert.Equal(Lut(control), Lut(mapped));
+        }
+
+        Assert.False(Directory.Exists(current));
+    }
+
+    [Fact]
     public void Guardar_mover_la_carpeta_y_abrir_encuentra_los_medios_y_los_archivos_sueltos()
     {
         var random = new Random(Seed);

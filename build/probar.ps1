@@ -1,6 +1,6 @@
 ﻿# Corre las pruebas con el SDK de .entorno\ (o RODAJE_ENTORNO) y resume el resultado.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\probar.ps1 [-Cobertura] [-Filtro "texto"]
-# Las de la categoría TiempoReal corren después, solas. Los registros quedan en TestResults\<fecha-hora>\ (se
+# TiempoReal y Rendimiento corren después, por separado. Rendimiento usa Release sin instrumentar. Los registros quedan en TestResults\<fecha-hora>\ (se
 # conservan 10). Sale con 0 si todo pasó. Con -Cobertura y sin -Filtro, Rodaje.Core debe quedar en el 99 % de líneas o más.
 # Con RODAJE_PRUEBAS_LARGAS=1 y sin -Filtro hay una fase 5: las pruebas de tiempo de CPU que tienen criterio para código
 # optimizado corren en Release, y la app se publica con Native AOT y se arranca de verdad (app.ps1 -Autoprueba).
@@ -70,7 +70,7 @@ Usar-DotnetLocal $E
 $script:Corrida = Nueva-Corrida '' 10
 
 Fase 1 'restaurando paquetes NuGet (la primera vez los descarga; luego salen de la caché local)...'
-$r = Invocar-Dotnet (Join-Path $script:Corrida '1-restaurar.log') @('restore', $Solucion, '--nologo')
+$r = Invocar-Dotnet (Join-Path $script:Corrida '1-restaurar.log') @('restore', $Solucion, '--nologo', '-m:4')
 if ($r.Codigo -ne 0) {
     $errores = Diagnosticos-De $r.Lineas
     Mal 'No se pudieron preparar los paquetes que usan las pruebas.'
@@ -87,7 +87,7 @@ if ($r.Codigo -ne 0) {
 Bien 'Paquetes listos.'
 
 Fase 2 'compilando el núcleo y las pruebas...'
-$r = Invocar-Dotnet (Join-Path $script:Corrida '2-compilar.log') @('build', $Solucion, '--no-restore', '-c', 'Debug', '--nologo')
+$r = Invocar-Dotnet (Join-Path $script:Corrida '2-compilar.log') @('build', $Solucion, '-m:4', '--no-restore', '-c', 'Debug', '--nologo')
 if ($r.Codigo -ne 0) {
     $errores = Diagnosticos-De $r.Lineas
     Mal 'El código no compila, así que todavía no se pueden correr las pruebas.'
@@ -113,15 +113,24 @@ function Argumentos-Prueba([string]$prefijo, [string]$categoria) {
     $condicion = $categoria
     if ($script:Filtro) { $condicion += "&FullyQualifiedName~$($script:Filtro)" }
     if ($Dotnet -match '\.(cmd|bat)$') { $condicion = '"' + $condicion + '"' }
-    return @('test', $Solucion, '--no-build', '-c', 'Debug', '--nologo',
+    # Cada proyecto abre su propio testhost y algunos cargan modelos de varios GB.
+    # Evitar que una máquina con muchos hilos e igual memoria los lance todos a la vez.
+    $limite = if ($prefijo -in 'tiempo-real', 'rendimiento') { '-m:1' } else { '-m:3' }
+    $modo = if ($prefijo -eq 'rendimiento') { 'Release' } else { 'Debug' }
+    $argumentosPrueba = @('test', $Solucion, $limite, '--no-build', '-c', $modo, '--nologo',
         '--results-directory', $script:Corrida,
         '--logger', "trx;LogFilePrefix=$prefijo",
         '--logger', 'console;verbosity=normal',
         '--filter', $condicion)
+    if ($prefijo -in 'tiempo-real', 'rendimiento') {
+        # Sustituye los ajustes de Coverlet de Core y Export y evita que dos clases midan a la vez.
+        $argumentosPrueba += @('--settings', (Join-Path $PSScriptRoot 'mediciones.runsettings'))
+    }
+    return $argumentosPrueba
 }
 
 Fase 3 $(if ($Cobertura) { 'corriendo las pruebas y midiendo la cobertura...' } else { 'corriendo las pruebas...' })
-$argumentos = Argumentos-Prueba 'resultados' 'Categoria!=TiempoReal&Categoria!=Red'
+$argumentos = Argumentos-Prueba 'resultados' 'Categoria!=TiempoReal&Categoria!=Rendimiento&Categoria!=Red'
 if ($Cobertura) { $argumentos += '--collect:XPlat Code Coverage' }
 
 $script:Hechas = 0
@@ -148,8 +157,17 @@ function Informes-De([string]$paquete) {
     })
 }
 
-Fase 4 'corriendo las pruebas de tiempo real, solas...'
-$rTiempoReal = Invocar-Dotnet (Join-Path $script:Corrida '4-tiempo-real.log') (Argumentos-Prueba 'tiempo-real' 'Categoria=TiempoReal') $alVuelo
+# Las medidas de caché tienen ambas categorías. Corren una sola vez, en Release.
+Fase 4 'corriendo las pruebas de tiempo real y de rendimiento por separado...'
+$rTiempoReal = Invocar-Dotnet (Join-Path $script:Corrida '4-tiempo-real.log') (Argumentos-Prueba 'tiempo-real' 'Categoria=TiempoReal&Categoria!=Rendimiento') $alVuelo
+
+# En Debug y con cobertura el presupuesto de CPU del código de tiempo SMPTE
+# no es comparable. Se ejecuta toda la categoría, proyecto por proyecto.
+Nota 'Rendimiento en Release, sin competir con las pruebas de tiempo real.'
+$rRendimiento = Invocar-Dotnet (Join-Path $script:Corrida '4-compilar-rendimiento.log') @('build', $Solucion, '-m:4', '--no-restore', '-c', 'Release', '--nologo')
+if ($rRendimiento.Codigo -eq 0) {
+    $rRendimiento = Invocar-Dotnet (Join-Path $script:Corrida '4-rendimiento.log') (Argumentos-Prueba 'rendimiento' 'Categoria=Rendimiento') $alVuelo
+}
 
 # Criterios que solo valen con código optimizado (como el de Native AOT): en Debug esas pruebas exigen un tope holgado.
 $PruebasRelease = 'FullyQualifiedName~A_block_of_1024_stereo_frames'
@@ -287,7 +305,7 @@ if ($codigoAutoprueba -ne 0) {
     Mal 'RESULTADO: las pruebas pasan, pero el exe de Native AOT no arranca bien (mira la autoprueba más arriba).'
     Terminar 1
 }
-foreach ($pasada in @($r, $rTiempoReal, $rRelease)) {
+foreach ($pasada in @($r, $rTiempoReal, $rRendimiento, $rRelease)) {
     if ($pasada -and $pasada.Codigo -ne 0) {
         Mal 'RESULTADO: el ejecutor de pruebas terminó con error aunque ninguna prueba falló.'
         $pasada.Lineas | Select-Object -Last 10 | ForEach-Object { Nota ('  ' + (Corto $_)) }

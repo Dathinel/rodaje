@@ -3,8 +3,10 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Dathinel.Sala;
 using Rodaje.App.Services.Collab;
+using Rodaje.App.Tests.Support;
 using Rodaje.Core.Collab;
 using Rodaje.Core.Model;
+using Rodaje.Core.Serialization;
 using Rodaje.Core.Tests.Model;
 using Rodaje.Core.Timing;
 
@@ -177,29 +179,111 @@ public sealed class CollabEngineTests
     internal static async Task<(Replica Host, Replica Guest)> StartAsync(Rol role = Rol.Editar)
     {
         Replica host = new(standbyWait: TimeSpan.FromMilliseconds(100)), guest = new(standbyWait: TimeSpan.FromMilliseconds(100));
-        await host.Room.HostAsync("Ana", CollabHarness.TempFolder());
-        host.Attach(ModelSamples.ValidProject());
-        await host.Ui.Post(() => host.Engine.StartAsHost());
+        try
+        {
+            await host.Room.HostAsync("Ana", CollabHarness.TempFolder());
+            host.Attach(ModelSamples.ValidProject());
+            await host.Ui.Post(() => host.Engine.StartAsHost());
 
-        CollabInvitation invite = await host.Room.CreateInviteAsync(TimeSpan.FromMinutes(10));
-        Task joining = guest.Room.JoinAsync(invite.Link, "Luis", CollabHarness.TempFolder());
-        await CollabHarness.Until(() => host.Room.State.Requests.Count == 1, "la solicitud de Luis");
-        await host.Room.ApproveAsync(host.Room.State.Requests[0].Key, role);
-        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+            CollabInvitation invite = await host.Room.CreateInviteAsync(TimeSpan.FromMinutes(10));
+            Task joining = guest.Room.JoinAsync(invite.Link, "Luis", CollabHarness.TempFolder());
+            await CollabHarness.Until(() => host.Room.State.Requests.Count == 1, "la solicitud de Luis");
+            await host.Room.ApproveAsync(host.Room.State.Requests[0].Key, role);
+            await joining.WaitAsync(TimeSpan.FromSeconds(20));
 
-        (string json, long seq) = host.Engine.CaptureForGuest();
-        ProjectParseResult parsed = ProjectWire.TryParse(json);
-        Assert.True(parsed.IsValid, parsed.Rejection?.Message);
-        guest.Attach(parsed.Project!);
-        await guest.Ui.Post(() => guest.Engine.StartAsGuest(parsed.Project!.Clone(), parsed.Versions!, seq));
-        await CollabHarness.Until(() => host.Room.State.Members.Count == 2 && guest.Room.State.Members.Count == 2, "dos miembros");
-        return (host, guest);
+            (string json, long seq) = host.Engine.CaptureForGuest();
+            ProjectParseResult parsed = ProjectWire.TryParse(json);
+            Assert.True(parsed.IsValid, parsed.Rejection?.Message);
+            guest.Attach(parsed.Project!);
+            await guest.Ui.Post(() => guest.Engine.StartAsGuest(parsed.Project!.Clone(), parsed.Versions!, seq));
+            await CollabHarness.Until(() => host.Room.State.Members.Count == 2 && guest.Room.State.Members.Count == 2, "dos miembros");
+            return (host, guest);
+        }
+        catch
+        {
+            // Un fallo antes de devolver la pareja también debe liberar los hilos de interfaz y los procesos de red.
+            try { await guest.DisposeAsync(); }
+            finally { await host.DisposeAsync(); }
+            throw;
+        }
     }
 
     private static async Task Settled(Replica a, Replica b, string what)
     {
         await CollabHarness.Until(() => a.HashOnUi() == b.HashOnUi(), what);
         Assert.Equal(a.HashOnUi(), b.HashOnUi());
+    }
+
+    private static async Task JoinThirdAsync(Replica a, Replica c)
+    {
+        CollabInvitation invite = await a.Room.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        Task joining = c.Room.JoinAsync(invite.Link, "Eva", CollabHarness.TempFolder());
+        await CollabHarness.Until(() => a.Room.State.Requests.Count == 1, "la tercera solicitud");
+        await a.Room.ApproveAsync(a.Room.State.Requests[0].Key, Rol.Editar);
+        await joining.WaitAsync(TimeSpan.FromSeconds(20));
+        (string json, long seq) = a.Engine.CaptureForGuest();
+        ProjectParseResult parsed = ProjectWire.TryParse(json);
+        Assert.True(parsed.IsValid, parsed.Rejection?.Message);
+        c.Attach(parsed.Project!);
+        await c.Ui.Post(() => c.Engine.StartAsGuest(parsed.Project!.Clone(), parsed.Versions!, seq));
+        await CollabHarness.Until(() => a.Room.State.Members.Count == 3 && c.Room.State.Members.Count == 3, "tres miembros en sala");
+    }
+
+    [SalaFact]
+    public async Task Tres_pistas_con_confirmaciones_retrasadas_conservan_cada_edicion_al_deshacer_y_reabrir()
+    {
+        (Replica host, Replica guest) = await StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        await using Replica c = new();
+        await JoinThirdAsync(a, c);
+        Replica[] team = [a, b, c];
+
+        // Eva aún ve la versión de partida cuando edita su propia pista de audio.
+        // Se retiene solo la entrega al motor de Eva. Las reservas y los envíos pasan por Sala.
+        var held = c.Hold();
+        await Task.WhenAll(
+            a.Edit(p => p.Sequences[0].VideoTracks[0].Clips[1].Start = Time.FromSeconds(14), "Mover toma"),
+            b.Edit(p => p.Sequences[0].VideoTracks[1].Clips[0].Enabled = false, "Apagar segunda cámara"));
+        await CollabHarness.Until(() => held.Count == 2, "las dos ediciones de video en espera");
+        await c.Edit(p => p.Sequences[0].AudioTracks[0].Clips[1].Enabled = false, "Apagar música");
+        await CollabHarness.Until(() => held.Count == 3, "la confirmación del audio de Eva");
+        c.ReleaseHeld();
+        await CheckTeam(3, music: false);
+        await c.Ui.Post(() => Assert.True(c.Engine.Undo()));
+        await CheckTeam(4, music: true);
+        await c.Ui.Post(() => Assert.True(c.Engine.Redo()));
+        await CheckTeam(5, music: false);
+
+        // El contenido compartido debe sobrevivir un guardado y una lectura en cada réplica.
+        using var dir = new TempDirectory();
+        string expected = a.HashOnUi();
+        for (int i = 0; i < team.Length; i++)
+        {
+            Replica replica = team[i];
+            string path = dir.File($"edición {i}.rodaje");
+            await replica.Ui.Post(() => ProjectSerializer.Save(replica.Live.Clone(), path));
+            Assert.Equal(expected, SharedState.Capture(ProjectSerializer.Load(path)).Hash);
+            Assert.Empty(replica.Desyncs);
+            Assert.Empty(replica.Engine.Unsettled.Items);
+        }
+
+        async Task CheckTeam(int target, bool music)
+        {
+            await CollabHarness.Until(() => team.All(r => r.Engine.CaptureForGuest().Seq == target)
+                && a.Room.Reservations.Count == 0, $"confirmar el paso {target} y liberar las pistas");
+            foreach (Replica replica in team)
+            {
+                Assert.Equal(a.Engine.CaptureForGuest(), replica.Engine.CaptureForGuest());
+                await replica.Ui.Post(() =>
+                {
+                    var sequence = replica.Live.Sequences[0];
+                    Assert.Equal(Time.FromSeconds(14), sequence.VideoTracks[0].Clips[1].Start);
+                    Assert.False(sequence.VideoTracks[1].Clips[0].Enabled);
+                    Assert.Equal(music, sequence.AudioTracks[0].Clips[1].Enabled);
+                });
+            }
+        }
     }
 
     [SalaFact]
@@ -209,15 +293,7 @@ public sealed class CollabEngineTests
         await using Replica a = host;
         await using Replica b = guest;
         await using Replica c = new();
-        CollabInvitation invite = await a.Room.CreateInviteAsync(TimeSpan.FromMinutes(10));
-        Task joining = c.Room.JoinAsync(invite.Link, "Eva", CollabHarness.TempFolder());
-        await CollabHarness.Until(() => a.Room.State.Requests.Count == 1, "la tercera solicitud");
-        await a.Room.ApproveAsync(a.Room.State.Requests[0].Key, Rol.Editar);
-        await joining.WaitAsync(TimeSpan.FromSeconds(20));
-        (string json, long seq) = a.Engine.CaptureForGuest();
-        ProjectParseResult parsed = ProjectWire.TryParse(json);
-        c.Attach(parsed.Project!);
-        await c.Ui.Post(() => c.Engine.StartAsGuest(parsed.Project!.Clone(), parsed.Versions!, seq));
+        await JoinThirdAsync(a, c);
         await a.Edit(p => p.Sequences[0].Markers.Add(MarkerAt("antes", "Antes")));
         await CollabHarness.Until(() => a.Engine.CaptureForGuest() == b.Engine.CaptureForGuest()
             && a.Engine.CaptureForGuest() == c.Engine.CaptureForGuest() && a.Engine.CaptureForGuest().Seq == 1, "lo confirmado antes de pasar el mando");

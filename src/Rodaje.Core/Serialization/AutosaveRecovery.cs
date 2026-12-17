@@ -113,14 +113,23 @@ public static class AutosaveRecovery
         var found = new List<RecoverableSession>();
         foreach (string directory in EnumerateSessions(root))
         {
-            IReadOnlyList<AutosaveSnapshot> snapshots = ListSnapshots(directory);
-            if (snapshots.Count == 0 || ReadInfo(directory) is not { UnsavedChanges: true } info)
+            // Reclamar antes de leer evita mezclar el historial con el de otro proyecto si la ventana
+            // que lo escribe cambia de proyecto y se cierra durante la búsqueda.
+            if (TryClaim(directory) is not { } claimed)
             {
                 continue;
             }
 
-            if (TryClaim(directory) is not { } claimed)
+            if (ReadInfo(directory) is not { UnsavedChanges: true } info)
             {
+                claimed.Dispose();
+                continue;
+            }
+
+            IReadOnlyList<AutosaveSnapshot> snapshots = ListSnapshots(directory, info.FirstSnapshot);
+            if (snapshots.Count == 0)
+            {
+                claimed.Dispose();
                 continue;
             }
 
@@ -143,13 +152,18 @@ public static class AutosaveRecovery
         int deleted = 0;
         foreach (string directory in EnumerateSessions(root))
         {
+            string lockPath = Path.Combine(directory, AutosaveSession.LockFileName);
+            if (!AutosaveSession.IsSessionName(Path.GetFileName(directory)))
+            {
+                continue;
+            }
+
             DateTimeOffset lastActivity = LastActivity(directory);
             if (now - lastActivity < CreationGrace)
             {
                 continue;
             }
 
-            string lockPath = Path.Combine(directory, AutosaveSession.LockFileName);
             FileStream? claimed = null;
             if (File.Exists(lockPath))
             {
@@ -172,8 +186,10 @@ public static class AutosaveRecovery
 
             try
             {
-                Directory.Delete(directory, recursive: true);
-                deleted++;
+                if (DeleteSessionFiles(directory))
+                {
+                    deleted++;
+                }
             }
             catch (IOException)
             {
@@ -186,8 +202,62 @@ public static class AutosaveRecovery
         return deleted;
     }
 
+    // Si alguien guardó un archivo propio en Autoguardado, ni el cierre ni la limpieza deben llevárselo.
+    // El borrado final sin recursión protege también los archivos creados después de enumerar.
+    internal static bool DeleteSessionFiles(string directory)
+    {
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+        {
+            return false;
+        }
+
+        string[] files = Directory.GetFileSystemEntries(directory);
+        foreach (string file in files)
+        {
+            string name = Path.GetFileName(file);
+            if (name is AutosaveSession.InfoFileName or AutosaveSession.LockFileName
+                or AutosaveSession.InfoFileName + ProjectSerializer.TempSuffix)
+            {
+                continue;
+            }
+
+            if (name.EndsWith(ProjectSerializer.TempSuffix, StringComparison.Ordinal))
+            {
+                name = name[..^ProjectSerializer.TempSuffix.Length];
+            }
+
+            if (!TrySnapshotNumber(name, out _))
+            {
+                return false;
+            }
+        }
+
+        File.Delete(Path.Combine(directory, AutosaveSession.LockFileName));
+        foreach (string file in files)
+        {
+            if (Path.GetFileName(file) != AutosaveSession.LockFileName)
+            {
+                File.Delete(file);
+            }
+        }
+
+        Directory.Delete(directory);
+        return true;
+    }
+
+    private static bool TrySnapshotNumber(string name, out int number)
+    {
+        number = 0;
+        return name.StartsWith(AutosaveSession.SnapshotPrefix, StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith(ProjectSerializer.FileExtension, StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(name.AsSpan(AutosaveSession.SnapshotPrefix.Length..^ProjectSerializer.FileExtension.Length),
+                NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0;
+    }
+
     /// <summary>Las copias completas de una carpeta de sesión, de la más nueva a la más vieja (los temporales no cuentan).</summary>
-    public static IReadOnlyList<AutosaveSnapshot> ListSnapshots(string sessionDirectory)
+    public static IReadOnlyList<AutosaveSnapshot> ListSnapshots(string sessionDirectory) => ListSnapshots(sessionDirectory, 1);
+
+    internal static IReadOnlyList<AutosaveSnapshot> ListSnapshots(string sessionDirectory, int firstSnapshot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionDirectory);
         var snapshots = new List<AutosaveSnapshot>();
@@ -203,10 +273,8 @@ public static class AutosaveRecovery
 
         foreach (string file in files)
         {
-            string name = Path.GetFileNameWithoutExtension(file);
             // Solo copias completas: el temporal de una escritura cortada («.rodaje.tmp») no cuenta.
-            if (!string.Equals(Path.GetExtension(file), ProjectSerializer.FileExtension, StringComparison.OrdinalIgnoreCase)
-                || !int.TryParse(name.AsSpan(AutosaveSession.SnapshotPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+            if (!TrySnapshotNumber(Path.GetFileName(file), out int number) || number < firstSnapshot)
             {
                 continue;
             }
@@ -228,11 +296,11 @@ public static class AutosaveRecovery
         return snapshots;
     }
 
-    private static IEnumerable<string> EnumerateSessions(string root)
+    private static string[] EnumerateSessions(string root)
     {
         try
         {
-            return [.. Directory.EnumerateDirectories(Path.GetFullPath(root))];
+            return Directory.GetDirectories(Path.GetFullPath(root), "*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -282,14 +350,22 @@ public static class AutosaveRecovery
         return new DateTimeOffset(DateTime.SpecifyKind(latest, DateTimeKind.Utc), TimeSpan.Zero);
     }
 
-    private sealed record SessionInfo(string? ProjectName, string? ProjectPath, bool UnsavedChanges);
+    private sealed record SessionInfo(string? ProjectName, string? ProjectPath, bool UnsavedChanges, int FirstSnapshot);
 
     private static SessionInfo? ReadInfo(string directory)
     {
         try
         {
             string text = File.ReadAllText(Path.Combine(directory, AutosaveSession.InfoFileName));
-            if (JsonNode.Parse(text) is not JsonObject root)
+            if (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject root)
+            {
+                return null;
+            }
+
+            // Las sesiones de versiones anteriores no tenían límite inferior.
+            int first = 1;
+            if (root.TryGetPropertyValue("firstSnapshot", out JsonNode? lower)
+                && (lower is not JsonValue index || !index.TryGetValue(out first) || first < 1))
             {
                 return null;
             }
@@ -297,7 +373,8 @@ public static class AutosaveRecovery
             return new SessionInfo(
                 ReadString(root, "projectName"),
                 ReadString(root, "projectPath"),
-                root["unsavedChanges"] is JsonValue value && value.TryGetValue(out bool unsaved) && unsaved);
+                root["unsavedChanges"] is JsonValue value && value.TryGetValue(out bool unsaved) && unsaved,
+                first);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {

@@ -44,7 +44,7 @@ internal static partial class ChaosRun
 
     private static readonly HashSet<string> ForbiddenActions = new(StringComparer.Ordinal)
     {
-        PlayerShortcuts.SecondScreen, ShellShortcuts.CheckUpdates, ShellShortcuts.WatchedFolders,
+        PlayerShortcuts.SecondScreen, ShellShortcuts.CheckUpdates, ShellShortcuts.WatchedFolders, ShellShortcuts.FindAction,
     };
 
     private static readonly string[] Absurd =
@@ -104,7 +104,13 @@ internal static partial class ChaosRun
         log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {seed}, {minutes} min, corpus de {corpus.Count} archivos, api {apiPercent}%"));
         var clock = Stopwatch.StartNew();
         int step = 0;
-        while (clock.Elapsed.TotalMinutes < minutes && !chaos.Closed)
+        if (Rodaje.Media.EnvironmentVariables.Read("RODAJE_CAOS_CATALOGO") == "1")
+        {
+            (step, failures) = await WalkCatalogAsync(window, corpus, root, log, watchdog);
+        }
+
+        TimeSpan catalogTime = clock.Elapsed;
+        while ((clock.Elapsed - catalogTime).TotalMinutes < minutes && !chaos.Closed)
         {
             step++;
             watchdog.Step = step;
@@ -130,6 +136,7 @@ internal static partial class ChaosRun
             }
         }
 
+        chaos.LogControls();
         log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: fin tras {step} pasos en {clock.Elapsed.TotalSeconds:0} s, {failures} fallos"));
         // Cerrar con trabajo pendiente: un desplegable abierto y una ráfaga de deshacer y rehacer justo antes (las semillas 10,
         // 49 y 75 cerraron con 0xC000027B con una lista abierta y tras deshacer).
@@ -247,6 +254,11 @@ internal static partial class ChaosRun
         private readonly List<(int Weight, string Name, Func<Task> Act)> _actions = [];
         private int _step;
         private int _saved;
+        private int _controlAttempts;
+        private int _controlActions;
+        private int _controlBlocked;
+        private int _controlUnavailable;
+        private int _controlUnsupported;
         private AgentDispatcher? _agent;
 
         public bool Closed { get; private set; }
@@ -295,6 +307,11 @@ internal static partial class ChaosRun
         }
 
         private void Note(string detail) => log.Line($"{_step}\t  {detail}");
+
+        // Una ráfaga cuenta como un solo paso aunque toque varios controles. Contar cada intento por separado,
+        // sin cambiar el orden de la semilla ni confundir un control descartado con uno accionado.
+        public void LogControls() =>
+            log.Line($"controles: {_controlAttempts} intentos, {_controlActions} acciones, {_controlBlocked} por aislamiento, {_controlUnavailable} no disponibles, {_controlUnsupported} sin acción");
 
         private async Task ApiAsync()
         {
@@ -617,9 +634,11 @@ internal static partial class ChaosRun
 
         private async Task UseControlAsync(bool preferCombo)
         {
+            _controlAttempts++;
             XamlRoot? xamlRoot = window.Content?.XamlRoot;
             if (xamlRoot is null)
             {
+                _controlUnavailable++;
                 return;
             }
 
@@ -641,6 +660,7 @@ internal static partial class ChaosRun
 
             if (found.Count == 0)
             {
+                _controlUnavailable++;
                 Note("no hay controles");
                 return;
             }
@@ -650,18 +670,21 @@ internal static partial class ChaosRun
             string name = NameOf(element);
             if (Forbidden.IsMatch(name))
             {
+                _controlBlocked++;
                 Note($"{element.GetType().Name} «{name}» no se toca");
                 return;
             }
 
             try
             {
-                await UseAsync(element, name);
+                if (await UseAsync(element, name)) _controlActions++;
+                else _controlUnsupported++;
             }
             catch (System.Runtime.InteropServices.COMException ex) when (ex.HResult == unchecked((int)0x80004005))
             {
                 // E_FAIL del propio proveedor de automatización (el control dejó de estar disponible a mitad): un clic de
                 // verdad no lanza; lo que hiciera su manejador iría por Application.UnhandledException (ronda 9, semilla 87).
+                _controlUnavailable++;
                 Note($"la automatización de {element.GetType().Name} falló (E_FAIL)");
             }
         }
@@ -709,15 +732,14 @@ internal static partial class ChaosRun
             return name + (string.IsNullOrEmpty(element.Name) ? "" : $" #{element.Name}");
         }
 
-        private async Task UseAsync(FrameworkElement element, string name)
+        private async Task<bool> UseAsync(FrameworkElement element, string name)
         {
             AutomationPeer? peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
             string what = $"{element.GetType().Name} «{name}»";
             switch (element)
             {
                 case ComboBox combo:
-                    await ComboAsync(combo, peer, what);
-                    break;
+                    return await ComboAsync(combo, peer, what);
                 case Slider slider:
                     double value = random.Next(5) switch { 0 => slider.Minimum, 1 => slider.Maximum, _ => slider.Minimum + random.NextDouble() * (slider.Maximum - slider.Minimum) };
                     Note(string.Create(CultureInfo.InvariantCulture, $"{what} = {value:0.###}"));
@@ -763,13 +785,16 @@ internal static partial class ChaosRun
                     else
                     {
                         Note($"{what} no tiene acción");
+                        return false;
                     }
 
                     break;
             }
+
+            return true;
         }
 
-        private async Task ComboAsync(ComboBox combo, AutomationPeer? peer, string what)
+        private async Task<bool> ComboAsync(ComboBox combo, AutomationPeer? peer, string what)
         {
             int count = combo.Items.Count;
             var expand = peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider;
@@ -777,7 +802,7 @@ internal static partial class ChaosRun
             {
                 Note($"{what} vacío");
                 expand?.Expand();
-                return;
+                return expand is not null;
             }
 
             int index = random.Next(count);
@@ -798,6 +823,8 @@ internal static partial class ChaosRun
             {
                 combo.IsDropDownOpen = false;
             }
+
+            return true;
         }
 
         private async Task TypeAsync(Control box, string what, Action<string> setText, Action? setValue)

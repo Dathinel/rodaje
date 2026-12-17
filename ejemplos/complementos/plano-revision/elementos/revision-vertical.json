@@ -1,0 +1,26 @@
+{
+  "format": "rodaje.exportpreset",
+  "version": 1,
+  "id": "revision-vertical",
+  "name": "Borrador vertical · 540 × 960",
+  "category": "web",
+  "container": "mp4",
+  "fastStart": true,
+  "video": {
+    "codec": "h264",
+    "width": 540,
+    "height": 960,
+    "fit": "bars",
+    "rateControl": "vbr",
+    "bitrateKbps": 1500,
+    "maxBitrateKbps": 2400,
+    "keyframeSeconds": 2
+  },
+  "audio": {
+    "codec": "aac",
+    "channels": 2,
+    "sampleRate": 48000,
+    "rateControl": "cbr",
+    "bitrateKbps": 96
+  }
+}

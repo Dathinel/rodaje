@@ -136,7 +136,7 @@ function Publicar {
     if ($LASTEXITCODE -ne 0) { Aviso 'No se pudo preparar dathinel-red (build\red.ps1): la colaboración no abrirá en este exe.' }
 
     $tamExe = (Get-Item -LiteralPath $Exe).Length
-    $archivos = Get-ChildItem -LiteralPath $Salida -File -Recurse
+    $archivos = Get-ChildItem -LiteralPath $Salida -File -Recurse -Force
     $tamCarpeta = ($archivos | Measure-Object -Property Length -Sum).Sum
     $tamFfmpeg = ($archivos | Where-Object { $_.FullName -like (Join-Path $destino '*') } | Measure-Object -Property Length -Sum).Sum
     Bien 'Publicado sin advertencias (ni de recorte ni de AOT).'
@@ -204,8 +204,10 @@ if ($Autoprueba) {
     $p.Dispose()
     $p = Start-Process -FilePath $Exe -ArgumentList (@('--autoprueba', '--sin-audio') + $argumentos) -PassThru
     $null = $p.Handle
-    $restante = [math]::Max(1, 180000 - [int]$reloj.ElapsedMilliseconds)
-    if (-not $p.WaitForExit($restante)) { $p.Kill(); Mal 'Rodaje no terminó la autoprueba en 180 s.'; exit 1 }
+    # El recorrido ampliado también transcribe, sintetiza, reencuadra y compara cortes con los modelos locales.
+    $segundos = if ($env:RODAJE_DOS_PLANOS -or $env:RODAJE_PRUEBA_DOBLAJE -eq '1') { 360 } else { 180 }
+    $restante = [math]::Max(1, $segundos * 1000 - [int]$reloj.ElapsedMilliseconds)
+    if (-not $p.WaitForExit($restante)) { $p.Kill(); Mal "Rodaje no terminó la autoprueba en $segundos s."; exit 1 }
     $p.Refresh()
     Confirmar-Autoprueba -Codigo $p.ExitCode -ErrorTxt $errorTxt -Fallos $fallos
     $p.Dispose()

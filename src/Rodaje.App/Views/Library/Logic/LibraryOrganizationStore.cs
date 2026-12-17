@@ -160,7 +160,7 @@ public sealed class LibraryOrganizationStore
         }
 
         LibraryOrganization organization = LibraryOrganization.From(
-            file.Folders?.Select(f => new LibraryFolder { Id = f?.Id ?? "", Name = f?.Name ?? "", ParentId = f?.Parent }),
+            file.Folders?.Select(f => new LibraryFolder { Id = f?.Id ?? "", Name = f?.Name ?? "", ParentId = f?.Parent, Order = f?.Order ?? 0 }),
             file.Media,
             file.Favorites);
         organization.ImportMarks(file.Marks);
@@ -219,7 +219,10 @@ public sealed class LibraryOrganizationStore
     {
         ArgumentNullException.ThrowIfNull(organization);
         string path = PathFor(key);
-        List<LibraryFolderEntry?> folders = [.. organization.Folders.Select(f => new LibraryFolderEntry { Id = f.Id, Name = f.Name, Parent = organization.FindFolder(f.ParentId)?.Id })];
+        List<LibraryFolderEntry?> folders = [.. organization.Folders.Select(f => new LibraryFolderEntry
+        {
+            Id = f.Id, Name = f.Name, Parent = organization.FindFolder(f.ParentId)?.Id, Order = f.Order,
+        })];
         Dictionary<string, string> media = organization.MediaFolders.Where(p => organization.FindFolder(p.Value) is not null)
             .OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         List<string> favorites = [.. organization.Favorites.Order(StringComparer.Ordinal)];
@@ -316,6 +319,9 @@ internal sealed class LibraryFolderEntry
     public string? Name { get; set; }
 
     public string? Parent { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Order { get; set; }
 }
 
 [JsonSourceGenerationOptions(

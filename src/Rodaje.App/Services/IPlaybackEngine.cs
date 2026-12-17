@@ -12,6 +12,9 @@ public sealed record PlaybackSnapshot(Time Position, Time Duration, bool IsPlayi
     /// <summary>Refrescos en los que alguna capa no tenía su cuadro a tiempo, desde que se abrió la secuencia.</summary>
     public long FramesDropped { get; init; }
 
+    /// <summary>Última solicitud de posición ya aplicada al publicar este estado.</summary>
+    public long SeekVersion { get; init; }
+
     /// <summary>Alguna capa en pantalla sale de un proxy de vista previa.</summary>
     public bool UsesProxy { get; init; }
 
@@ -43,6 +46,9 @@ public interface IPlaybackEngine
     void TogglePlayPause();
 
     void Seek(Time position);
+
+    /// <summary>Última búsqueda solicitada. Cero para reproductores sin confirmación asíncrona.</summary>
+    long SeekVersion => 0;
 
     void StepFrames(int frames);
 

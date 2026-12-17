@@ -1,0 +1,28 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "apertura-lima",
+  "name": "Apertura · Lima",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 800,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 92,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "center",
+  "fill": {
+    "color": "#152618"
+  },
+  "background": {
+    "color": "#D4FF69",
+    "padding": [36, 18],
+    "radius": 0
+  }
+}

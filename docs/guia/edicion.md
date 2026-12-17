@@ -81,6 +81,12 @@ Para que cualquiera que abra el proyecto entienda qué es cada clip, también en
 - **Nota** (menú del clip › **Nota…**): un texto corto, de hasta 280 caracteres, que se ve como un papelito arriba a la derecha del clip; al dejar el puntero sobre el clip se lee entera. **Quitar**, en el mismo diálogo, la borra.
 - Las dos se aplican a todos los clips seleccionados en un solo paso de deshacer y se guardan con el proyecto. Si el clip es estrecho se oculta primero la nota y después la etiqueta.
 
+## Comentar un fotograma
+
+Coloca el cursor en el fotograma, abre **Secuencia › Panel de marcadores** y pulsa **Comentar…**. El nombre que escribas será visible para quien abra el proyecto. Añade una indicación concreta como «Bajar la música antes de la primera frase». Haz doble clic en la fila para volver al fotograma.
+
+**Pendientes** muestra solo lo que falta por resolver. Pulsa **Resolver** al terminar un cambio. Desactiva el filtro para ver el historial de comentarios y usar **Reabrir** si hace falta. Puedes deshacer estos cambios con **Ctrl+Z**. El comentario queda guardado en el archivo de proyecto y viaja con el montaje en Sala. Conviene usar la misma versión entre colaboradores, ya que una edición anterior puede conservar la nota y perder el autor o el estado.
+
 ## Control de huecos
 
 El selector de la barra indica cómo responderán las ediciones que pueden dejar huecos: **Dejar huecos** no corre los clips posteriores; **Pista principal magnética** mantiene sus clips pegados; **Ripple global** corre lo posterior en todas las pistas. El ámbito de ripple elige si se desplazan las pistas afectadas, todas las pistas o también los marcadores y regiones. **Ctrl+L** avanza entre esos tres modos. Al soltar un medio en la pista principal se **inserta** en el corte más cercano; en las demás pistas **sobrescribe** lo que haya (con Ctrl, inserta).
@@ -147,7 +153,7 @@ Pestaña **Velocidad** del panel derecho (Ctrl+R la abre con el clip seleccionad
 
 - **M** deja un marcador en el cursor («Marcador N»). En la regla, arrastrarlo lo mueve y clic derecho abre el menú **Editar… / Quitar**. Los marcadores se convierten en capítulos al exportar.
 - **R** crea una región («Región N») sobre el rango marcado; si no hay, sobre la entrada y la salida de la secuencia (I y O); si no, sobre la selección o el clip bajo el cursor. Las regiones sirven como rangos de exportación.
-- La categoría **Marcadores** de la biblioteca lista marcadores y regiones en orden de tiempo, cada uno con su color: ir al marcador anterior o al siguiente, «Marcador» y «Región» para añadir, doble clic o Intro para ir ahí, F2 o el lápiz para **editar** (nombre, color y nota), Supr o la papelera para quitar. El color elegido (rojo, naranja, amarillo, verde, turquesa, azul, violeta, rosa o el de siempre) se ve en la regla, la línea y la banda de la región; una nota se marca con un icono y se lee al pasar el ratón. Cada cambio es un paso del historial.
+- **Secuencia › Panel de marcadores** abre a la izquierda la lista de marcadores y regiones en orden de tiempo, cada uno con su color: ir al marcador anterior o al siguiente, «Marcador» y «Región» para añadir, doble clic o Intro para ir ahí, F2 o el lápiz para **editar** (nombre, color y nota), Supr o la papelera para quitar. El color elegido (rojo, naranja, amarillo, verde, turquesa, azul, violeta, rosa o el de siempre) se ve en la regla, la línea y la banda de la región; una nota se marca con un icono y se lee al pasar el ratón. Cada cambio es un paso del historial.
 - **Detectar ritmo** deja un marcador «Pulso» en cada tiempo de la música (ver [Audio](audio.md#detectar-ritmo)).
 
 ## Medios: reemplazar, volver a enlazar, carpetas vigiladas
@@ -159,17 +165,28 @@ Pestaña **Velocidad** del panel derecho (Ctrl+R la abre con el clip seleccionad
 
 ## Biblioteca: organizar y encontrar
 
-- **Importar:** los medios nuevos entran en la carpeta abierta; los que ya existían conservan su carpeta. El selector y soltar archivos avisan de los repetidos, salvo que ya haya un aviso de la importación. Las carpetas vigiladas conservan su funcionamiento.
-- **Selección:** Supr quita los medios sin uso e Intro añade las fichas en su orden (los subclips conservan su tramo); cada lote se deshace con un Ctrl+Z. Supr no borra el original de una ficha de subclip. El menú actúa sobre los medios seleccionados si se abre sobre uno de ellos: quitar, mover, favoritos, añadir y proxies. Favoritos toma como referencia el medio pulsado y los proxies se generan uno a uno.
-- **Eliminar carpetas y colecciones:** una carpeta con medios o subcarpetas pide confirmación, indica qué contenido subirá y conserva las subcarpetas. Una carpeta vacía se elimina directamente. Borrar una colección también pide confirmación: estos cambios de organización no se deshacen.
+### Organizar el material en bruto
 
-- **Vista:** cuadrícula con portada o **lista** (botón de la derecha) con resolución, duración, fps, códec, fecha de grabación y cámara, leídos del archivo en segundo plano. Rodaje recuerda la vista elegida al abrirse; es una preferencia general que no cambia con el espacio de trabajo y vuelve a cuadrícula al restablecer la personalización. **Pasar el ratón** por una portada recorre el medio cuadro a cuadro.
-- **Valoración y marcas** (menú del medio, también para varios elegidos con Ctrl o Mayús): de una a cinco estrellas, **favorito** o **rechazado** (se ve atenuado y con una X). **Etiquetas…** pone etiquetas separadas por comas («boda, exteriores»).
-- **Buscar** mira nombre, archivo, etiquetas, códec, resolución, fps, fecha («2026-10») y cámara en todas las carpetas.
-- **Filtros** (botón del embudo): tipo, valoración mínima, marca, etiqueta y «Esconder rechazados». **Colecciones inteligentes:** «Guardar estos filtros como colección…» las guarda con nombre; son reglas, no listas, así que lo que se importe o se marque después entra solo.
-- **Subclips:** abre el medio en el visor de origen, marca I y O y en su menú elige **Crear subclip con las marcas del origen**. Aparece tras su medio con la etiqueta «Subclip»; se arrastra o se añade con doble clic como un medio, con solo su tramo.
-- **Avisos:** «Sin conexión» si el archivo ya no está donde dice el proyecto (menú › **Volver a enlazar…**) y «Repetido» si el mismo archivo o el mismo contenido está dos veces (la ayuda dice con cuál).
-- Todo esto organiza la vista y se guarda con la biblioteca de este proyecto en este equipo, no en el `.rodaje`.
+1. En **Medios**, pulsa **Nueva carpeta** junto a **Importar**. Puedes preparar carpetas como «Cámara 1», «Audio» y «Recursos» incluso antes de importar. Abre una carpeta con un clic para añadir subcarpetas.
+2. Pulsa **Importar** con la carpeta abierta o suelta archivos del Explorador sobre su ficha. Solo los medios nuevos entran en esa carpeta. Rodaje avisa de los repetidos y conserva su ubicación anterior.
+3. Para organizar medios ya importados, selecciónalos con Ctrl o Mayús y arrástralos a una carpeta. También puedes usar **Mover a** en el menú de la selección. Si eliges **Carpeta nueva…**, puedes cancelar antes de mover la selección. Para subir un nivel, suelta sobre la flecha de subir.
+4. Haz clic derecho en una carpeta o abre **…** desde dentro para cambiar el nombre, moverla con todo su contenido o adelantarla y retrasarla entre las del mismo nivel. **Ordenar este nivel por nombre** recupera el orden alfabético.
+5. El desplegable bajo el buscador muestra la carpeta abierta y permite saltar a cualquier carpeta o colección. **Material en bruto** vuelve al primer nivel. **Todos los medios** reúne las fichas de todas las carpetas.
+
+**Renombrar.** Selecciona un medio y pulsa **F2** o usa **Renombrar en la biblioteca…**. El nombre nuevo identifica la ficha en este proyecto y puedes elegir **Restaurar nombre original** en su menú. El nombre del archivo y su ruta permanecen intactos.
+
+**Subclips.** Abre el medio en el visor de origen, marca con **I** y **O** y elige **Crear subclip con las marcas del origen** en su menú. Dale un nombre como «Entrada al escenario». Su ficha aparece junto al medio. Puedes renombrarla con **F2** sin cambiar el tramo ni el nombre del medio. Al arrastrarla a la línea de tiempo o hacer doble clic solo se añade ese tramo. Los subclips acompañan a su medio cuando lo mueves entre carpetas.
+
+**Conservación.** Las carpetas, los nombres de las fichas, las marcas, los subclips y las colecciones se guardan en la biblioteca del proyecto de este equipo. Compartir el archivo `.rodaje` no incluye esa organización. Al eliminar una carpeta con contenido, Rodaje pide confirmación y sube sus medios y subcarpetas un nivel. Una carpeta vacía se elimina directamente. El borrado de una colección pide confirmación y conserva los medios. Ctrl+Z no revierte estos cambios de organización.
+
+### Buscar y elegir tomas
+
+- **Buscar** encuentra el nombre local, el original, los nombres de subclips, el archivo, las etiquetas, el códec, la resolución, los fps, la fecha y la cámara en todas las carpetas. Al buscar un subclip verás también su medio de origen.
+- **Filtros** ofrece tipo, valoración mínima, marca, etiqueta y **Esconder rechazados**. Para reunir las mejores tomas de una entrevista, filtra por la etiqueta «entrevista» y cuatro estrellas y abre **… › Guardar filtros como colección…**. Cuando otro medio cumpla esas reglas, aparecerá en la colección. También se guarda el filtro **Solo favoritos**. Abre la colección y usa **…** para renombrarla o borrarla.
+- En el menú de uno o varios medios puedes asignar de una a cinco estrellas, marcar como **favorito** o **rechazado** y añadir **Etiquetas…** separadas por comas. Los rechazados se ven atenuados con una X. La opción de favoritos toma como referencia la ficha pulsada.
+- **Intro** añade las fichas seleccionadas en orden y **Supr** quita del proyecto los medios sin uso. Supr sobre una ficha de subclip deja intacto el original. Ctrl+Z deshace el lote. El menú de la selección también permite generar proxies uno a uno.
+- Pasa el ratón sobre una portada para recorrer el medio cuadro a cuadro. El botón **Lista con datos** muestra resolución, duración, fps, códec, fecha de grabación y cámara. La app lee estos datos en segundo plano y recuerda la vista elegida entre espacios de trabajo. Restablecer la personalización recupera la cuadrícula.
+- El aviso **Sin conexión** permite **Volver a enlazar…** cuando falta el archivo. Si ves **Repetido**, pasa el ratón para identificar el otro archivo con el mismo contenido.
 
 ## Proyecto, guardado y recuperación
 

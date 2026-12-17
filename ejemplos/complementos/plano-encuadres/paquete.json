@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "id": "plano-encuadres",
+  "version": "1.0.0",
+  "kind": "content",
+  "name": "Plano · Encuadres",
+  "description": "Cuatro guías para preparar cortes móviles, portadas con dos recortes, entrevistas a dos y tutoriales verticales.",
+  "author": "Ejemplos de Rodaje",
+  "license": "CC0-1.0",
+  "apps": [
+    "rodaje"
+  ],
+  "items": [
+    {
+      "id": "corte-movil",
+      "kind": "safe-zones",
+      "name": "Corte móvil en 16:9",
+      "file": "elementos/corte-movil.json",
+      "description": "En una secuencia apaisada, guía el reencuadre central a 9:16 y reserva sitio para rostro y subtítulos."
+    },
+    {
+      "id": "portada-doble",
+      "kind": "safe-zones",
+      "name": "Portada doble en 9:16",
+      "file": "elementos/portada-doble.json",
+      "description": "Pon el texto en la franja común a una portada cuadrada y otra 4:5 centradas sobre el mismo vídeo."
+    },
+    {
+      "id": "entrevista-dual",
+      "kind": "safe-zones",
+      "name": "Entrevista a dos en 16:9",
+      "file": "elementos/entrevista-dual.json",
+      "description": "Dos rostros, sus rótulos y una línea de subtítulos común sin solapamientos."
+    },
+    {
+      "id": "tutorial-vertical",
+      "kind": "safe-zones",
+      "name": "Tutorial en 9:16",
+      "file": "elementos/tutorial-vertical.json",
+      "description": "Alinea una captura horizontal, la presentación y dos líneas de subtítulos en un vídeo vertical."
+    }
+  ]
+}

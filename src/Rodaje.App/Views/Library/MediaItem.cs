@@ -42,7 +42,19 @@ internal sealed partial class MediaItem(MediaRef media, bool isUsed, Subclip? su
     /// <summary>Lo que se arrastra a la línea de tiempo: el id, y el tramo si es un subclip (<see cref="Timeline.MediaDrop"/>).</summary>
     public string DragText => Timeline.MediaDrop.Format(Id, Subclip is { } s ? (s.In, s.Out) : null);
 
-    public string Name { get; } = subclip?.Name ?? media.Name;
+    private string _name = subclip?.Name ?? media.Name;
+
+    public string Name => _name;
+
+    public bool HasLocalName => !IsSubclip && Name != _source.Name;
+
+    internal void RefreshName(LibraryOrganization organization)
+    {
+        if (!IsSubclip && SetProperty(ref _name, organization.DisplayName(_source), nameof(Name)))
+        {
+            OnPropertyChanged(nameof(Tooltip));
+        }
+    }
 
     /// <summary>Duración del medio (o del subclip), para el recorrido con el ratón.</summary>
     public Time Duration { get; } = subclip?.Duration ?? media.Duration;
@@ -289,7 +301,7 @@ internal sealed partial class FolderItem(LibraryFolder folder, string summary)
 
     public string Summary { get; } = summary;
 
-    public string Tooltip { get; } = $"{folder.Name}\n{summary}\nClic: abrir. Suelta medios aquí para moverlos.";
+    public string Tooltip { get; } = $"{folder.Name}\n{summary}\nAbre con un clic o usa el clic derecho para organizar. Suelta medios aquí para moverlos.";
 }
 
 /// <summary>Un elemento de texto, efecto, transición, filtro o sonido.</summary>

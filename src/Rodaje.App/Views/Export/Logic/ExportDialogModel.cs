@@ -134,6 +134,20 @@ public sealed class ExportDialogModel
             : "";
     }
 
+    /// <summary>Indica la forma que de verdad tendrá la entrega antes de elegir un preajuste de redes.</summary>
+    public string PresetCaption(ExportPreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (preset.Settings.Video is { Width: { } w, Height: { } h }
+            && ExportGeometry.ShapeDiffers(w, h, SequenceWidth, SequenceHeight)
+            && ExportGeometry.ShapeDiffers(w, h, 16, 9))
+        {
+            return $"Salida en {ExportGeometry.AspectName(SequenceWidth, SequenceHeight)} · ver formato";
+        }
+
+        return preset.Origin == ExportPresetOrigin.User ? "Propio · " + preset.Description : preset.Description;
+    }
+
     /// <summary>«1080×2400, como la secuencia» o «1920×1080».</summary>
     public string SizeLabel((int Width, int Height) size) =>
         size == (SequenceWidth, SequenceHeight) ? $"{size.Width}×{size.Height}, como la secuencia" : $"{size.Width}×{size.Height}";

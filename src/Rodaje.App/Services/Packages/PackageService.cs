@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Rodaje.App.Services.Packages.Download;
+using Rodaje.App.Services.Translate;
 using Rodaje.Packages;
 using Rodaje.Packages.Download;
 
@@ -21,6 +22,8 @@ public sealed record PluginEntry(
     public bool CanUninstall => Installed?.CanUninstall == true;
 
     public string? InstalledVersion => Installed?.Manifest.Version.ToString();
+
+    internal bool IsBundledTranslator => Installed is { Origin: PackageOrigin.Bundled, Id: SubtitleTrackTranslation.ModuleId };
 }
 
 /// <summary>Avance de una instalación: qué se está haciendo («Paquete», «Modelo 2 de 4: …») y cuánto va de eso, de 0 a 1.</summary>
@@ -81,7 +84,7 @@ public sealed class PackageService
     /// </summary>
     public Func<string, Task>? CloseModule { get; set; }
 
-    /// <summary>Modelos que les faltan a los módulos instalados por la persona, por id de módulo.</summary>
+    /// <summary>Modelos pendientes en los módulos instalados o en el traductor incluido, por id de módulo.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<ModuleModel>> MissingModels { get; private set; } = new Dictionary<string, IReadOnlyList<ModuleModel>>();
 
     /// <summary>Lo que falta bajar para que <paramref name="moduleId"/> funcione (vacío si nada).</summary>
@@ -222,6 +225,9 @@ public sealed class PackageService
         }
     }
 
+    internal Task<InstallResult> InstallCommunityAsync(CommunityPackage package, CancellationToken token = default) =>
+        ExclusiveAsync(() => CommunityCatalog.Install(this, package, token));
+
     private Task<InstallResult> InstallCoreAsync(string path, string hash, bool allowDowngrade, bool trusted) =>
         ExclusiveAsync(() =>
         {
@@ -230,6 +236,14 @@ public sealed class PackageService
                 return _installer.Install(path, hash, allowDowngrade, allowReplace: ActiveInstances() == 1,
                     beforeCommit: m =>
                     {
+                        if (!allowDowngrade && m.Id == SubtitleTrackTranslation.ModuleId
+                            && Installed.Find(m.Id) is { Origin: PackageOrigin.Bundled } bundled
+                            && m.Version < bundled.Manifest.Version)
+                        {
+                            throw new PackageInstallException($"Rodaje incluye la versión {bundled.Manifest.Version} de «{bundled.Manifest.Name}». "
+                                + TranslatorModel.BundledInstructions(bundled.Manifest.Version.ToString()));
+                        }
+
                         if (!trusted && (m.Kind == PackageKind.Module || m.DeclaresModuleEntry))
                         {
                             throw new PackageConfirmationRequiredException(hash);
@@ -307,6 +321,12 @@ public sealed class PackageService
     /// <exception cref="OperationCanceledException">Se canceló; lo recibido queda para reanudar.</exception>
     public async Task EnsureModelsAsync(string moduleId, IProgress<InstallProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        if (Installed.Find(moduleId) is { Origin: PackageOrigin.Bundled, Id: SubtitleTrackTranslation.ModuleId } bundled
+            && MissingModelsOf(moduleId).Count > 0)
+        {
+            throw new PackageDownloadException(TranslatorModel.BundledInstructions(bundled.Manifest.Version.ToString()));
+        }
+
         if (Installed.Find(moduleId) is not { Origin: PackageOrigin.Installed, Manifest.Kind: PackageKind.Module } module)
         {
             return;
@@ -319,6 +339,7 @@ public sealed class PackageService
             {
                 ModuleModel model = models[i];
                 string stage = $"Modelo {i + 1} de {models.Count}: {model.Id} ({FormatSize(model.Size)})";
+                progress?.Report(new InstallProgress(0, $"Comprobando {model.Id} ({i + 1} de {models.Count})"));
                 IProgress<DownloadProgress>? bytes = progress is null ? null : new DirectProgress<DownloadProgress>(p => progress.Report(new InstallProgress(p.Fraction, stage)));
                 await Task.Run(() => Models.PlaceAsync(model, module.Directory, bytes, cancellationToken), cancellationToken);
             }
@@ -519,9 +540,12 @@ public sealed class PackageService
     private static Dictionary<string, IReadOnlyList<ModuleModel>> FindMissingModels(PackageScan scan)
     {
         var missing = new Dictionary<string, IReadOnlyList<ModuleModel>>(StringComparer.Ordinal);
-        foreach (InstalledPackage module in scan.Packages.Where(p => p is { Origin: PackageOrigin.Installed, Manifest.Kind: PackageKind.Module }))
+        foreach (InstalledPackage module in scan.Packages.Where(p => p.Manifest.Kind == PackageKind.Module))
         {
-            ModuleModel[] absent = [.. ModuleModels.Read(Path.Combine(module.Directory, PackageManifest.FileName)).Where(m => !m.IsPresentIn(module.Directory))];
+            bool bundled = module.Origin == PackageOrigin.Bundled && module.Id == SubtitleTrackTranslation.ModuleId;
+            if (!bundled && module.Origin != PackageOrigin.Installed) continue;
+            ModuleModel[] absent = [.. ModuleModels.Read(Path.Combine(module.Directory, PackageManifest.FileName))
+                .Where(m => bundled ? TranslatorModel.MissingInBundle(module.Directory, m) : !m.IsPresentIn(module.Directory))];
             if (absent.Length > 0)
             {
                 missing[module.Id] = absent;

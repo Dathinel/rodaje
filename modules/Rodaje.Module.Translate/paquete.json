@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
   "id": "modulo-traducir",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "kind": "module",
   "name": "Traducir subtítulos",
-  "description": "Traduce una pista de subtítulos a otro idioma conservando los tiempos (Qwen3-4B-Instruct-2507) en la GPU por Vulkan o en la CPU.",
+  "description": "Traduce subtítulos conservando los tiempos y ordena fragmentos por interés para el montaje. Usa Qwen3-4B-Instruct-2507 en el equipo con Vulkan o CPU.",
   "author": "Dathinel",
   "license": "GPL-3.0-only",
   "repository": "https://github.com/Dathinel/modulo-traducir",
@@ -12,7 +12,7 @@
   "module": {
     "entry": "Rodaje.Module.Translate.exe",
     "protocol": 1,
-    "functions": ["traducir"],
+    "functions": ["traducir", "ordenar-fragmentos"],
     "runtime": "vulkan",
     "vramMb": 3000,
     "models": [

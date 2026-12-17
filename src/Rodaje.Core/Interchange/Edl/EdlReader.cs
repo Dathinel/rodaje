@@ -73,7 +73,7 @@ public static class EdlReader
             rate ??= Rational.Fps25;
             if (line.StartsWith('*'))
             {
-                Comment(line.TrimStart('*').Trim(), last, rate.Value, report);
+                Comment(line.TrimStart('*').Trim(), last, rate.Value, list.DropFrame, report);
                 continue;
             }
 
@@ -180,13 +180,7 @@ public static class EdlReader
         {
             string value = parts[next + i];
 
-            // Con «FCM: DROP FRAME» un TC escrito con «:» también es drop frame (muchos programas no ponen el «;»).
-            if (dropFrame && SmpteTimecode.CanDropFrame(rate) && value.Length == 11 && value[8] == ':')
-            {
-                value = value[..8] + ";" + value[9..];
-            }
-
-            if (!SmpteTimecode.TryParse(value, rate, out SmpteTimecode parsed))
+            if (!TryTimecode(value, rate, dropFrame, out SmpteTimecode parsed))
             {
                 report.Add(IssueSeverity.Lost, IssueKind.Rounding, $"Línea {lineNumber}: código de tiempo «{value}» que no vale a {rate}.", parts[1]);
                 return null;
@@ -215,7 +209,18 @@ public static class EdlReader
         };
     }
 
-    private static void Comment(string comment, EdlEvent? last, Rational rate, InterchangeReport report)
+    // Algunos editores escriben «:» incluso con FCM DROP FRAME. El evento y su LOC necesitan la misma base.
+    private static bool TryTimecode(string value, Rational rate, bool dropFrame, out SmpteTimecode parsed)
+    {
+        if (dropFrame && SmpteTimecode.CanDropFrame(rate) && value.Length == 11 && value[8] == ':')
+        {
+            value = value[..8] + ";" + value[9..];
+        }
+
+        return SmpteTimecode.TryParse(value, rate, out parsed);
+    }
+
+    private static void Comment(string comment, EdlEvent? last, Rational rate, bool dropFrame, InterchangeReport report)
     {
         if (last is null)
         {
@@ -233,7 +238,8 @@ public static class EdlReader
         else if (Value(comment, "LOC:") is { } loc)
         {
             string[] parts = loc.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 1 && (SmpteTimecode.TryParse(parts[0], rate, out SmpteTimecode at) || SmpteTimecode.TryParse(parts[0].Replace(';', ':'), rate, out at)))
+            if (parts.Length >= 1 && (TryTimecode(parts[0], rate, dropFrame, out SmpteTimecode at)
+                || (!dropFrame && SmpteTimecode.TryParse(parts[0].Replace(';', ':'), rate, out at))))
             {
                 last.Markers.Add((at.Frame, parts.Length == 3 ? parts[2].Trim() : ""));
             }

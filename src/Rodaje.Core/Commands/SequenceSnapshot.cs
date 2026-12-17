@@ -114,7 +114,8 @@ public sealed class SequenceSnapshot
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
-        return a.Id == b.Id && a.Time == b.Time && a.Name == b.Name && a.Color == b.Color && a.Note == b.Note;
+        return a.Id == b.Id && a.Time == b.Time && a.Name == b.Name && a.Color == b.Color && a.Note == b.Note
+            && a.ReviewAuthor == b.ReviewAuthor && a.ReviewResolved == b.ReviewResolved;
     }
 
     public static bool RegionEquals(Region a, Region b)

@@ -113,17 +113,31 @@ public sealed class RenderCacheJobTests(ITestOutputHelper output) : IDisposable
     {
         Project project = Scene();
         var store = Store();
-        var job = new RenderCacheJob(project, "sec", 0, 48, Keys(project, 0, 48), store, Options(warp), _ => true);
+        var pause = new ExportPauseToken();
+        int deliveries = 0;
+        long requested = 0;
+        var options = Options(warp) with
+        {
+            // ReadbackAndPipe termina en el hilo de exportación tras escribir y contar cada cuadro.
+            // Si esperamos a que despierte la prueba, ya podrían haberse entregado los 48.
+            Measure = (phase, _) =>
+            {
+                if (phase == "ReadbackAndPipe" && ++deliveries == 2)
+                {
+                    Interlocked.Exchange(ref requested, Stopwatch.GetTimestamp());
+                    pause.Pause();
+                }
+            },
+        };
+        var job = new RenderCacheJob(project, "sec", 0, 48, Keys(project, 0, 48), store, options, _ => true, pause);
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         Task<RenderCacheFragment?> running = job.RunAsync(cancel.Token);
         try
         {
-            await WaitUntilAsync(() => job.Export is { FramesWritten: >= 2 }, running);
-            long requested = Stopwatch.GetTimestamp();
-            job.Pause.Pause();
             await WaitUntilAsync(() => job.Pause.IsWaiting, running);
-            TimeSpan latency = Stopwatch.GetElapsedTime(requested, job.Pause.WaitingTimestamp);
+            TimeSpan latency = Stopwatch.GetElapsedTime(Interlocked.Read(ref requested), job.Pause.WaitingTimestamp);
             long stopped = job.Export!.FramesWritten;
+            Assert.Equal(2, stopped);
             output.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Pausa 1920×1080 {(warp ? "WARP" : "GPU")}, con decodificación: {latency.TotalMilliseconds:0.000} ms; detenida tras {stopped} cuadros."));
             Assert.True(latency <= TimeSpan.FromMilliseconds(100), $"Pausa: {latency.TotalMilliseconds:0.000} ms.");

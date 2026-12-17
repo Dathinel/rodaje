@@ -19,9 +19,9 @@ using Xunit.Abstractions;
 namespace Rodaje.App.Tests.Effects;
 
 /// <summary>
-/// Los paquetes de contenido reales (<c>..\Complementos\rodaje-filtros</c> y <c>rodaje-transiciones</c>), empaquetados
-/// con su <c>empaquetar.ps1</c>, instalados en un perfil temporal y aplicados desde la biblioteca como lo hace la app;
-/// el resultado se compone con FFmpeg, D3D11VA y el render real y se comprueba leyendo los píxeles.
+/// Los paquetes de contenido reales de filtros y transiciones, publicados o empaquetados desde sus repositorios,
+/// instalados en un perfil temporal y aplicados desde la biblioteca como lo hace la app.
+/// El resultado se compone con FFmpeg, D3D11VA y el render real y se comprueba leyendo los píxeles.
 /// </summary>
 public sealed class PackageContentEndToEndTests(ITestOutputHelper output) : IDisposable
 {
@@ -43,16 +43,21 @@ public sealed class PackageContentEndToEndTests(ITestOutputHelper output) : IDis
     private void LookAndTransition()
     {
         string media = TestMediaGenerator.CreateDefault()!.GetOrCreate(Spec).Path;
-        string[] archives = [Pack(Filters), Pack(Transitions)];
+        (string Id, string Path)[] archives = [(Filters, ArchiveFor(Filters)), (Transitions, ArchiveFor(Transitions))];
         string projectPath = Path.Combine(_folder.Path, "proyecto.rodaje");
         ProjectSerializer.Save(BuildProject(media), projectPath);
 
         UiThread.Run(async () =>
         {
             var packages = new PackageService(PackageLocations.Under(Path.Combine(_folder.Path, "datos", "complementos")), PackageService.LoadBundledCatalog());
-            foreach (string archive in archives)
+            foreach ((string id, string archive) in archives)
             {
-                Assert.Equal(InstallOutcome.Installed, (await packages.InstallFromFileAsync(archive)).Outcome);
+                InstallResult installed = await packages.InstallFromFileAsync(archive);
+                Assert.Equal(InstallOutcome.Installed, installed.Outcome);
+                Assert.Equal(id, installed.Package.Id);
+                Assert.Equal(PackageKind.Content, installed.Package.Manifest.Kind);
+                Assert.False(installed.Package.Manifest.DeclaresModuleEntry);
+                output.WriteLine($"Instalado {Path.GetFileName(archive)}");
             }
 
             var notices = new List<EditorNotification>();
@@ -229,9 +234,16 @@ public sealed class PackageContentEndToEndTests(ITestOutputHelper output) : IDis
         return result;
     }
 
-    /// <summary>Arma el <c>.paquete</c> con el <c>empaquetar.ps1</c> del repositorio de contenido, en una carpeta temporal.</summary>
-    private string Pack(string id)
+    /// <summary>Usa un único archivo por paquete. Si se indicó una carpeta, nunca ejecuta los scripts de empaquetado.</summary>
+    private string ArchiveFor(string id)
     {
+        string pattern = $"{id}-*{PackageManifest.FileExtension}";
+        if (ContentFactAttribute.ArchiveRoot is { } root)
+        {
+            output.WriteLine($"Buscando un único archivo {pattern} en «{root}».");
+            return Assert.Single(Directory.GetFiles(root, pattern, SearchOption.TopDirectoryOnly));
+        }
+
         string script = Path.Combine(ContentFactAttribute.ContentRoot!, id, "empaquetar.ps1");
         string destination = Path.Combine(_folder.Path, "dist");
         using var process = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Salida", destination])
@@ -242,12 +254,13 @@ public sealed class PackageContentEndToEndTests(ITestOutputHelper output) : IDis
         })!;
         string log = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
         Assert.True(process.WaitForExit(120_000) && process.ExitCode == 0, $"empaquetar.ps1 de {id} falló: {log}");
-        return Assert.Single(Directory.GetFiles(destination, $"{id}-*{PackageManifest.FileExtension}"));
+        return Assert.Single(Directory.GetFiles(destination, pattern));
     }
 }
 
 /// <summary>
-/// Necesita la GPU y FFmpeg (como <see cref="HardwareFactAttribute"/>) y los repositorios de contenido clonados en una
+/// Necesita la GPU y FFmpeg (como <see cref="HardwareFactAttribute"/>). <c>RODAJE_PAQUETES_CONTENIDO</c> puede señalar
+/// una carpeta con los dos archivos publicados. Sin ella se usan los repositorios de contenido clonados en una
 /// carpeta <c>Complementos</c> por encima del repositorio (o en <c>RODAJE_COMPLEMENTOS</c>).
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
@@ -257,9 +270,12 @@ public sealed class ContentFactAttribute : FactAttribute
         Skip = Rodaje.TestMedia.Skip.First(
             Rodaje.TestMedia.Skip.HardwareDecoding,
             Rodaje.TestMedia.Skip.Encoders([VideoCodec.H264]),
-            ContentRoot is null ? "Faltan los repositorios de contenido (Complementos\\rodaje-filtros y rodaje-transiciones)." : null);
+            ArchiveRoot is null && ContentRoot is null ? "Faltan los repositorios de contenido (Complementos\\rodaje-filtros y rodaje-transiciones)." : null);
 
-    public static string? ContentRoot { get; } = FindContentRoot();
+    // Una ruta explícita inválida debe fallar la prueba, incluso si también hay repositorios locales.
+    internal static string? ArchiveRoot { get; } = Environment.GetEnvironmentVariable("RODAJE_PAQUETES_CONTENIDO") is { Length: > 0 } root ? root : null;
+
+    public static string? ContentRoot { get; } = ArchiveRoot is null ? FindContentRoot() : null;
 
     private static string? FindContentRoot()
     {

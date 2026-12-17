@@ -200,6 +200,31 @@ public class TransitionTimingTests
     }
 
     [Fact]
+    public void Batch_checks_every_track_before_editing_and_limits_neighbours_left_to_right()
+    {
+        (Project project, UndoStack stack) = NewStack();
+        string first = Add(stack, "clip-1", 0.5);
+        string second = Add(stack, "clip-5", 0.5);
+        stack.Execute(Edits.SetTransitionAlignment(SequenceId, first, TransitionAlignment.After));
+        stack.Execute(Edits.SetTransitionAlignment(SequenceId, second, TransitionAlignment.Before));
+        Track audio = Seq(project).AudioTracks[0];
+        audio.Clips.Add(new Clip { Id = "clip-7", MediaId = "media-1", SourceIn = S(5), SourceOut = S(8), Start = S(5) });
+        string third = Add(stack, "clip-4", 0.5, BuiltInTransitions.AudioPower);
+
+        var ctx = new EditContext(project, Seq(project), new SequentialIdGenerator());
+        audio.Locked = true;
+        string before = Dump(project);
+        Assert.Throws<EditException>(() => TransitionEdits.SetDurations(ctx, [first, third], S(0.1)));
+        Assert.Throws<EditException>(() => TransitionEdits.SetDurations(ctx, [first, "ausente"], S(0.1)));
+        Assert.Equal(before, Dump(project));
+        audio.Locked = false;
+
+        RoundTrip(stack, Edits.SetTransitionDurations(SequenceId, [second, third, first, first], S(1.5)));
+        Assert.Equal([S(1.5), S(0.5)], V1(project).Transitions.Select(t => t.Duration));
+        Assert.Equal(S(1.5), Assert.Single(Seq(project).AudioTracks[0].Transitions).Duration);
+    }
+
+    [Fact]
     public void Audio_transitions_only_go_on_audio_tracks()
     {
         (Project project, UndoStack stack) = NewStack();

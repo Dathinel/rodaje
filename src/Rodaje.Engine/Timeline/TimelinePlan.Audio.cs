@@ -40,13 +40,13 @@ internal sealed partial class TimelinePlan
             List<Clip> included = [.. Ordered(track).Where(c => c.Enabled && c.Duration > Time.Zero && (c.IsCompound
                 ? depth < ModelValidator.MaxCompoundDepth && project.FindSequence(c.SequenceId!) is not null
                 : c.Generator is null && media.TryGetValue(c.MediaId, out MediaRef? m) && m.HasAudio))];
-            List<Cut> cuts = Cuts(track, included);
-            var clips = new List<AudioClipPlan>();
+            Cuts? cuts = track.Transitions.Count == 0 ? null : new Cuts(track, included);
+            var clips = new List<AudioClipPlan>(included.Count);
             for (int c = 0; c < included.Count; c++)
             {
                 Clip clip = included[c];
-                Cut? entering = cuts.Find(x => x.To == c);
-                Cut? leaving = cuts.Find(x => x.From == c);
+                Cut? entering = cuts?.Entering(c);
+                Cut? leaving = cuts?.Leaving(c);
                 (Time extendBefore, Time extendAfter) = _extend.GetValueOrDefault(clip);
                 Time before = (entering?.Before ?? Time.Zero) + extendBefore;
                 Time after = (leaving?.After ?? Time.Zero) + extendAfter;
@@ -74,7 +74,7 @@ internal sealed partial class TimelinePlan
                     Gain(clip, entering, leaving), Retime(clip), AudioEffects(clip.Effects)) { Automation = Automation(clip.Effects, Time.Zero) });
             }
 
-            return new AudioTrackPlan(track.Id, JoinSplitPieces(clips, included, cuts), AudioEffects(track.Effects))
+            return new AudioTrackPlan(track.Id, JoinSplitPieces(clips, cuts), AudioEffects(track.Effects))
             {
                 Automation = Automation(track.Effects, offset),
                 Fader = Fader(track.Effects, offset),
@@ -135,7 +135,7 @@ internal sealed partial class TimelinePlan
     /// Los trozos seguidos de un clip dividido (sin transición entre medias, mismo medio y mismo tono) comparten el mapeo
     /// de todos juntos, así el lector pasa de uno a otro sin rehacer nada y suena igual que el clip entero.
     /// </summary>
-    private static List<AudioClipPlan> JoinSplitPieces(List<AudioClipPlan> clips, List<Clip> included, List<Cut> cuts)
+    private static List<AudioClipPlan> JoinSplitPieces(List<AudioClipPlan> clips, Cuts? cuts)
     {
         int start = 0;
         while (start < clips.Count)
@@ -144,7 +144,7 @@ internal sealed partial class TimelinePlan
             ClipTimeMap? course = clips[start].Retime?.Map;
             while (course is not null && end < clips.Count && clips[end].Retime is { } next
                 && clips[end].Source == clips[start].Source && next.PreservePitch == clips[start].Retime!.PreservePitch
-                && !cuts.Exists(c => included[c.From].Id == clips[end - 1].ClipId)
+                && cuts?.Leaves(clips[end - 1].ClipId) != true
                 && course.Join(next.Map) is { } joined)
             {
                 course = joined;

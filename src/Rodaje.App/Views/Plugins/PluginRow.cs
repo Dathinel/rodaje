@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Rodaje.App.Services.Packages;
+using Rodaje.App.Views.Plugins.Logic;
 using Rodaje.Packages;
 
 namespace Rodaje.App.Views.Plugins;
@@ -44,23 +45,42 @@ internal sealed partial class PluginRow(PluginEntry entry, IPackageDownloader do
 
     public PluginEntry Entry { get; } = entry;
 
+    public PluginGuide Guide { get; } = new(entry, hasUpdate, missingModelBytes);
+
+    public Visibility LocationVisibility => Guide.Location.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility DetailVisibility => Entry.IsInstalled ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility RowVisibility { get; private set; } = Visibility.Visible;
+
+    public bool ApplyFilter(PluginFilter filter, string[] words)
+    {
+        bool show = Guide.Matches(filter, words);
+        Visibility next = show ? Visibility.Visible : Visibility.Collapsed;
+        if (RowVisibility != next)
+        {
+            RowVisibility = next;
+            _notices.Raise(this, nameof(RowVisibility));
+        }
+        return show;
+    }
+
     public string Name { get; } = entry.Name;
 
     public string Description { get; } = entry.Description;
 
     public string Glyph { get; } = entry.Kind == PackageKind.Module ? "\uE945" : "\uE7B8";
 
-    public string State { get; } = entry.Installed switch
-    {
-        null => "No instalado",
-        { Origin: PackageOrigin.Bundled } installed => $"Incluido · {installed.Manifest.Version}",
-        { } installed when missingModelBytes > 0 => $"Instalado · {installed.Manifest.Version} · faltan modelos ({PackageService.FormatSize(missingModelBytes)})",
-        { } installed => $"Instalado · {installed.Manifest.Version}",
-    };
+    public string State { get; } = entry.Installed is not { } installed ? "No instalado"
+        : $"{(installed.Origin == PackageOrigin.Bundled ? "Incluido" : "Instalado")} · {installed.Manifest.Version}"
+          + (missingModelBytes > 0 ? $" · faltan modelos ({PackageService.FormatSize(missingModelBytes)})" : "")
+          + (hasUpdate ? " · actualización disponible" : "");
 
     public string WorksIn { get; } = "Funciona en: " + string.Join(", ", entry.WorksIn);
 
-    public string Contents { get; } = entry.Installed is { } p ? PluginActions.Describe(p.Manifest) : "";
+    public string Contents { get; } = entry.Installed is { } p
+        ? p.Manifest.Module is null ? $"Ver {PluginActions.Describe(p.Manifest)}" : "Ver funciones"
+        : "";
 
     public Uri? Repository { get; } = entry.Repository;
 
@@ -71,7 +91,8 @@ internal sealed partial class PluginRow(PluginEntry entry, IPackageDownloader do
     public Visibility InstallVisibility { get; } =
         (entry.Catalog is not null && (!entry.IsInstalled || hasUpdate)) || missingModelBytes > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    public string InstallText { get; } = hasUpdate ? "Actualizar" : missingModelBytes > 0 ? "Bajar modelos" : "Instalar";
+    public string InstallText { get; } = entry.IsBundledTranslator && missingModelBytes > 0 ? "Instalar desde archivo…"
+        : hasUpdate ? "Actualizar" : missingModelBytes > 0 ? "Bajar modelos" : "Instalar";
 
     private readonly bool _canDownloadAlone = missingModelBytes > 0 && !hasUpdate || downloader.IsAvailable;
 
@@ -80,7 +101,9 @@ internal sealed partial class PluginRow(PluginEntry entry, IPackageDownloader do
     /// <summary>Actualizar reemplaza archivos que otra instancia puede tener abiertos: espera a que se cierre.</summary>
     public bool CanDownload => CanUninstallNow ? _canDownloadAlone : _canDownloadWithOthers;
 
-    public string InstallTooltip { get; } = missingModelBytes > 0 && !hasUpdate ? "Descargar sus modelos (Hugging Face o las releases del proyecto), comprobar su hash y dejarlos en la carpeta del módulo"
+    public string InstallTooltip { get; } = entry.IsBundledTranslator && missingModelBytes > 0
+        ? $"Instalar modulo-traducir-{entry.InstalledVersion}.paquete en tu perfil para poder bajar Qwen"
+        : missingModelBytes > 0 && !hasUpdate ? "Descargar sus modelos (Hugging Face o las releases del proyecto), comprobar su hash y dejarlos en la carpeta del módulo"
         : !downloader.IsAvailable ? downloader.UnavailableReason ?? ""
         : hasUpdate ? "Descargar la versión nueva desde GitHub, comprobar su firma y su hash, y reemplazar la instalada"
         : "Descargar desde GitHub, comprobar su firma y su hash, e instalar";

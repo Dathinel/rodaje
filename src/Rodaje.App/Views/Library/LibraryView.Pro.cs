@@ -40,12 +40,14 @@ internal sealed partial class LibraryView
     private readonly MenuFlyoutSubItem _ratingItem = new() { Text = "Valoración", Icon = new FontIcon { Glyph = "" } };
     private readonly MenuFlyoutItem _rejectItem = new() { Text = "Rechazar", Icon = new FontIcon { Glyph = "" } };
     private readonly MenuFlyoutItem _tagsItem = new() { Text = "Etiquetas…", Icon = new FontIcon { Glyph = "" } };
+    private readonly MenuFlyoutItem _renameItem = new() { Text = "Renombrar…", Icon = new FontIcon { Glyph = "\uE8AC" }, KeyboardAcceleratorTextOverride = "F2" };
+    private readonly MenuFlyoutItem _restoreNameItem = new() { Text = "Restaurar nombre original", Icon = new FontIcon { Glyph = "\uE7A7" } };
     private readonly MenuFlyoutItem _subclipItem = new() { Text = "Crear subclip con las marcas del origen", Icon = new FontIcon { Glyph = "" } };
     private readonly MenuFlyoutItem _removeSubclipItem = new() { Text = "Quitar el subclip", Icon = new FontIcon { Glyph = "" } };
     private readonly MenuFlyoutItem _relinkItem = new() { Text = "Volver a enlazar…", Icon = new FontIcon { Glyph = "" } };
     private readonly MenuFlyoutItem _multicamItem = new() { Text = "Crear multicámara con la selección", Icon = new FontIcon { Glyph = "" } };
 
-    private LibraryQuery Query() => new(_folderId, SearchBox.Text ?? "", _kind, FavoritesToggle.IsChecked == true, _minRating, _mark, _tag, _hideRejected, _collectionId);
+    private LibraryQuery Query() => new(_folderId, SearchBox.Text ?? "", _kind, FavoritesToggle.IsChecked == true, _minRating, _mark, _tag, _hideRejected, _collectionId, _allFolders);
 
     /// <summary>Agrega al menú del medio lo profesional; se llama una vez desde el constructor.</summary>
     private void AddProMenuItems()
@@ -65,6 +67,20 @@ internal sealed partial class LibraryView
             ForTargets(id => _organization.SetMark(id, reject ? MediaMark.Rejected : MediaMark.None));
         });
         _tagsItem.Click += (_, _) => UiTask.Run(EditTagsAsync());
+        _renameItem.Click += (_, _) =>
+        {
+            if (_menuTarget is { } item)
+            {
+                DispatcherQueue.RunAfterEvent(() => UiTask.Run(RenameMediaAsync(item)));
+            }
+        };
+        _restoreNameItem.Click += (_, _) =>
+        {
+            if (_menuTarget is { } item)
+            {
+                DispatcherQueue.RunAfterEvent(() => UpdateMediaName(item, null));
+            }
+        };
         _subclipItem.Click += (_, _) => UiTask.Run(CreateSubclipAsync());
         _removeSubclipItem.Click += (_, _) => DispatcherQueue.RunAfterEvent(() =>
         {
@@ -78,6 +94,8 @@ internal sealed partial class LibraryView
         _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_moveItem), _ratingItem);
         _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_moveItem), _rejectItem);
         _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_moveItem), _tagsItem);
+        _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_favoriteItem), _renameItem);
+        _mediaMenu.Items.Insert(_mediaMenu.Items.IndexOf(_favoriteItem), _restoreNameItem);
         _mediaMenu.Items.Add(new MenuFlyoutSeparator());
         _mediaMenu.Items.Add(_subclipItem);
         _mediaMenu.Items.Add(_removeSubclipItem);
@@ -94,6 +112,8 @@ internal sealed partial class LibraryView
             radio.IsChecked = radio.Tag is int value && value == rating;
         }
 
+        _renameItem.Text = item.IsSubclip ? "Renombrar subclip…" : "Renombrar en la biblioteca…";
+        _restoreNameItem.Visibility = item.HasLocalName ? Visibility.Visible : Visibility.Collapsed;
         _rejectItem.Text = _organization.MarkOf(item.Id) == MediaMark.Rejected ? "Quitar el rechazo" : "Rechazar";
         EditorSession? session = _services?.Session;
         _subclipItem.IsEnabled = session?.SourceMediaId == item.Id && session.SourceIn is not null && session.SourceOut is not null;
@@ -147,9 +167,7 @@ internal sealed partial class LibraryView
     {
         foreach (MediaItem item in _allMedia.Concat(_subclipItems.Values))
         {
-            item.IsFavorite = _organization.IsFavorite(item.Id);
-            item.SetMarks(_organization.RatingOf(item.Id), _organization.MarkOf(item.Id), _organization.TagsOf(item.Id), _offline.Contains(item.Id),
-                _duplicates.GetValueOrDefault(item.Id, ""));
+            RefreshItem(item);
         }
 
         if (_services is not null)
@@ -160,12 +178,21 @@ internal sealed partial class LibraryView
 
     private readonly Dictionary<string, MediaItem> _subclipItems = new(StringComparer.Ordinal);
 
+    private void RefreshItem(MediaItem item)
+    {
+        item.RefreshName(_organization);
+        item.IsFavorite = _organization.IsFavorite(item.Id);
+        item.SetMarks(_organization.RatingOf(item.Id), _organization.MarkOf(item.Id), _organization.TagsOf(item.Id), _offline.Contains(item.Id),
+            _duplicates.GetValueOrDefault(item.Id, ""));
+    }
+
     /// <summary>La ficha de un subclip (se reutiliza mientras el subclip no cambie).</summary>
     private MediaItem SubclipItem(Subclip subclip, MediaRef media)
     {
         if (!_subclipItems.TryGetValue(subclip.Id, out MediaItem? item) || item.Subclip != subclip)
         {
             item = new MediaItem(media, isUsed: true, subclip);
+            RefreshItem(item);
             _subclipItems[subclip.Id] = item;
         }
 
@@ -176,11 +203,12 @@ internal sealed partial class LibraryView
     private List<MediaFacts> Facts(Project project)
     {
         var facts = new List<MediaFacts>(project.Media.Count);
+        var subclips = new SubclipsByMedia(_organization.Subclips);
         foreach (MediaRef media in project.Media)
         {
             _itemsById.TryGetValue(media.Id, out MediaItem? item);
             string? codecs = item is { CodecsKnown: true, CodecsFailed: false } ? item.Codecs : null;
-            facts.Add(new MediaFacts(media, _organization, codecs, item?.Camera, item?.Created, _offline.Contains(media.Id), item?.IsUsed ?? false));
+            facts.Add(new MediaFacts(media, _organization, codecs, item?.Camera, item?.Created, _offline.Contains(media.Id), item?.IsUsed ?? false, subclips));
         }
 
         return facts;
@@ -189,10 +217,12 @@ internal sealed partial class LibraryView
     /// <summary>Las fichas que se ven: los medios filtrados y, tras cada uno, sus subclips.</summary>
     private List<MediaItem> VisibleItems(Project project, LibraryQuery query)
     {
-        IReadOnlyList<MediaFacts> shown = LibraryFilter.Apply(Facts(project), _organization, query, DateTimeOffset.Now);
+        IEnumerable<MediaRef> shown = query.CollectionId is not null || !string.IsNullOrWhiteSpace(query.Text)
+            ? LibraryFilter.Apply(Facts(project), _organization, query, DateTimeOffset.Now).Select(f => f.Media)
+            : LibraryFilter.Apply(project.Media, _organization, query);
         // Los subclips se agrupan por medio una vez por lista, no se filtran por cada medio visible.
-        List<MediaItem> items = SubclipsByMedia.Interleave(shown, facts => facts.Media.Id, _organization.Subclips,
-            facts => _itemsById.GetValueOrDefault(facts.Media.Id), (subclip, facts) => SubclipItem(subclip, facts.Media));
+        List<MediaItem> items = SubclipsByMedia.Interleave(shown, media => media.Id, _organization.Subclips,
+            media => _itemsById.GetValueOrDefault(media.Id), SubclipItem);
 
         foreach (string stale in _subclipItems.Keys.Where(id => _organization.FindSubclip(id) is null).ToList())
         {
@@ -259,22 +289,19 @@ internal sealed partial class LibraryView
         }
 
         collections.Items.Add(new MenuFlyoutSeparator());
-        var save = new MenuFlyoutItem { Text = "Guardar estos filtros como colección…", IsEnabled = Query().HasFilters || !string.IsNullOrWhiteSpace(SearchBox.Text) };
+        var save = new MenuFlyoutItem { Text = "Guardar estos filtros como colección…", IsEnabled = CanSaveCollection() };
         save.Click += (_, _) => UiTask.Run(SaveCollectionAsync());
         collections.Items.Add(save);
         if (_organization.FindCollection(_collectionId) is { } open)
         {
+            collections.Items.Add(MenuItem("Renombrar colección…", "\uE8AC", (_, _) => UiTask.Run(RenameCollectionAsync(open.Id))));
             var delete = new MenuFlyoutItem { Text = $"Borrar «{open.Name}»" };
             delete.Click += (_, _) => UiTask.Run(DeleteCollectionAsync(open.Id));
             collections.Items.Add(delete);
         }
 
-        var clear = new MenuFlyoutItem { Text = "Quitar todos los filtros", IsEnabled = Query().HasFilters || _collectionId is not null };
-        clear.Click += (_, _) =>
-        {
-            (_kind, _minRating, _mark, _tag, _hideRejected, _collectionId) = (LibraryKind.All, 0, null, null, false, null);
-            FiltersChanged();
-        };
+        var clear = new MenuFlyoutItem { Text = "Quitar todos los filtros", IsEnabled = CanClearFilters() };
+        clear.Click += (_, _) => ClearLibraryFilters();
 
         menu.Items.Add(kinds);
         menu.Items.Add(ratings);
@@ -315,8 +342,23 @@ internal sealed partial class LibraryView
                 _collectionId = null;
             }
 
-            OrganizationChanged();
+            SaveOrganization();
+            FiltersChanged();
         }
+    }
+
+    private bool CanSaveCollection() => _organization.FindCollection(_collectionId) is not { MatchAll: false }
+        && (Query().HasFilters || !string.IsNullOrWhiteSpace(SearchBox.Text) || FavoritesToggle.IsChecked == true);
+
+    private bool CanClearFilters() => Query().HasFilters || _collectionId is not null || _allFolders
+        || !string.IsNullOrWhiteSpace(SearchBox.Text) || FavoritesToggle.IsChecked == true;
+
+    private void ClearLibraryFilters(string? collectionId = null, bool allFolders = false)
+    {
+        (_kind, _minRating, _mark, _tag, _hideRejected, _collectionId, _allFolders) = (LibraryKind.All, 0, null, null, false, collectionId, allFolders);
+        FavoritesToggle.IsChecked = false;
+        SearchBox.Text = "";
+        FiltersChanged();
     }
 
     private void FiltersChanged()
@@ -342,44 +384,59 @@ internal sealed partial class LibraryView
     /// <summary>Guarda los filtros y la búsqueda actuales como una colección inteligente con nombre.</summary>
     private async Task SaveCollectionAsync()
     {
-        string? name = await AskTextAsync("Colección inteligente nueva", "Nombre", "Colección", "Guardar");
-        if (name is null)
+        LibraryOrganization organization = _organization;
+        LibraryQuery query = Query();
+        string? name = await AskNameAsync("Colección inteligente nueva", "Nombre", "Colección", "Guardar");
+        if (name is null || !ReferenceEquals(organization, _organization))
         {
             return;
         }
 
-        var rules = new List<SmartRule>();
-        LibraryQuery query = Query();
-        if (!string.IsNullOrWhiteSpace(query.Text))
+        SmartBin saved = organization.SaveCollection(SmartBin.FromFilters(name, query, organization));
+        SaveOrganization();
+        ShowCollection(saved.Id);
+    }
+
+    private async Task RenameCollectionAsync(string id)
+    {
+        LibraryOrganization organization = _organization;
+        if (organization.FindCollection(id) is not { } bin)
         {
-            rules.Add(new SmartRule(SmartField.Text, query.Text.Trim()));
+            return;
         }
 
-        if (query.Kind != LibraryKind.All)
+        string? name = await AskNameAsync("Renombrar colección", "Nombre", bin.Name, "Guardar");
+        if (name is not null && ReferenceEquals(organization, _organization) && organization.FindCollection(id) == bin)
         {
-            rules.Add(new SmartRule(SmartField.Kind, query.Kind.ToString()));
+            organization.SaveCollection(bin with { Name = name });
+            SaveOrganization();
+            FiltersChanged();
+        }
+    }
+
+    internal async Task RenameMediaAsync(MediaItem item)
+    {
+        LibraryOrganization organization = _organization;
+        string? name = await AskNameAsync(item.IsSubclip ? "Renombrar subclip" : "Renombrar en la biblioteca",
+            item.IsSubclip ? "Nombre del tramo" : "Nombre local. El archivo conserva su nombre.", item.Name, "Guardar");
+        if (name is not null && ReferenceEquals(organization, _organization))
+        {
+            UpdateMediaName(item, name);
+        }
+    }
+
+    private void UpdateMediaName(MediaItem item, string? name)
+    {
+        if (_services?.Session.Project.Media.FirstOrDefault(m => m.Id == item.Id) is not { } media)
+        {
+            return;
         }
 
-        if (query.MinRating > 0)
+        bool changed = item.Subclip is { } subclip ? _organization.RenameSubclip(subclip.Id, name) : _organization.SetDisplayName(media, name);
+        if (changed)
         {
-            rules.Add(new SmartRule(SmartField.MinRating, query.MinRating.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            OrganizationChanged();
         }
-
-        if (query.Mark is { } mark)
-        {
-            rules.Add(new SmartRule(SmartField.Mark, mark.ToString()));
-        }
-
-        if (query.Tag is { } tag)
-        {
-            rules.Add(new SmartRule(SmartField.Tag, tag));
-        }
-
-        SmartBin saved = _organization.SaveCollection(new SmartBin("", name, rules));
-        (_kind, _minRating, _mark, _tag, _collectionId) = (LibraryKind.All, 0, null, null, saved.Id);
-        SearchBox.Text = "";
-        OrganizationChanged();
-        FiltersChanged();
     }
 
     private async Task EditTagsAsync()
@@ -405,8 +462,9 @@ internal sealed partial class LibraryView
             return;
         }
 
-        string? name = await AskTextAsync("Subclip nuevo", "Nombre", $"{item.Name} ({Rodaje.Engine.Presentation.Timecode.Format(a)})", "Crear");
-        if (name is not null && b > a)
+        LibraryOrganization organization = _organization;
+        string? name = await AskNameAsync("Subclip nuevo", "Nombre", $"{item.Name} ({Rodaje.Engine.Presentation.Timecode.Format(a)})", "Crear");
+        if (name is not null && b > a && ReferenceEquals(organization, _organization))
         {
             _organization.AddSubclip(item.Id, name, a, b);
             OrganizationChanged();
@@ -598,11 +656,17 @@ internal sealed partial class LibraryView
             return;
         }
 
-        MulticamGroup group = _organization.AddMulticam($"Multicámara {_organization.Multicams.Count + 1}", [.. synced.Select(a => new MulticamAngleEntry(a.MediaId, a.Offset))]);
-        OrganizationChanged();
+        MulticamGroup group = AddSyncedMulticam(synced);
         session.AppendToTimeline(synced[0].MediaId);
         string detail = string.Join(", ", synced.Select((a, i) => $"{i + 1}: «{angles.First(m => m.Id == a.MediaId).Name}» {Rodaje.App.Services.Titles.ClipLabels.FrameShift(a.Offset, session.Sequence.FrameRate)}"));
         session.Notify(NotificationSeverity.Success, $"«{group.Name}» lista", $"Pulsa 1 a {synced.Count} sobre la toma para cortar a cada ángulo. {detail}"
             + (failed.Count > 0 ? $" Sin sonido común: {string.Join(", ", failed)}." : ""));
+    }
+
+    internal MulticamGroup AddSyncedMulticam(IReadOnlyList<MulticamAngle> angles)
+    {
+        MulticamGroup group = _organization.AddMulticam($"Multicámara {_organization.Multicams.Count + 1}", [.. angles.Select(a => new MulticamAngleEntry(a.MediaId, a.Offset))]);
+        OrganizationChanged();
+        return group;
     }
 }
