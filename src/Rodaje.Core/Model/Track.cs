@@ -75,7 +75,25 @@ public sealed class Track
     public Time End => Clips.Count == 0 ? Time.Zero : Clips[^1].End;
 
     /// <summary>Clip que cubre el instante dado (el inicio cuenta, el final no).</summary>
-    public Clip? ClipAt(Time time) => Clips.Find(c => c.Start <= time && time < c.End);
+    public Clip? ClipAt(Time time)
+    {
+        int lo = 0;
+        int hi = Clips.Count;
+        while (lo < hi)
+        {
+            int mid = lo + ((hi - lo) / 2);
+            if (Clips[mid].Start <= time)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        return lo > 0 && time < Clips[lo - 1].End ? Clips[lo - 1] : null;
+    }
 
     public void SortClips() => Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
 

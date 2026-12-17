@@ -1,0 +1,32 @@
+{
+  "format": "rodaje.safezones",
+  "version": 1,
+  "id": "portada-doble",
+  "name": "Portada doble en 9:16",
+  "aspect": {
+    "width": 9,
+    "height": 16
+  },
+  "zones": [
+    {
+      "label": "Recorte 4:5",
+      "kind": "safe",
+      "rect": [0, 0.1484375, 1, 0.703125]
+    },
+    {
+      "label": "Recorte cuadrado",
+      "kind": "safe",
+      "rect": [0, 0.21875, 1, 0.5625]
+    },
+    {
+      "label": "Imagen principal",
+      "kind": "safe",
+      "rect": [0.09, 0.25, 0.82, 0.27]
+    },
+    {
+      "label": "Titular común",
+      "kind": "safe",
+      "rect": [0.09, 0.56, 0.82, 0.17]
+    }
+  ]
+}

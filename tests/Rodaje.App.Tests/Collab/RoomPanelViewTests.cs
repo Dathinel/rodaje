@@ -92,6 +92,18 @@ public sealed class RoomPanelViewTests
     }
 
     [Fact]
+    public void Las_solicitudes_con_el_mismo_nombre_se_distinguen_incluso_antes_de_dejarlas_entrar()
+    {
+        RoomRequest another = new("otro", "dani", "sol-mar-rio-pan");
+        RoomState waiting = Hosting with { Requests = [Dani, another] };
+        Assert.Equal("Dani (w-x-y-z)", RoomPanelView.RequestName(Dani, waiting));
+        Assert.Equal("dani (sol-mar-rio-pan)", RoomPanelView.RequestName(another, waiting));
+        Assert.Equal("Dani", RoomPanelView.RequestName(Dani, Hosting with { Requests = [Dani] }));
+        Assert.Equal("Dani (w-x-y-z)", RoomPanelView.RequestName(Dani,
+            Hosting with { Members = [Ana, Luis with { Alias = "Dani" }], Requests = [Dani] }));
+    }
+
+    [Fact]
     public void Los_botones_de_cada_tarjeta_dicen_a_quien_se_refieren()
     {
         Assert.Equal("Dejar entrar a Dani para editar", RoomPanelView.ApproveEditName("Dani"));

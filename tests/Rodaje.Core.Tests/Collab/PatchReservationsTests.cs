@@ -22,6 +22,22 @@ public sealed class PatchReservationsTests
     }
 
     [Fact]
+    public void The_local_snapshot_and_host_agree_before_a_move_import_and_track_creation()
+    {
+        Project project = SharedStateTests.Rich();
+        SharedState before = SharedState.Capture(project);
+        (Track from, _) = project.Sequences[0].GetClip("clip-c");
+        Patch move = Of(Clip("clip-c", "new-track"),
+            new PatchOp(ElementKind.Track, "new-track", project.Sequences[0].Id, 0, "{}"),
+            new PatchOp(ElementKind.Media, "new-media", null, 0, "{}"));
+        Assert.Equal(PatchReservations.Required(move, project).ToArray(), PatchReservations.Required(move, before));
+        Assert.Equal([PatchReservations.Track(from.Id), PatchReservations.Project], PatchReservations.Required(move, before));
+        Assert.Empty(PatchReservations.Required(Of(new PatchOp(ElementKind.Media, "new-media", null, 0, "{}")), before));
+        Assert.Equal([PatchReservations.Project],
+            PatchReservations.Required(Of(new PatchOp(ElementKind.Media, project.Media[0].Id, null, 1, "{}")), before));
+    }
+
+    [Fact]
     public void Editing_a_clip_in_place_needs_only_its_track()
     {
         Project project = SharedStateTests.Rich();

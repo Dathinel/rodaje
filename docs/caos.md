@@ -13,7 +13,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build\app.ps1 -Caos -Semilla
 dist\Rodaje\app\Rodaje.exe --caos 7 5 --sin-audio corpus\*.mp4
 # Mezclar interfaz y API (50 % de los pasos), con cinco semillas
 build\caos.ps1 -Semillas 1,2,3,4,5 -Minutos 1 -Api 50
+# Recorrer primero el catálogo y continuar con 30 segundos de acciones aleatorias
+pwsh -NoProfile -File build/caos.ps1 -Semillas 11 -Catalogo -Minutos 0.5 -Api 50
 ```
+
+`-Catalogo` usa el mismo enrutador que los menús y deja el registro en `-Resultados`, incluso sin fallos.
+Para recorrer solo el catálogo usa `-Minutos 0`. Antes de los pasos aleatorios, cada acción recibe un caso fijo.
+
+- **Reproducción y montaje.** Se contrasta la posición publicada por el motor al pasar de cuadro, el sentido de la
+  lanzadera, los enlaces al cortar y mover, las variantes de pegado, los huecos, los fundidos y los cambios de
+  velocidad. En los casos reversibles, además de comprobar la edición, se compara el proyecto serializado antes
+  de la orden y después de deshacerla en un solo paso.
+- **Archivos y origen.** Los selectores reciben rutas temporales para exportar un PNG, capturar otro, volver a
+  importar una línea de tiempo OTIO, convertir subtítulos SRT a WebVTT y leer la hoja de atajos. Se comprueban
+  la cabecera, el tamaño y el final de los PNG. Se prueban cinco formas de montar desde otra toma y nueve
+  ángulos de multicámara. Al guardar como, se comprueba que la primera versión sigue intacta y que al volver
+  a abrir la segunda persisten sus pistas y clips.
+- **Ventana.** Se comprueba qué panel se ve, la distribución del espacio de trabajo y la sección que abre cada
+  acceso de Preferencias. Con una transcripción sintética se comprueba que «Quitar muletillas» ofrece la palabra
+  encontrada. En el buscador se escribe «proxies» y se verifica el primer resultado, sin ejecutarlo.
+  En estas ventanas de diálogo se comprueba la apertura y luego se cancela.
+- **Caché.** El recorrido calcula ocho cuadros de la secuencia en modo manual y comprueba la franja exacta
+  en la regla. Usa una carpeta exclusiva de la corrida y vuelve a desactivar el cálculo antes de los pasos al azar.
+
+Las filas `catálogo<TAB>acción<TAB>resultado` distinguen **comprobada** (se verificó el efecto esperado),
+**invocada** (solo consta la ejecución del manejador) y **excluida** (aislamiento).
+**Deshabilitada** y **falló** hacen fallar la corrida. El script avisa también si el catálogo queda incompleto,
+repite un identificador o el cierre discrepa de los resultados. La lista de comandos y su conexión se comprueban
+en `perfil/autoprueba-acciones.tsv` con `build/probar-interfaz.ps1`.
 
 `--caos-api <porcentaje>` admite enteros de 0 a 100 y exige `--caos`. En cada paso, con esa probabilidad,
 `AgentChaos` genera una orden de edición, deshacer o rehacer a partir de las consultas `secuencia` y `estado`, y la
@@ -33,7 +60,8 @@ artefacto `caos`.
 
 | Peso | Acción | Por dónde |
 |---|---|---|
-| 26 | Un control a la vista o en el menú/diálogo abierto: botones, conmutadores, desplegables (abre y elige), deslizadores, campos con valores absurdos (`NaN`, `1e9`, `-1`, texto, 400 nueves) | `AutomationPeer` (Invoke, Toggle, ExpandCollapse, SelectionItem) |
+| 22 | Un control a la vista o en el menú/diálogo abierto: botones, conmutadores, desplegables (abre y elige), deslizadores, campos con valores absurdos (`NaN`, `1e9`, `-1`, texto, 400 nueves) | `AutomationPeer` (Invoke, Toggle, ExpandCollapse, SelectionItem) |
+| 8 | Abrir una página y probar de 4 a 19 controles, con preferencia por desplegables | El mismo mecanismo de los controles sueltos |
 | 16 | Una tecla: la de una acción registrada o una al azar con modificadores | `KeyboardShortcutHost.Press` (el mismo camino que `PreviewKeyDown`) |
 | 14 | Una acción del catálogo de atajos (importar, exportar, guardar, abrir, nuevo, espacios de trabajo…) | `ShortcutRouter.Invoke` (lo que hace el menú) |
 | 9 | Arrastrar un clip (mover, recortar bordes, slip, roll, slide, estirar) a otras pistas y fuera de rango; a veces se cancela | `ClipDragSession`, lo mismo que el ratón en la línea de tiempo |
@@ -49,6 +77,9 @@ otra pantalla, actualizaciones, carpetas vigiladas, grabar voz (micrófono) ni e
 
 - `caos.log` en `RODAJE_DATOS`: cada paso con su número antes de ejecutarse (`n<TAB>acción`) y su detalle
   (`n<TAB>  …`), escrito hasta el disco: un cierre nativo no se lo lleva.
+- La línea `controles` cuenta por separado los intentos dentro de cada ráfaga y los toques sueltos en controles
+  durante la fase aleatoria. Distingue acciones enviadas, controles descartados por aislamiento, controles no
+  disponibles y elementos que no ofrecen acción. Una acción enviada puede dejar el valor tal como estaba.
 - Al terminar, una ráfaga de 30 deshacer/rehacer y el cierre; `OnClosed` y `Program.Main` anotan sus etapas en
   `caos.log` (`ChaosRun.Mark`).
 - Excepción de una acción: informe en `fallos\`, se sigue y la app sale con 2. Cierre nativo (0xC0000005): el filtro

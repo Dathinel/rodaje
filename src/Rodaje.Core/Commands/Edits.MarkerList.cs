@@ -6,6 +6,12 @@ namespace Rodaje.Core.Commands;
 
 public static partial class Edits
 {
+    public static SequenceEditCommand AddReview(string sequenceId, Time at, string author, string text, IIdGenerator? ids = null) =>
+        new("Añadir comentario", sequenceId, ctx => (IReadOnlyList<string>)[TimelineEdits.AddReview(ctx, at, author, text)], ids);
+
+    public static SequenceEditCommand EditReview(string sequenceId, string markerId, string text, bool resolved) =>
+        new("Editar comentario", sequenceId, ctx => TimelineEdits.EditReview(ctx, markerId, text, resolved));
+
     /// <summary>Cambia el nombre del marcador.</summary>
     public static SequenceEditCommand RenameMarker(string sequenceId, string markerId, string name, IIdGenerator? ids = null) =>
         new("Renombrar marcador", sequenceId, ctx => TimelineEdits.RenameMarker(ctx, markerId, name), ids);

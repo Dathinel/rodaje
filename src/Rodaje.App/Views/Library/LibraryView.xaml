@@ -18,7 +18,7 @@
 
     <UserControl.Resources>
         <DataTemplate x:Key="MediaTileTemplate" x:DataType="local:MediaItem">
-            <Grid Width="118" Height="112" ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}" Opacity="{x:Bind TileOpacity, Mode=OneWay}">
+            <Grid Width="118" Height="118" ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}" Opacity="{x:Bind TileOpacity, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="66" />
                     <RowDefinition Height="*" />
@@ -58,7 +58,7 @@
                     </Grid>
                 </Border>
                 <StackPanel Grid.Row="1" Padding="2,4,2,0">
-                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}" />
+                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextStyle}" FontSize="{StaticResource MicroFontSize}" />
                     <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource MicroFontSize}" Visibility="{x:Bind RatingVisibility, Mode=OneWay}" />
                 </StackPanel>
@@ -79,8 +79,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource TextMutedBrush}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Name}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}"
-                           TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}"
+                           TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
                     <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource MicroFontSize}" VerticalAlignment="Center" Visibility="{x:Bind RatingVisibility, Mode=OneWay}" />
                     <TextBlock Text="Sin conexión" Foreground="{StaticResource DangerBrush}" FontSize="{StaticResource MicroFontSize}" VerticalAlignment="Center" Visibility="{x:Bind OfflineVisibility, Mode=OneWay}" />
@@ -115,7 +115,7 @@
         </DataTemplate>
 
         <DataTemplate x:Key="FolderTileTemplate" x:DataType="local:FolderItem">
-            <Grid Width="118" Height="40" Padding="8,4" ColumnSpacing="8" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}"
+            <Grid Width="148" Height="40" Padding="8,4" ColumnSpacing="8" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}"
                   BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" ToolTipService.ToolTip="{x:Bind Tooltip}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -123,8 +123,8 @@
                 </Grid.ColumnDefinitions>
                 <FontIcon Glyph="&#xE8B7;" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource TextMutedBrush}" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}" />
-                    <TextBlock Text="{x:Bind Summary}" Style="{StaticResource CaptionTextStyle}" FontSize="{StaticResource MicroFontSize}" />
+                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyTextStyle}" FontSize="{StaticResource CaptionFontSize}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Summary}" Style="{StaticResource CaptionTextStyle}" FontSize="{StaticResource MicroFontSize}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -181,18 +181,19 @@
         </Grid.ColumnDefinitions>
 
         <Border Background="{StaticResource BackgroundBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,0,1,0">
-            <StackPanel>
-                <RadioButton x:Name="MediaTab" Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Media" IsChecked="True" Checked="OnCategoryChecked" ToolTipService.ToolTip="Medios" AutomationProperties.Name="Medios" Content="&#xE714;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Audio" Checked="OnCategoryChecked" ToolTipService.ToolTip="Audio" AutomationProperties.Name="Audio" Content="&#xE8D6;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Text" Checked="OnCategoryChecked" ToolTipService.ToolTip="Texto" AutomationProperties.Name="Texto" Content="&#xE8D2;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Effects" Checked="OnCategoryChecked" ToolTipService.ToolTip="Efectos" AutomationProperties.Name="Efectos" Content="&#xE790;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="MotionTemplates" Checked="OnCategoryChecked" ToolTipService.ToolTip="Plantillas" AutomationProperties.Name="Plantillas" Content="&#xE8B2;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Transitions" Checked="OnCategoryChecked" ToolTipService.ToolTip="Transiciones" AutomationProperties.Name="Transiciones" Content="&#xE8AB;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Filters" Checked="OnCategoryChecked" ToolTipService.ToolTip="Filtros" AutomationProperties.Name="Filtros" Content="&#xE71C;" />
-                <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Ai" Checked="OnCategoryChecked" ToolTipService.ToolTip="Módulos de IA" AutomationProperties.Name="Módulos de IA" Content="&#xE945;" />
-                <RadioButton x:Name="TranscriptTab" Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Transcript" Checked="OnCategoryChecked" ToolTipService.ToolTip="Transcripción" AutomationProperties.Name="Transcripción" Content="&#xE8A5;" />
-
-            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" ZoomMode="Disabled">
+                <StackPanel x:Name="LibraryRail">
+                    <RadioButton x:Name="MediaTab" Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Media" IsChecked="True" Checked="OnCategoryChecked" ToolTipService.ToolTip="Medios" AutomationProperties.Name="Medios" Content="&#xE714;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Audio" Checked="OnCategoryChecked" ToolTipService.ToolTip="Audio" AutomationProperties.Name="Audio" Content="&#xE8D6;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Text" Checked="OnCategoryChecked" ToolTipService.ToolTip="Texto" AutomationProperties.Name="Texto" Content="&#xE8D2;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Effects" Checked="OnCategoryChecked" ToolTipService.ToolTip="Efectos" AutomationProperties.Name="Efectos" Content="&#xE790;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="MotionTemplates" Checked="OnCategoryChecked" ToolTipService.ToolTip="Plantillas" AutomationProperties.Name="Plantillas" Content="&#xE8B2;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Transitions" Checked="OnCategoryChecked" ToolTipService.ToolTip="Transiciones" AutomationProperties.Name="Transiciones" Content="&#xE8AB;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Filters" Checked="OnCategoryChecked" ToolTipService.ToolTip="Filtros" AutomationProperties.Name="Filtros" Content="&#xE71C;" />
+                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Ai" Checked="OnCategoryChecked" ToolTipService.ToolTip="Módulos de IA" AutomationProperties.Name="Módulos de IA" Content="&#xE945;" />
+                    <RadioButton x:Name="TranscriptTab" Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Transcript" Checked="OnCategoryChecked" ToolTipService.ToolTip="Transcripción" AutomationProperties.Name="Transcripción" Content="&#xE8A5;" />
+                </StackPanel>
+            </ScrollViewer>
         </Border>
 
         <Grid Grid.Column="1" AllowDrop="True" DragOver="OnFilesDragOver" Drop="OnFilesDrop">
@@ -208,14 +209,14 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="CategoryTitle" Text="Medios" Style="{StaticResource PanelTitleTextStyle}" />
-                <Button x:Name="ImportButton" Grid.Column="1" Content="Importar" Click="OnImportClick" ToolTipService.ToolTip="Importar videos o audios a la biblioteca" />
+                <Button x:Name="ImportButton" Grid.Column="1" Content="Importar" Click="OnImportClick" ToolTipService.ToolTip="Importar videos, imágenes o audios a la biblioteca" />
                 <Button x:Name="NewFolderButton" Grid.Column="2" Style="{StaticResource ToolButtonStyle}" Content="&#xE8F4;" Click="OnNewFolderClick" AutomationProperties.Name="Nueva carpeta"
                         ToolTipService.ToolTip="Nueva carpeta en la biblioteca (no mueve archivos en el disco)" />
                 <Button x:Name="PluginsButton" Grid.Column="3" Style="{StaticResource ToolButtonStyle}" Content="&#xEA86;" Click="OnPluginsClick" AutomationProperties.Name="Abrir complementos"
                         ToolTipService.ToolTip="Complementos: paquetes y módulos de IA" />
             </Grid>
 
-            <Grid x:Name="MediaPanel" Grid.Row="1" Visibility="Collapsed">
+            <Grid x:Name="MediaPanel" Grid.Row="1" Visibility="Collapsed" SizeChanged="OnMediaPanelSizeChanged">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -243,19 +244,25 @@
                                   AutomationProperties.Name="Lista con datos" ToolTipService.ToolTip="Lista con resolución, duración, fps, códec, fecha y cámara" />
                 </Grid>
 
-                <!-- Dónde se está; el botón sube a la carpeta de arriba y también recibe medios soltados. -->
-                <Grid x:Name="FolderBar" Grid.Row="1" Padding="4,8,8,0" ColumnSpacing="2" Visibility="Collapsed">
+                <!-- La ruta abre el árbol de carpetas y las colecciones. El botón de subir también recibe medios. -->
+                <Grid x:Name="FolderBar" Grid.Row="1" Padding="8,4,8,0" ColumnSpacing="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="UpButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE74A;" Click="OnUpClick" AllowDrop="True"
                             DragOver="OnUpDragOver" Drop="OnUpDrop" AutomationProperties.Name="Subir a la carpeta de arriba"
                             ToolTipService.ToolTip="Subir (suelta medios aquí para sacarlos de esta carpeta)" />
-                    <TextBlock x:Name="FolderPathText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                    <DropDownButton x:Name="FolderNavigator" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Padding="8,1" MinWidth="0" MinHeight="26" AutomationProperties.Name="Material en bruto, carpetas y colecciones">
+                        <TextBlock x:Name="FolderPathText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DropDownButton>
+                    <Button x:Name="FolderActions" Grid.Column="2" Style="{StaticResource ToolButtonStyle}" Content="&#xE712;"
+                            AutomationProperties.Name="Organizar el material" ToolTipService.ToolTip="Organizar el material" />
                 </Grid>
 
-                <GridView x:Name="FolderGrid" Grid.Row="2" Padding="8,8,8,0" SelectionMode="None" IsItemClickEnabled="True"
+                <GridView x:Name="FolderGrid" Grid.Row="2" Padding="8,8,8,0" SelectionMode="None" IsItemClickEnabled="True" KeyDown="OnFolderKeyDown"
                           ItemClick="OnFolderClick" ContextRequested="OnFolderContextRequested" AllowDrop="True" DragOver="OnFolderDragOver" Drop="OnFolderDrop"
                           ItemsSource="{x:Bind Folders}" ItemTemplate="{StaticResource FolderTileTemplate}" Visibility="Collapsed" />
 
@@ -291,6 +298,11 @@
                           CanDragItems="True" DragItemsStarting="OnMediaDragStarting" DoubleTapped="OnMediaDoubleTapped"
                           ContextRequested="OnMediaContextRequested"
                           ItemsSource="{x:Bind Media}" ItemTemplate="{StaticResource MediaRowTemplate}" />
+
+                <StackPanel x:Name="EmptyFolder" Grid.Row="4" Margin="12" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed">
+                    <TextBlock x:Name="EmptyFolderText" Style="{StaticResource PlaceholderTextStyle}" />
+                    <Button x:Name="EmptyFolderAction" HorizontalAlignment="Center" Content="Quitar filtros" Click="OnEmptyActionClick" />
+                </StackPanel>
             </Grid>
 
             <Grid x:Name="AudioPanel" Grid.Row="1" Visibility="Collapsed">
@@ -368,8 +380,9 @@
 
             <!-- Estado vacío: el logotipo atenuado y qué hacer; sigue a EmptyText, que maneja el código. -->
             <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="12" Margin="16" Visibility="{x:Bind EmptyText.Visibility, Mode=OneWay}">
-                <shell:AppLogo Width="48" Height="48" Opacity="0.5" />
+                <shell:AppLogo Width="44" Height="44" Opacity="0.8" />
                 <TextBlock x:Name="EmptyText" Style="{StaticResource PlaceholderTextStyle}" />
+                <Button x:Name="EmptyAction" HorizontalAlignment="Center" Click="OnEmptyActionClick" Visibility="Collapsed" />
             </StackPanel>
 
             <!-- Medios nuevos de las carpetas vigiladas (LibraryView.Watched): importar con un clic o descartar; también con la biblioteca vacía. -->

@@ -71,23 +71,105 @@ public static class SoundDrag
     }
 
     /// <summary>
-    /// Copia el WAV a <paramref name="folder"/>\<see cref="Folder"/> si no está ya (mismo nombre y tamaño) y devuelve la ruta
-    /// de la copia.
+    /// Copia el WAV a <paramref name="folder"/>\<see cref="Folder"/>. Si cambia el sonido de un paquete,
+    /// mantiene el que ya usan otros clips y busca un nombre libre.
     /// </summary>
     public static string CopyInto(PackageSound sound, string folder)
     {
         ArgumentNullException.ThrowIfNull(sound);
-        string target = Path.Combine(folder, Folder, sound.CopyName);
-        var existing = new FileInfo(target);
-        if (existing.Exists && existing.Length == new FileInfo(sound.FilePath).Length)
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        if (Path.GetFileName(sound.CopyName) != sound.CopyName || !sound.CopyName.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
         {
-            return target;
+            throw new IOException("El nombre de la copia del sonido no es válido.");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        string temporary = target + ".parcial";
-        File.Copy(sound.FilePath, temporary, overwrite: true);
-        File.Move(temporary, target, overwrite: true);
-        return target;
+        string directory = Directory.CreateDirectory(Path.Combine(folder, Folder)).FullName;
+        string stem = Path.GetFileNameWithoutExtension(sound.CopyName);
+        using FileStream input = File.OpenRead(sound.FilePath);
+        string? pending = null;
+        try
+        {
+            for (int n = 1; n <= 1000; n++)
+            {
+                string name = n == 1 ? sound.CopyName : FormattableString.Invariant($"{stem} ({n}).wav");
+                string target = Path.Combine(directory, name);
+                if (!Path.Exists(target))
+                {
+                    if (pending is null)
+                    {
+                        string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.parcial");
+                        using FileStream output = File.Open(temporary, FileMode.CreateNew, FileAccess.Write);
+                        pending = temporary;
+                        input.Position = 0;
+                        input.CopyTo(output);
+                    }
+
+                    try
+                    {
+                        File.Move(pending, target, overwrite: false);
+                        pending = null;
+                        return target;
+                    }
+                    catch (IOException) when (Path.Exists(target))
+                    {
+                        // Otra importación publicó su copia mientras escribíamos. También se compara.
+                    }
+                }
+
+                if (SameContent(input, target))
+                {
+                    return target;
+                }
+            }
+
+            throw new IOException("No se encontró un nombre libre para el sonido.");
+        }
+        finally
+        {
+            if (pending is not null)
+            {
+                File.Delete(pending);
+            }
+        }
+    }
+
+    private static bool SameContent(FileStream input, string target)
+    {
+        try
+        {
+            if ((File.GetAttributes(target) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            {
+                return false;
+            }
+
+            // En Windows el destino de File.Move ya se ve mientras el renombrado aún conserva un
+            // identificador con permiso DELETE. Compartirlo permite comparar la copia recién publicada
+            // desde otra instancia sin admitir escritores ni confundir esa ventana con otro sonido.
+            using FileStream previous = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (previous.Length != input.Length)
+            {
+                return false;
+            }
+
+            Span<byte> source = stackalloc byte[4096];
+            Span<byte> copy = stackalloc byte[4096];
+            input.Position = 0;
+            int count;
+            while ((count = input.Read(source)) > 0)
+            {
+                previous.ReadExactly(copy[..count]);
+                if (!source[..count].SequenceEqual(copy[..count]))
+                {
+                    return false;
+                }
+            }
+
+            return previous.Position == previous.Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Un archivo en uso o que no se puede comprobar se conserva intacto.
+            return false;
+        }
     }
 }

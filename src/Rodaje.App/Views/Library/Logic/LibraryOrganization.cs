@@ -20,6 +20,9 @@ public sealed partial class LibraryFolder
     /// <summary>Carpeta que la contiene; <c>null</c> en la raíz («Todos los medios»).</summary>
     public string? ParentId { get; set; }
 
+    /// <summary>Posición manual entre hermanas. Con cero se ordena por nombre después de las posiciones elegidas.</summary>
+    public int Order { get; set; }
+
     /// <summary>
     /// Costura de prueba: las pruebas de rendimiento cuentan con esto las lecturas del id (una búsqueda lineal lee el de cada
     /// carpeta). Sin cuerpo en la app, el compilador quita la llamada; el cuerpo está en las pruebas.
@@ -66,11 +69,58 @@ public sealed partial class LibraryOrganization
 
     public LibraryFolder? FindFolder(string? folderId) => folderId is null ? null : _byId.GetValueOrDefault(folderId);
 
-    /// <summary>Las carpetas que cuelgan directamente de <paramref name="parentId"/>, por nombre.</summary>
+    /// <summary>Las carpetas que cuelgan directamente de <paramref name="parentId"/>, en el orden de la biblioteca.</summary>
     public IReadOnlyList<LibraryFolder> Children(string? parentId)
     {
         string? parent = FindFolder(parentId)?.Id;
-        return [.. _folders.Where(f => ParentOf(f) == parent).OrderBy(f => SearchText.Fold(f.Name), StringComparer.Ordinal).ThenBy(f => f.Id, StringComparer.Ordinal)];
+        return Sorted(_folders.Where(f => ParentOf(f) == parent));
+    }
+
+    private static List<LibraryFolder> Sorted(IEnumerable<LibraryFolder> folders) =>
+        [.. folders.OrderBy(f => f.Order > 0 ? f.Order : int.MaxValue)
+            .ThenBy(f => SearchText.Fold(f.Name), StringComparer.Ordinal).ThenBy(f => f.Id, StringComparer.Ordinal)];
+
+    /// <summary>Cambia la carpeta de posición entre sus hermanas sin alterar su contenido ni el de otras ramas.</summary>
+    public bool StepFolder(string folderId, int direction)
+    {
+        if (direction is not (-1 or 1) || FindFolder(folderId) is not { } folder)
+        {
+            return false;
+        }
+
+        List<LibraryFolder> siblings = Sorted(_folders.Where(f => f.ParentId == folder.ParentId));
+        int index = siblings.IndexOf(folder);
+        int other = index + direction;
+        if (other < 0 || other >= siblings.Count)
+        {
+            return false;
+        }
+
+        (siblings[other], siblings[index]) = (siblings[index], siblings[other]);
+        for (int i = 0; i < siblings.Count; i++)
+        {
+            siblings[i].Order = i + 1;
+        }
+
+        Revision++;
+        return true;
+    }
+
+    public bool SortFoldersByName(string? parentId)
+    {
+        bool changed = false;
+        foreach (LibraryFolder folder in _folders.Where(f => f.ParentId == parentId && f.Order != 0))
+        {
+            folder.Order = 0;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            Revision++;
+        }
+
+        return changed;
     }
 
     /// <summary>De la raíz a la carpeta (incluida); vacía para la raíz o una carpeta que no existe.</summary>
@@ -113,10 +163,6 @@ public sealed partial class LibraryOrganization
             }
         }
 
-        // El mismo orden que Children: por nombre sin tildes ni mayúsculas y luego por id.
-        static List<LibraryFolder> Sorted(List<LibraryFolder> list) =>
-            [.. list.OrderBy(f => SearchText.Fold(f.Name), StringComparer.Ordinal).ThenBy(f => f.Id, StringComparer.Ordinal)];
-
         var result = new List<(LibraryFolder, int)>();
         var stack = new Stack<(LibraryFolder Folder, int Depth)>();
         foreach (LibraryFolder folder in Enumerable.Reverse(Sorted(root)))
@@ -137,6 +183,30 @@ public sealed partial class LibraryOrganization
         }
 
         return result;
+    }
+
+    /// <summary>Destinos de traslado, sin el padre actual, la propia carpeta ni sus descendientes.</summary>
+    public IEnumerable<(LibraryFolder Folder, int Depth)> MoveTargets(string id)
+    {
+        if (FindFolder(id) is not { } moving)
+        {
+            yield break;
+        }
+
+        int skipBelow = int.MaxValue;
+        foreach ((LibraryFolder folder, int depth) in Tree())
+        {
+            if (depth > skipBelow)
+            {
+                continue;
+            }
+
+            skipBelow = folder.Id == id ? depth : int.MaxValue;
+            if (folder.Id != id && folder.Id != moving.ParentId)
+            {
+                yield return (folder, depth);
+            }
+        }
     }
 
     /// <summary>Carpeta del medio, o <c>null</c> si está en la raíz (también si su carpeta ya no existe).</summary>
@@ -208,6 +278,7 @@ public sealed partial class LibraryOrganization
         foreach (LibraryFolder child in _folders.Where(f => f.ParentId == folder.Id))
         {
             child.ParentId = parent;
+            child.Order = 0;
             child.Name = FreeName(taken, child.Name);
             taken.Add(FoldName(child.Name));
         }
@@ -238,6 +309,7 @@ public sealed partial class LibraryOrganization
         }
 
         folder.ParentId = target;
+        folder.Order = 0;
         folder.Name = FreeName(SiblingNames(target, folder.Id), folder.Name);
         Revision++;
         return true;
@@ -321,7 +393,10 @@ public sealed partial class LibraryOrganization
                 continue;
             }
 
-            organization.AddFolder(new LibraryFolder { Id = folder.Id, Name = Clean(folder.Name), ParentId = folder.ParentId });
+            organization.AddFolder(new LibraryFolder
+            {
+                Id = folder.Id, Name = Clean(folder.Name), ParentId = folder.ParentId, Order = Math.Max(0, folder.Order),
+            });
         }
 
         foreach (LibraryFolder folder in organization._folders)

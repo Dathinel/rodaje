@@ -14,6 +14,9 @@ public sealed partial class AppSettings
     /// </summary>
     public const int CurrentVersion = 4;
 
+    /// <summary>Acciones fijadas al principio del buscador, de la más reciente a la más antigua.</summary>
+    public List<string> PinnedActions { get; set; } = [];
+
     public const double DefaultLibraryWidth = 280;
 
     public const double DefaultInspectorWidth = 380;
@@ -246,6 +249,7 @@ public sealed partial class AppSettings
         NormalizeWorkflow();
         NormalizeAgents();
         NormalizePersonalization();
+        if (PinnedActions is null || PinnedActions.Count > 0) PinnedActions = ActionFinder.NormalizePins(PinnedActions);
         if (!Enum.IsDefined(ProxyUsage))
         {
             ProxyUsage = ProxyUsage.Auto;

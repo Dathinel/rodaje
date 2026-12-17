@@ -13,7 +13,8 @@
     <UserControl.Resources>
         <DataTemplate x:Key="PluginTemplate" x:DataType="local:PluginRow">
             <Grid Padding="12,12" ColumnSpacing="12" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}"
-                  BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Margin="0,0,0,8">
+                  BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Margin="0,0,0,8"
+                  Visibility="{x:Bind RowVisibility, Mode=OneWay}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -21,13 +22,13 @@
                 </Grid.ColumnDefinitions>
                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="{StaticResource IconLargeFontSize}" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{StaticResource TextMutedBrush}" />
                 <StackPanel Grid.Column="1" Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource PanelTitleTextStyle}" />
-                        <TextBlock Text="{x:Bind State}" Style="{StaticResource CaptionTextStyle}" Opacity="{x:Bind StateOpacity}" />
-                        <TextBlock Text="{x:Bind Contents}" Style="{StaticResource CaptionTextStyle}" />
-                    </StackPanel>
+                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource PanelTitleTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind State}" Style="{StaticResource CaptionTextStyle}" Opacity="{x:Bind StateOpacity}" TextWrapping="Wrap" TextTrimming="None" />
                     <TextBlock Text="{x:Bind Description}" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock Text="{x:Bind Guide.Location}" Visibility="{x:Bind LocationVisibility}" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
                     <TextBlock Text="{x:Bind WorksIn}" Style="{StaticResource CaptionTextStyle}" />
+                    <HyperlinkButton Content="{x:Bind Contents}" Visibility="{x:Bind DetailVisibility}" Click="OnDetailsClick" Padding="0"
+                                     ToolTipService.ToolTip="Ver los elementos, funciones y licencia del paquete instalado" />
                     <HyperlinkButton Content="{x:Bind RepositoryText}" Visibility="{x:Bind RepositoryVisibility}" Click="OnRepositoryClick"
                                      Padding="0" FontSize="{StaticResource CaptionFontSize}" Foreground="{StaticResource AccentBrush}" ToolTipService.ToolTip="Abrir el repositorio en el navegador" />
                 </StackPanel>
@@ -49,8 +50,10 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid Background="{StaticResource PanelBrush}" Padding="20,16" RowSpacing="12">
+    <Grid Background="{StaticResource PanelBrush}" Padding="20,16">
+    <Grid x:Name="ManagerPanel" RowSpacing="12">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -65,7 +68,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" TextTrimming="None"
-                       Text="Paquetes de contenido (transiciones, títulos, filtros, sonidos) y módulos de IA. Cada uno vive en su propio repositorio y algunos sirven también en los demás programas." />
+                       Text="Busca una tarea o un elemento para ver qué complemento lo ofrece y dónde se usa." />
             <Button Grid.Column="1" Content="Abrir carpeta" Click="OnOpenFolderClick" ToolTipService.ToolTip="Carpeta donde se instalan los complementos" />
             <Button Grid.Column="2" Content="Recargar archivos locales" Click="OnRefreshClick"
                     ToolTipService.ToolTip="Vuelve a leer los complementos instalados en las carpetas locales." />
@@ -73,7 +76,15 @@
         </Grid>
 
         <Border Grid.Row="1" Background="{StaticResource AccentSubtleBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="12,8">
-            <TextBlock x:Name="DownloadNote" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="DownloadNote" VerticalAlignment="Center" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                <Button Grid.Column="1" x:Name="CommunityButton" Content="Comunidad…" Click="OnCommunityClick"
+                        ToolTipService.ToolTip="Explorar y compartir paquetes de contenido en una carpeta que tú eliges" />
+            </Grid>
         </Border>
 
         <Border x:Name="InstancesNote" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource ControlBrush}"
@@ -84,9 +95,29 @@
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="3" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled">
+        <Grid Grid.Row="3" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="PluginQuery" PlaceholderText="Buscar por tarea, paquete o elemento…" MaxLength="180"
+                     AutomationProperties.Name="Buscar complementos" />
+            <ComboBox x:Name="StatusFilter" Grid.Column="1" SelectedIndex="0" MinWidth="176" AutomationProperties.Name="Estado del complemento">
+                <ComboBoxItem Content="Todos" />
+                <ComboBoxItem Content="Instalados" />
+                <ComboBoxItem Content="Sin instalar" />
+                <ComboBoxItem Content="Con actualización" />
+                <ComboBoxItem Content="Faltan modelos" />
+            </ComboBox>
+            <TextBlock x:Name="ResultCount" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextStyle}" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="ClearFilter" Grid.Column="3" Content="Limpiar" Click="OnClearFilter" AutomationProperties.Name="Limpiar búsqueda y estado" />
+        </Grid>
+        <ScrollViewer x:Name="PluginScroll" Grid.Row="4" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled">
             <StackPanel Spacing="8" Padding="0,4,12,8">
-                <TextBlock Text="Contenido" Style="{StaticResource HeaderTextStyle}" Margin="0,4,0,2" />
+                <TextBlock x:Name="NoResults" Visibility="Collapsed" Text="No hay coincidencias. Prueba con otra palabra o cambia el estado." TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                <TextBlock x:Name="ContentHeader" Text="Contenido" Style="{StaticResource HeaderTextStyle}" Margin="0,4,0,2" />
                 <ItemsControl ItemsSource="{x:Bind ContentPackages}" ItemTemplate="{StaticResource PluginTemplate}" />
                 <Border x:Name="ContentEmptyState" Visibility="Collapsed" Background="{StaticResource ControlBrush}"
                         BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="16">
@@ -99,9 +130,9 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Módulos de IA" Style="{StaticResource HeaderTextStyle}" Margin="0,8,0,2" />
-                <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" Margin="0,0,0,4"
-                           Text="Cada módulo es un programa aparte con sus modelos, que corre en tu equipo. Lo que propone se revisa antes de aplicarse y se deshace con Ctrl+Z." />
+                <TextBlock x:Name="ModuleHeader" Text="Módulos de IA y codificadores" Style="{StaticResource HeaderTextStyle}" Margin="0,8,0,2" />
+                <TextBlock x:Name="ModuleIntro" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" Margin="0,0,0,4"
+                           Text="Cada módulo se ejecuta en tu equipo. Algunos necesitan descargar modelos adicionales." />
                 <ItemsControl ItemsSource="{x:Bind Modules}" ItemTemplate="{StaticResource PluginTemplate}" />
                 <Border x:Name="ModulesEmptyState" Visibility="Collapsed" Background="{StaticResource ControlBrush}"
                         BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="16">
@@ -129,5 +160,100 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+    </Grid>
+
+    <Grid x:Name="CommunityPanel" Visibility="Collapsed" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="CommunityBack" Content="Volver al gestor" Click="OnCommunityBack" />
+            <TextBlock Grid.Column="1" Text="Comunidad" VerticalAlignment="Center" Style="{StaticResource HeaderTextStyle}" />
+            <Button Grid.Column="2" x:Name="CommunityShare" Content="Compartir paquete…" Click="OnCommunityShare"
+                    ToolTipService.ToolTip="Copiar un .paquete a otra carpeta sin sobrescribir archivos" />
+        </Grid>
+        <Border Grid.Row="1" Background="{StaticResource AccentSubtleBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="12,8">
+            <TextBlock Text="Explora una carpeta local, compartida o sincronizada. Estos paquetes de contenido no forman parte del catálogo firmado. Comprueba su procedencia y su licencia."
+                       Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+        </Border>
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="CommunityPath" VerticalAlignment="Center" Style="{StaticResource LabelTextStyle}" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+            <Button Grid.Column="1" x:Name="CommunityChoose" Content="Elegir carpeta…" Click="OnCommunityChoose" />
+            <Button Grid.Column="2" x:Name="CommunityReload" Content="Actualizar" Click="OnCommunityReload" ToolTipService.ToolTip="Volver a leer la carpeta elegida" />
+            <Button Grid.Column="3" x:Name="CommunityForget" Content="Olvidar" Click="OnCommunityForget" ToolTipService.ToolTip="Quitar la ruta guardada y vaciar la lista. Los archivos quedan intactos." />
+        </Grid>
+        <Grid Grid.Row="3" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" MinWidth="235" />
+                <ColumnDefinition Width="3*" />
+            </Grid.ColumnDefinitions>
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBox x:Name="CommunityQuery" PlaceholderText="Buscar por elemento, autor o licencia…" MaxLength="180" AutomationProperties.Name="Buscar en la comunidad" />
+                <ListView Grid.Row="1" x:Name="CommunityList" SelectionMode="Single" AutomationProperties.Name="Paquetes de la comunidad">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:CommunityCard">
+                            <StackPanel Padding="4,8" Spacing="4">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource PanelTitleTextStyle}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind Author}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind State}" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+            <Border Grid.Column="1" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource StrokeBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" Padding="14">
+                <Grid>
+                    <TextBlock x:Name="CommunityEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" TextWrapping="Wrap"
+                               Style="{StaticResource BodyTextStyle}" TextAlignment="Center" TextTrimming="None" />
+                    <ScrollViewer x:Name="CommunityDetails" Visibility="Collapsed" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="8" Margin="0,0,10,0">
+                            <TextBlock x:Name="CommunityTitle" Style="{StaticResource HeaderTextStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="CommunityAuthor" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                            <TextBlock x:Name="CommunityDescription" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                            <TextBlock x:Name="CommunityCompatibility" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                            <Button x:Name="CommunityInstall" Style="{StaticResource AccentButtonStyle}" Click="OnCommunityInstall" />
+                            <ComboBox x:Name="CommunityItems" HorizontalAlignment="Stretch" AutomationProperties.Name="Elemento para la muestra" />
+                            <Border x:Name="CommunityPreview" HorizontalAlignment="Stretch" CornerRadius="{StaticResource ControlCornerRadius}" Padding="6" />
+                            <TextBlock x:Name="CommunityDetail" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                            <TextBlock x:Name="CommunityOrigin" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+        <Grid Grid.Row="4" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="CommunityCount" VerticalAlignment="Center" Style="{StaticResource CaptionTextStyle}" />
+            <TextBlock Grid.Column="1" x:Name="CommunityStatus" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
+                       Style="{StaticResource BodyTextStyle}" AutomationProperties.LiveSetting="Polite" />
+            <Button Grid.Column="2" x:Name="CommunityProblems" Content="Ver avisos" Click="OnCommunityProblems" Visibility="Collapsed" />
+            <Button Grid.Column="3" x:Name="CommunityCancel" Content="Cancelar" Click="OnCommunityCancel" Visibility="Collapsed" />
+        </Grid>
+    </Grid>
     </Grid>
 </UserControl>

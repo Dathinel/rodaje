@@ -1,0 +1,29 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "voz-ciruela",
+  "name": "Voz B · Ciruela",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": ["Arial"]
+  },
+  "size": 54,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.16,
+  "align": "right",
+  "fill": {
+    "color": "#FFF9F2"
+  },
+  "background": {
+    "color": "#311D43",
+    "padding": [22, 10],
+    "radius": 14
+  },
+  "highlight": {
+    "color": "#FFB46E"
+  }
+}

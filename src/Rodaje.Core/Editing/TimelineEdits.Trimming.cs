@@ -17,6 +17,14 @@ public static partial class TimelineEdits
     /// <returns>Identificadores de las piezas derechas nuevas; la del clip pedido va primero.</returns>
     public static IReadOnlyList<string> Split(EditContext ctx, string clipId, Time at)
     {
+        List<string> created = SplitPieces(ctx, clipId, at);
+        ctx.EnsureValid();
+        return created;
+    }
+
+    // En lotes de pistas alineadas sin transiciones se validan juntos todos los cortes antes de borrar.
+    internal static List<string> SplitPieces(EditContext ctx, string clipId, Time at)
+    {
         List<(Track Track, Clip Clip)> group = TrimmingSupport.ResolveGroup(ctx, clipId);
         Clip primary = group[0].Clip;
         if (!TrimmingSupport.StrictlyContains(primary, at))
@@ -38,7 +46,6 @@ public static partial class TimelineEdits
             newIds.Add(right.Id);
         }
 
-        ctx.EnsureValid();
         return newIds;
     }
 

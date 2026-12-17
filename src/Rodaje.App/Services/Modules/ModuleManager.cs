@@ -111,6 +111,9 @@ public sealed partial class ModuleManager : IAsyncDisposable
     /// <summary>Procesos de módulos abiertos ahora.</summary>
     public IReadOnlyList<int> ProcessIds => [.. _connections.Values.Select(c => c.ProcessId).OfType<int>()];
 
+    internal int? ProcessIdFor(string moduleId) =>
+        _connections.TryGetValue(moduleId, out ModuleConnection? connection) ? connection.ProcessId : null;
+
     /// <summary>Cambió la lista de módulos.</summary>
     public event EventHandler? ModulesChanged;
 

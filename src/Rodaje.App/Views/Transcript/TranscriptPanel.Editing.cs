@@ -141,6 +141,10 @@ internal sealed partial class TranscriptPanel
     {
         if (Model.CurrentTranscript is null) return;
         var menu = new MenuFlyout();
+        var detect = new MenuFlyoutItem { Text = "Detectar hablantes…" };
+        detect.Click += (_, _) => UiTask.Run(DetectSpeakersAsync());
+        menu.Items.Add(detect);
+        menu.Items.Add(new MenuFlyoutSeparator());
         for (int i = 0; i < Model.Speakers.Count; i++)
         {
             TranscriptSpeaker speaker = Model.Speakers[i];
@@ -162,6 +166,31 @@ internal sealed partial class TranscriptPanel
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(add);
         menu.ShowAt((FrameworkElement)sender);
+    }
+
+    private async Task DetectSpeakersAsync()
+    {
+        if (_services is null || XamlRoot is null || DialogGate.IsOpen || Model.CurrentTranscript is not { } transcript) return;
+        EditorSession session = _services.Session;
+        if (session.Project.FindMedia(transcript.MediaId) is not { HasAudio: true } media
+            || Services.Transcripts.MediaTranscriber.Reusable(session.Project, media.Id, "auto") is null)
+        {
+            session.Notify(NotificationSeverity.Informational, "Hablantes", "Reenlaza el audio o actualiza la transcripción antes de detectar hablantes.");
+            return;
+        }
+
+        session.Pause();
+        TranscriptDocument document = Model.Document;
+        string path = media.Path;
+        SpeakerDraft? result = await SpeakerDialog.ShowAsync(XamlRoot, media, transcript, "Aplicar");
+        if (result is null) return;
+        if (!ReferenceEquals(document, Model.Document) || session.Project.FindMedia(transcript.MediaId)?.Path != path)
+        {
+            session.Notify(NotificationSeverity.Informational, "Hablantes", "El montaje cambió. Vuelve a detectar los hablantes.");
+            return;
+        }
+
+        session.ExecuteTranscript(result.Command());
     }
 
     private async Task EditSpeakerAsync(TranscriptSpeaker? speaker)

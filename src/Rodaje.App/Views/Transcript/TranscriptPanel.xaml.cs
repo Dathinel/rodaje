@@ -484,7 +484,9 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
 
     private async Task ShowChoicesAsync(bool fillers)
     {
-        if (_services is null || XamlRoot is null || DialogGate.IsOpen) return;
+        // El atajo abre esta pestaña y pide el diálogo en el mismo turno. WinUI puede no haber
+        // asociado la raíz al panel que estaba oculto, aunque la ventana ya esté disponible.
+        if (_services is null || (_services.Shell.XamlRoot ?? XamlRoot) is not { } root || DialogGate.IsOpen) return;
         Refresh();
         TranscriptDocument document = Model.Document;
         var choices = new StackPanel { Spacing = 4 };
@@ -512,14 +514,18 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
         if (choices.Children.Count == 0) choices.Children.Add(new TextBlock { Text = "No hay candidatos en esta pista." });
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = root,
             Title = fillers ? "Quitar muletillas" : "Quitar pausas",
             Content = new ScrollViewer { Content = choices, MaxHeight = 400 },
             PrimaryButtonText = "Quitar lo marcado",
             CloseButtonText = "Cancelar",
             IsPrimaryButtonEnabled = choices.Children.OfType<CheckBox>().Any(),
         };
-        if (await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary && ReferenceEquals(document, Model.Document))
+        ContentDialogResult? answer = await DialogGate.ShowAsync(dialog);
+        if (answer is null)
+            _services.Session.Notify(NotificationSeverity.Warning, (string)dialog.Title,
+                "No se pudo abrir la revisión. Vuelve a intentarlo desde Transcripción.");
+        if (answer == ContentDialogResult.Primary && ReferenceEquals(document, Model.Document))
             _services.Session.ExecuteTranscript(fillers ? Model.RemoveFillers() : Model.RemovePauses());
     }
 }

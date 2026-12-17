@@ -68,8 +68,9 @@ internal sealed partial class PlayerView
 
     private void SetStatus(string text)
     {
-        StatusText.Text = text;
-        StatusHost.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Visibility visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (StatusText.Text != text) StatusText.Text = text;
+        if (StatusHost.Visibility != visibility) StatusHost.Visibility = visibility;
     }
 
     private void OnFormatMenuOpening(object sender, object e)

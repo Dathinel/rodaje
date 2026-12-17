@@ -17,6 +17,10 @@ internal sealed class FakePlayback : IPlaybackEngine
 
     public List<Time> Seeks { get; } = [];
 
+    public bool ConfirmSeeks { get; set; }
+
+    public long SeekVersion => ConfirmSeeks ? Seeks.Count : 0;
+
     public PlaybackSnapshot Snapshot { get; set; } = PlaybackSnapshot.Empty;
 
     public void Load(Project project, string sequenceId) => Loads.Add((project, sequenceId));

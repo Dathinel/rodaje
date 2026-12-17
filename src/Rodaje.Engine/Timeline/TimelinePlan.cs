@@ -148,11 +148,7 @@ internal sealed partial class TimelinePlan
         // transiciones propios, que se componen (o mezclan) aparte en su grupo.
         Func<Track, Clip, bool> keep = (track, clip) => track.Kind == TrackKind.Video ? VideoGroup(track, clip) : AudioGroup(project, track, clip);
         Sequence sequence = CompoundOps.Flatten(project, project.GetSequence(sequenceId), keep);
-        var media = new Dictionary<string, MediaRef>();
-        foreach (MediaRef m in project.Media)
-        {
-            media.TryAdd(m.Id, m);
-        }
+        Dictionary<string, MediaRef> media = project.IndexMedia();
 
         var video = new VideoBuilder(project, sequence, media, projectDirectory, content, keep);
         var hidden = new List<VideoLayerPlan>();
@@ -199,39 +195,58 @@ internal sealed partial class TimelinePlan
     }
 
     /// <summary>
-    /// Las transiciones de la pista entre clips incluidos y contiguos, cada parte acotada a lo que deja de su clip la
-    /// transición vecina (el núcleo ya las acota; esto protege de un proyecto escrito a mano).
+    /// Una posición por clip incluido, con la transición que sale de él. No se guarda entre ediciones.
+    /// El índice por id también sirve al reunir trozos de audio, que pueden saltar clips más cortos que una muestra.
     /// </summary>
-    private static List<Cut> Cuts(Track track, List<Clip> included)
+    private sealed class Cuts
     {
-        var found = new List<(TransitionInstance Transition, int From)>();
-        foreach (TransitionInstance transition in track.Transitions)
+        private readonly Dictionary<string, int> _positions;
+        private readonly Cut?[] _outgoing;
+
+        public Cuts(Track track, List<Clip> included)
         {
-            int from = included.FindIndex(c => c.Id == transition.From);
-            if (from < 0 || from + 1 >= included.Count || included[from + 1].Id != transition.To
-                || included[from].End != included[from + 1].Start || transition.Duration <= Time.Zero
-                || found.Exists(c => c.From == from))
+            _positions = new Dictionary<string, int>(included.Count, StringComparer.Ordinal);
+            for (int i = 0; i < included.Count; i++)
             {
-                continue;
+                _positions.TryAdd(included[i].Id, i);
             }
 
-            found.Add((transition, from));
-        }
-
-        found.Sort((a, b) => a.From.CompareTo(b.From));
-        var cuts = new List<Cut>();
-        foreach ((TransitionInstance transition, int from) in found)
-        {
-            Time used = cuts.Count > 0 && cuts[^1].To == from ? cuts[^1].After : Time.Zero;
-            Time before = Time.Max(Time.Zero, Time.Min(transition.Before, included[from].Duration - used));
-            Time after = Time.Min(transition.After, included[from + 1].Duration);
-            if (before + after > Time.Zero)
+            // Las transiciones pueden venir desordenadas de un compuesto. Como en el núcleo, gana la primera válida.
+            var found = new TransitionInstance?[included.Count];
+            foreach (TransitionInstance transition in track.Transitions)
             {
-                cuts.Add(new Cut(transition, from, from + 1, included[from].End, before, after));
+                if (_positions.TryGetValue(transition.From, out int from) && from + 1 < included.Count
+                    && included[from + 1].Id == transition.To && included[from].End == included[from + 1].Start
+                    && transition.Duration > Time.Zero)
+                {
+                    found[from] ??= transition;
+                }
+            }
+
+            // De izquierda a derecha, cada parte cabe en lo que deja la vecina incluso en proyectos escritos a mano.
+            _outgoing = new Cut?[included.Count];
+            for (int from = 0; from + 1 < included.Count; from++)
+            {
+                if (found[from] is not { } transition)
+                {
+                    continue;
+                }
+
+                Time used = Entering(from)?.After ?? Time.Zero;
+                Time before = Time.Max(Time.Zero, Time.Min(transition.Before, included[from].Duration - used));
+                Time after = Time.Min(transition.After, included[from + 1].Duration);
+                if (before + after > Time.Zero)
+                {
+                    _outgoing[from] = new Cut(transition, included[from].End, before, after);
+                }
             }
         }
 
-        return cuts;
+        public Cut? Entering(int index) => index > 0 ? _outgoing[index - 1] : null;
+
+        public Cut? Leaving(int index) => _outgoing[index];
+
+        public bool Leaves(string id) => _outgoing[_positions[id]] is not null;
     }
 
     /// <summary>
@@ -263,10 +278,22 @@ internal sealed partial class TimelinePlan
     /// <summary>Hasta dónde llega el material del medio; sin duración conocida, no hay material extra.</summary>
     private static Time Material(MediaRef media) => media.Duration > Time.Zero ? media.Duration : Time.Zero;
 
-    private static IEnumerable<Clip> Ordered(Track track) => track.Clips.OrderBy(c => c.Start);
+    private static IEnumerable<Clip> Ordered(Track track)
+    {
+        // El modelo ya entrega las pistas en orden. Para las construidas a mano se conserva la ordenación estable.
+        for (int i = 1; i < track.Clips.Count; i++)
+        {
+            if (track.Clips[i].Start < track.Clips[i - 1].Start)
+            {
+                return track.Clips.OrderBy(c => c.Start);
+            }
+        }
+
+        return track.Clips;
+    }
 
     private static SourceKey Key(MediaRef media, string projectDirectory) => new(media.Id, media.ResolvePath(projectDirectory));
 
-    /// <summary>Una transición aplicable: índices de sus clips en la lista incluida, el corte y sus dos mitades acotadas.</summary>
-    private sealed record Cut(TransitionInstance Transition, int From, int To, Time At, Time Before, Time After);
+    /// <summary>Una transición aplicable, su corte y sus dos mitades acotadas.</summary>
+    private sealed record Cut(TransitionInstance Transition, Time At, Time Before, Time After);
 }

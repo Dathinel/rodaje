@@ -10,12 +10,9 @@ internal static partial class AgentCatalog
         {
             CheckArguments(args);
             ct.ThrowIfCancellationRequested();
+            // El despachador ya comprobó la identidad del paso. Las importaciones y
+            // las bajas conservan el mismo nombre que en la interfaz, sin prefijo.
             string? description = ctx.Session.History.UndoDescription;
-            if (description?.StartsWith("Agente · ", StringComparison.Ordinal) != true)
-            {
-                throw new AgentException(AgentErrorCodes.NotPossible, "El último paso no pertenece al agente.");
-            }
-
             Completed(ctx.Session.Undo(), "No se pudo deshacer el paso.");
             return Task.FromResult(new JsonObject { ["descripcion"] = description });
         },

@@ -97,6 +97,10 @@ internal static partial class SelfTestRun
             throw new InvalidOperationException("Deshacer no restauró las palabras y sus hablantes.");
         session.Undo();
         window.LibraryPane.ShowMarkers();
+        if (window.LibraryPane.FindName("CategoryTitle") is not Microsoft.UI.Xaml.Controls.TextBlock { Text: "Marcadores" })
+        {
+            throw new InvalidOperationException("El panel de marcadores conservó el título de la transcripción.");
+        }
         double stepMs = watch.Elapsed.TotalMilliseconds;
         string opening = await MeasureTranscriptHourAsync(window, media);
         string result = string.Create(CultureInfo.InvariantCulture, $"transcripcion: OK; {before.Length} palabras; paso {stepMs:0.0} ms; {opening}");

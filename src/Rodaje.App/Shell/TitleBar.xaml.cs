@@ -21,6 +21,8 @@ internal sealed partial class TitleBar : UserControl
 {
     private EditorServices? _services;
     private ProjectTemplateStore? _templates;
+    private string? _statsDevice;
+    private long _statsDropped;
 
     public TitleBar()
     {
@@ -40,6 +42,14 @@ internal sealed partial class TitleBar : UserControl
         UpstreamCredit.Content = UpstreamAttribution.ShortCredit;
         ToolTipService.SetToolTip(UpstreamCredit, UpstreamAttribution.Notice);
         AutomationProperties.SetName(UpstreamCredit, UpstreamAttribution.Notice);
+        DragRegion.SizeChanged += (_, e) =>
+        {
+            bool stacked = e.NewSize.Width < 210;
+            Grid.SetRow(SaveText, stacked ? 1 : 0);
+            Grid.SetColumn(SaveText, stacked ? 0 : 1);
+            ProjectInfo.ColumnSpacing = stacked ? 0 : 8;
+            ProjectNameText.Visibility = e.NewSize.Width < 64 ? Visibility.Collapsed : Visibility.Visible;
+        };
         SizeChanged += (_, e) =>
         {
             bool narrow = e.NewSize.Width < 1100;
@@ -54,9 +64,6 @@ internal sealed partial class TitleBar : UserControl
     /// <summary>Se pidió una pestaña del panel derecho desde el menú Ver.</summary>
     public event EventHandler<InspectorView.Tab>? InspectorTabRequested;
 
-    public event EventHandler? MarkersPanelRequested;
-    public event EventHandler? TranscriptPanelRequested;
-
     /// <summary>Se eligió Salir.</summary>
     public event EventHandler? ExitRequested;
 
@@ -67,6 +74,9 @@ internal sealed partial class TitleBar : UserControl
         ArgumentNullException.ThrowIfNull(services);
         _services = services;
         Session = services.Session;
+        Session.ProjectOpened += (_, _) => RefreshMontages();
+        Session.ProjectEdited += (_, _) => RefreshMontages();
+        RefreshMontages();
         Session.TransportChanged += (_, _) => UpdateStats();
         Session.HistoryChanged += (_, _) => UpdateUndoText();
         services.ShortcutRegistry.Changed += (_, _) => UpdateAccelerators();
@@ -79,6 +89,34 @@ internal sealed partial class TitleBar : UserControl
         AttachCollab(services);
     }
 
+    private void RefreshMontages()
+    {
+        if (Session is not { } session) return;
+        var sequences = session.Project.Sequences;
+        int n = 0;
+        foreach (var sequence in sequences)
+        {
+            if (sequence != sequences[0] && !sequence.Id.StartsWith("montaje-", StringComparison.Ordinal)) continue;
+            if (n == MontagesMenu.Items.Count)
+            {
+                var item = new MenuFlyoutItem();
+                item.Click += (_, _) =>
+                {
+                    if (item.Tag is string id) session.OpenMontage(id);
+                };
+                MontagesMenu.Items.Add(item);
+            }
+
+            var entry = (MenuFlyoutItem)MontagesMenu.Items[n++];
+            entry.Text = sequence.Name;
+            entry.Tag = sequence.Id;
+            entry.IsEnabled = sequence.Id != session.SequenceId;
+        }
+
+        while (MontagesMenu.Items.Count > n) MontagesMenu.Items.RemoveAt(n);
+        MontagesMenu.IsEnabled = n > 1 || session.SequenceId != sequences[0].Id;
+    }
+
     private void UpdateStats()
     {
         if (_services is null)
@@ -88,6 +126,10 @@ internal sealed partial class TitleBar : UserControl
 
         string gpu = _services.Player.DeviceDescription;
         long dropped = _services.Session.Transport.FramesDropped;
+        // El transporte cambia en cada cuadro. La GPU y el contador suelen seguir iguales.
+        if (gpu == _statsDevice && dropped == _statsDropped) return;
+        _statsDevice = gpu;
+        _statsDropped = dropped;
         string frames = dropped == 0 ? "sin fotogramas perdidos" : string.Create(CultureInfo.InvariantCulture, $"{dropped} fotogramas perdidos");
         string shortGpu = GpuNameFormatter.Abbreviate(gpu);
         StatsText.Text = shortGpu.Length == 0 ? "" : $"{shortGpu} · {frames}";
@@ -115,6 +157,9 @@ internal sealed partial class TitleBar : UserControl
             return;
         }
 
+        string key = _services.ShortcutRegistry.GetKeyText(ShellShortcuts.FindAction);
+        AutomationProperties.SetAcceleratorKey(FindActionButton, key);
+        ToolTipService.SetToolTip(FindActionButton, key.Length == 0 ? "Buscar acciones" : $"Buscar acciones ({key})");
         foreach (MenuBarItem top in Menu.Items)
         {
             foreach (MenuFlyoutItemBase item in top.Items)
@@ -147,14 +192,12 @@ internal sealed partial class TitleBar : UserControl
         }
     }
 
-    private void OnMarkersClick(object sender, RoutedEventArgs e) => MarkersPanelRequested?.Invoke(this, EventArgs.Empty);
     private void OnShowProjectClick(object sender, RoutedEventArgs e)
     {
         if (Session is not { } session) return;
         if (session.FilePath is { } path) ExplorerCommands.Show(session, path);
         else session.Notify(NotificationSeverity.Informational, "Mostrar en el Explorador", "Guarda el proyecto primero");
     }
-    private void OnTranscriptClick(object sender, RoutedEventArgs e) => TranscriptPanelRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Rehace Archivo › Proyectos recientes con los de <paramref name="settings"/>. No comprueba que existan (una

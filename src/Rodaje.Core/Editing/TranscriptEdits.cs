@@ -239,26 +239,39 @@ public static partial class TranscriptEdits
         EditContext ctx, IEnumerable<(string ClipId, Time Start, Time End)> spans, bool ripple, RippleScope scope)
     {
         var removed = new List<(Time Start, Time End)>();
-        foreach (IGrouping<string, (string ClipId, Time Start, Time End)> group in
-                 spans.GroupBy(s => s.ClipId).OrderByDescending(g => ctx.Sequence.GetClip(g.Key).Clip.Start))
+        var groups = spans.GroupBy(s => s.ClipId)
+            .Select(g => (Spans: g, Target: ctx.Sequence.GetClip(g.Key)))
+            .OrderByDescending(g => g.Target.Clip.Start).ToArray();
+        bool multiple = groups.Length > 1 || (groups.Length == 1 && groups[0].Spans.Count() > 1);
+        List<string>? pieces = multiple && (!ripple || scope == RippleScope.Track)
+            && groups.All(g => g.Target.Track == groups[0].Target.Track)
+            && CanBatchRemoval(ctx.Sequence, groups[0].Target.Track) ? [] : null;
+
+        foreach (var (group, target) in groups)
         {
-            Clip clip = ctx.Sequence.GetClip(group.Key).Clip;
+            Clip clip = pieces is null ? ctx.Sequence.GetClip(group.Key).Clip : target.Clip;
             if (CoversClip(clip, group, ctx.Sequence.FrameRate))
             {
                 removed.Add((clip.Start, clip.End));
-                if (ripple)
+                if (pieces is not null)
                 {
-                    TimelineEdits.RippleDelete(ctx, [clip.Id], scope);
+                    pieces.Add(clip.Id);
                 }
                 else
                 {
-                    TimelineEdits.Lift(ctx, [clip.Id]);
+                    RemovePieces([clip.Id]);
                 }
-
-                continue;
             }
+            else
+            {
+                removed.AddRange(AnalysisEdits.RemoveOrCollectSpans(ctx, clip.Id, group.Select(s => (s.Start, s.End)), ripple, scope, pieces));
+            }
+        }
 
-            removed.AddRange(AnalysisEdits.RemoveSpans(ctx, clip.Id, group.Select(s => (s.Start, s.End)), ripple, scope));
+        if (pieces is { Count: > 0 })
+        {
+            ctx.EnsureValid();
+            RemovePieces(pieces);
         }
 
         removed.Sort();
@@ -268,6 +281,52 @@ public static partial class TranscriptEdits
             FollowInSubtitles(ctx, removed, ripple);
         }
         return removed;
+
+        void RemovePieces(IEnumerable<string> ids)
+        {
+            if (ripple)
+            {
+                TimelineEdits.RippleDelete(ctx, ids, scope);
+            }
+            else
+            {
+                TimelineEdits.Lift(ctx, ids);
+            }
+        }
+    }
+
+    // Si la guía y todas sus parejas tienen los mismos cortes, cada hueco afecta siempre a las mismas pistas.
+    // Un corte en J, una transición o la automatización de pista pueden depender de los estados intermedios.
+    private static bool CanBatchRemoval(Sequence sequence, Track guide)
+    {
+        if (guide.Transitions.Count > 0 || guide.Effects.Count > 0)
+        {
+            return false;
+        }
+
+        foreach (Track track in sequence.AllTracks)
+        {
+            if (track == guide || !track.Clips.Exists(c => c.LinkId is not null))
+            {
+                continue;
+            }
+
+            if (track.Clips.Count != guide.Clips.Count || track.Transitions.Count > 0 || track.Effects.Count > 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < track.Clips.Count; i++)
+            {
+                Clip clip = track.Clips[i], source = guide.Clips[i];
+                if (clip.LinkId is null || clip.LinkId != source.LinkId || clip.Start != source.Start || clip.End != source.End)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // Lo mismo que hace RemoveSpans al ajustar al cuadro y unir: si lo une todo, el clip se quita entero.

@@ -132,6 +132,77 @@ public sealed class TimelineEffectsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Adding_and_removing_a_spin_at_a_paused_cut_reuses_the_source_frame_with_the_correct_clips()
+    {
+        var backend = new FakeTimelineBackend();
+        var b = new TimelineBuilder(1, 0);
+        b.AddMedia("m", Fps30, 150, backend: backend);
+        Time cut = S(2.5);
+        b.AddVideo(0, "m", Time.Zero, Time.Zero, cut, "sale");
+        b.AddVideo(0, "m", cut, cut, cut, "entra");
+        using TimelineSession session = TimelineSessionTests.Open(b, backend);
+        session.Seek(cut);
+        CheckCut(withSpin: false);
+
+        AddTransition(b, BuiltInTransitions.Spin, "sale", "entra", S(1)).Curve = Interpolation.EaseInOut;
+        session.Reload(b.Project);
+        CheckCut(withSpin: true);
+
+        b.Sequence.VideoTracks[0].Transitions.Clear();
+        session.Reload(b.Project);
+        CheckCut(withSpin: false);
+
+        void CheckCut(bool withSpin)
+        {
+            using CompositionFrame frame = session.Tick();
+            LayerFrame layer = Assert.Single(frame.Layers);
+            Assert.Equal(cut, frame.TimelineTime);
+            Assert.Equal(75, layer.Frame.Index);
+            Assert.Equal(withSpin ? "sale" : "entra", layer.ClipId);
+            if (withSpin)
+            {
+                Assert.NotNull(layer.Transition);
+                LayerTransition spin = layer.Transition.Value;
+                Assert.Equal(EffectRegistry.Find(BuiltInTransitions.Spin)!.Code, spin.Code);
+                Assert.Equal(0.5f, spin.Progress, 5);
+                Assert.Equal("entra", spin.Incoming.ClipId);
+                Assert.Equal(75, spin.Incoming.Frame.Index);
+            }
+            else
+            {
+                Assert.Null(layer.Transition);
+            }
+        }
+    }
+
+    [Fact]
+    public void Splitting_on_the_displayed_frame_uses_the_new_right_clips_effects()
+    {
+        var backend = new FakeTimelineBackend();
+        var b = new TimelineBuilder(1, 0);
+        b.AddMedia("m", Fps30, 150, backend: backend);
+        Clip left = b.AddVideo(0, "m", Time.Zero, Time.Zero, S(5), "sale");
+        using TimelineSession session = TimelineSessionTests.Open(b, backend);
+        Time cut = S(2.5);
+        session.Seek(cut);
+        using (CompositionFrame before = session.Tick())
+        {
+            Assert.Equal("sale", Assert.Single(before.Layers).ClipId);
+        }
+
+        left.SourceOut = cut;
+        Clip right = b.AddVideo(0, "m", cut, cut, cut, "entra");
+        right.Effects.Add(Effect(BuiltInEffects.Transform, (BuiltInEffects.TransformParameters.Opacity, 0.25)));
+        session.Reload(b.Project);
+
+        using CompositionFrame after = session.Tick();
+        LayerFrame layer = Assert.Single(after.Layers);
+        Assert.Equal(75, layer.Frame.Index);
+        Assert.Equal("entra", layer.ClipId);
+        Assert.Equal(0.25, layer.Transform.Opacity);
+    }
+
+    [Fact]
     public void Without_leftover_material_each_side_freezes_its_edge_frame()
     {
         var backend = new FakeTimelineBackend();

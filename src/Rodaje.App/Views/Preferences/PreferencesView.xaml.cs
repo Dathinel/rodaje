@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
@@ -33,9 +34,26 @@ internal sealed partial class PreferencesView : UserControl
     public PreferencesView()
     {
         InitializeComponent();
-        Tabs.SelectionChanged += (_, _) =>
+        foreach (UIElement page in Pages.Children)
         {
-            if (_model is not null && Tabs.SelectedIndex >= 0) s_lastTab = Tabs.SelectedIndex;
+            string name = AutomationProperties.GetName(page);
+            Sections.Items.Add(name);
+            CompactSections.Items.Add(name);
+        }
+
+        Sections.SelectionChanged += (_, _) => DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (IsLoaded && Sections.Visibility == Visibility.Visible) SelectSection(Sections.SelectedIndex);
+        });
+        CompactSections.SelectionChanged += (_, _) => DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (IsLoaded && CompactSections.Visibility == Visibility.Visible) SelectSection(CompactSections.SelectedIndex);
+        });
+        LayoutRoot.SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < 680 || e.NewSize.Height < 320;
+            Sections.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            CompactSections.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         };
         StillImageDurationBox.NumberFormatter = new TypedNumberFormatter(1);
         AutosaveMinutesBox.NumberFormatter = new TypedNumberFormatter(0);
@@ -104,8 +122,40 @@ internal sealed partial class PreferencesView : UserControl
         };
     }
 
-    /// <summary>Alto fijo de las pestañas, pero que quepa en la ventana: si no, el diálogo añade su propio desplazamiento.</summary>
-    private void FitHeight(XamlRoot root, XamlRootChangedEventArgs? args) => Tabs.Height = PreferencesViewModel.TabsHeight(root.Size.Height);
+    // El tamaño disponible, no el índice de la sección, decide qué selector se ve.
+    private void FitHeight(XamlRoot root, XamlRootChangedEventArgs? args)
+    {
+        LayoutRoot.Height = PreferencesViewModel.TabsHeight(root.Size.Height);
+        LayoutRoot.Width = Math.Clamp(root.Size.Width - 112, 280, 728);
+    }
+
+    internal void SelectSection(int index)
+    {
+        if (index < 0 || index >= Pages.Children.Count) return;
+        if (Sections.SelectedIndex != index) Sections.SelectedIndex = index;
+        if (CompactSections.SelectedIndex != index) CompactSections.SelectedIndex = index;
+        for (int i = 0; i < Pages.Children.Count; ++i)
+        {
+            Pages.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (_model is not null) s_lastTab = index;
+    }
+
+    internal ContentDialog CreateDialog(XamlRoot root)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = "Preferencias",
+            Content = this,
+            PrimaryButtonText = "Guardar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 800d;
+        return dialog;
+    }
 
     /// <summary>El espacio de trabajo elegido en la pestaña, para que la ventana lo aplique al guardar.</summary>
     public string? WorkspaceToApply { get; private set; }
@@ -172,7 +222,7 @@ internal sealed partial class PreferencesView : UserControl
         AgentLogPathText.Text = Path.Combine(AppDataPaths.Root, "agentes", "registro.jsonl");
         LoadPersonalization(settings);
         _loading = false;
-        Tabs.SelectedIndex = s_lastTab >= 0 && s_lastTab < Tabs.TabItems.Count ? s_lastTab : 0;
+        SelectSection(s_lastTab >= 0 && s_lastTab < Pages.Children.Count ? s_lastTab : 0);
     }
 
     /// <summary>«Borrar el render en caché»: devuelve los bytes liberados; nulo sin render en caché.</summary>
@@ -285,11 +335,18 @@ internal sealed partial class PreferencesView : UserControl
         RemoveAgentFolderButton.IsEnabled = enabled && AgentFoldersList.SelectedIndex >= 0;
     }
 
+    private IEnumerable<string> AgentFolderPaths => AgentFoldersList.Items.Cast<TextBlock>().Select(item => item.Text);
+
     private void AddAgentFolder(string folder)
     {
-        if (!string.IsNullOrWhiteSpace(folder) && !AgentFoldersList.Items.Cast<string>().Contains(folder.Trim(), StringComparer.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(folder) && !AgentFolderPaths.Contains(folder.Trim(), StringComparer.OrdinalIgnoreCase))
         {
-            AgentFoldersList.Items.Add(folder.Trim());
+            AgentFoldersList.Items.Add(new TextBlock
+            {
+                Text = folder.Trim(),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 6),
+            });
         }
     }
 
@@ -337,7 +394,7 @@ internal sealed partial class PreferencesView : UserControl
         model.CollabAlias = CollabAliasBox.Text;
         model.CollabRoomsFolder = CollabRoomsFolderBox.Text;
         model.AgentGate = AgentGateBox.IsChecked == true;
-        model.AgentFolders = AgentFoldersList.Items.Cast<string>().ToArray();
+        model.AgentFolders = AgentFolderPaths.ToArray();
         _relayProbe?.Cancel();
         model.SetLinkedAudioVideoTracks(LinkedAudioTracksPanel.Children.OfType<CheckBox>()
             .Where(checkBox => checkBox.IsChecked == true)
@@ -368,6 +425,7 @@ internal sealed partial class PreferencesView : UserControl
         s.ShortcutPreset = (ShortcutPreset)Math.Max(0, ShortcutPresetBox.SelectedIndex);
         s.Theme = ThemeBox.SelectedItem is ThemeChoice choice ? choice.Setting : Themes.GraphiteName;
         s.AccentColor = _accent is { } accent ? Personalization.ToHex(accent) : null;
+        s.ControlDepth = ControlDepthBox.IsChecked == true;
         s.UiScale = Personalization.Scales[Math.Max(0, ScaleBox.SelectedIndex)];
         s.TimelineFontSize = (TimelineFontSize)Math.Max(0, TimelineFontBox.SelectedIndex);
         s.DefaultProjectAspect = ProjectFormats.Aspects[Math.Max(0, AspectBox.SelectedIndex)].Label;
@@ -387,13 +445,14 @@ internal sealed partial class PreferencesView : UserControl
         SaveWorkspaceButton.Content = "Guardar la actual";
         LoadPersonalization(s);
         _loading = false;
+        ThemeResources.SetControlDepth(s.ControlDepth);
         Preview(PreviewTheme());
     }
 
     /// <summary>Para la autoprueba: abre una pestaña y previsualiza un tema por su nombre.</summary>
     internal void ShowForSelfTest(int tab, string? themeName)
     {
-        Tabs.SelectedIndex = tab;
+        SelectSection(tab);
         if (themeName is not null)
         {
             ThemeBox.SelectedItem = ThemeBox.Items.Cast<ThemeChoice>().First(c => c.Setting == themeName);
@@ -423,6 +482,7 @@ internal sealed partial class PreferencesView : UserControl
     private void LoadPersonalization(AppSettings s)
     {
         _accent = s.Accent;
+        ControlDepthBox.IsChecked = s.ControlDepth;
         FillThemeBoxes(s.Theme);
         AccentPanel.Children.Clear();
         foreach ((string name, uint argb) in Personalization.AccentPalette)
@@ -493,6 +553,11 @@ internal sealed partial class PreferencesView : UserControl
         : Themes.Graphite;
 
     private void Preview(ThemeDefinition theme) => ThemeResources.ApplyTheme(theme, _accent);
+
+    private void OnControlDepthChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) ThemeResources.SetControlDepth(ControlDepthBox.IsChecked == true);
+    }
 
     private void SetAccent(uint? accent)
     {

@@ -105,7 +105,7 @@ public sealed partial class EditorSession
         _selection = [];
         _selectedTransition = null;
         _editVersion++;
-        _playback.Load(PlaybackProject(), sequenceId);
+        LoadPlayback(PlaybackProject(), sequenceId);
         OnPropertyChanged(nameof(SequenceId));
         OnPropertyChanged(nameof(SequencePath));
         ProjectEdited?.Invoke(this, new ProjectEditedEventArgs(EditKind.SequenceChanged, null));
@@ -137,8 +137,7 @@ public sealed partial class EditorSession
 
         SequenceId = target;
         _selection = [];
-        OnPropertyChanged(nameof(SequenceId));
-        OnPropertyChanged(nameof(SequencePath));
+        // AfterEdit avisa a las vistas una vez reconciliado también el visor de origen.
         return true;
     }
 }

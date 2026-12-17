@@ -37,10 +37,16 @@ Las teclas valen con el foco en el panel (un clic en una palabra se lo da; dentr
 
 ## Hablantes
 
-Rodaje no detecta quién habla: los hablantes se crean y se asignan a mano y, como la transcripción, valen para todos los clips del medio.
+1. Selecciona una palabra del medio y abre **Hablantes… › Detectar hablantes…**. Desde **Subtítulos automáticos** puedes abrir **Hablantes…** antes de aplicar si todos los clips elegidos pertenecen al mismo medio y se ha podido transcribir entero.
+2. Rodaje propone grupos por timbre y tono. Si conoces el número de voces, elige de 1 a 6 y pulsa **Reagrupar**. Se reutiliza el análisis y se reinician las correcciones de esta propuesta.
+3. Selecciona un tramo y pulsa **Escuchar** para oír hasta seis segundos. Revisa primero los tramos marcados **Revisar**. En **Hablante del tramo** elige otro nombre o **Sin cambios**. **Toda esta voz** extiende la elección a los demás tramos del mismo grupo. Puedes escribir un nombre para cada voz nueva.
+4. La opción **Conservar las palabras que ya tienen hablante** protege las asignaciones anteriores. Desmárcala si quieres sustituirlas. **Aplicar** actualiza todos los clips del medio en un paso que puedes deshacer con **Ctrl+Z**. **Cancelar** deja el proyecto intacto.
 
-- **Hablantes…** abre el menú: **Añadir hablante…** (nombre y color) y, por cada uno, **Asignar · Alt+N** y **Renombrar y dar color…**; **Quitar hablante · Alt+0** se lo quita a la selección.
-- Con palabras elegidas de un solo medio, **Alt+1** a **Alt+9** les asignan su hablante: el nombre sale en su color abriendo el párrafo.
+En el diálogo de subtítulos, **Usar en subtítulos** vuelve a la vista previa y corta las frases al cambiar de hablante. El **Aplicar** final guarda voces y subtítulos juntos. La detección en el panel conserva los subtítulos ya creados.
+
+Para ajustes manuales, **Hablantes… › Añadir hablante…** permite elegir nombre y color. Selecciona palabras de un solo medio y pulsa **Alt+1** a **Alt+9** para asignarlas o **Alt+0** para quitar el hablante. El nombre abre el párrafo en su color. Puedes cambiarlo desde **Hablantes… › Renombrar y dar color…**.
+
+El análisis de voces se hace en el equipo, sin modelos adicionales. Agrupa voces de ese medio y deja que tú les des nombre. El proyecto guarda los nombres, colores y asignaciones por palabra, que también ven los participantes de Sala. Los rasgos acústicos se descartan al cerrar el diálogo. Con voces parecidas, música, turnos muy breves o voces superpuestas puede unir hablantes o dividir una voz en varias. Las palabras sin una señal clara pueden quedar sin asignar.
 
 ## Lo quitado
 

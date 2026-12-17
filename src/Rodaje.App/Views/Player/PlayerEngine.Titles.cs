@@ -12,10 +12,13 @@ internal sealed record FrameCapture(byte[] Rgba, int Width, int Height)
 {
     public CompositeResult Composition { get; init; }
     public Time TimelineTime { get; init; }
+
+    // TimelineTime ya puede indicar el destino mientras se conserva en pantalla la composición anterior.
+    public bool IsSeekPending { get; init; }
     public IReadOnlyList<CapturedSample> Samples { get; init; } = [];
 }
 
-internal readonly record struct CapturedSample(string ClipId, FrameSampling Sampling, float Fraction, bool HasNext);
+internal readonly record struct CapturedSample(string ClipId, FrameSampling Sampling, float Fraction, bool HasNext, float? TransitionProgress);
 
 /// <summary>
 /// Títulos del reproductor: un <see cref="TitleRasterizer"/> sobre el dispositivo del hilo de render, conectado a la
@@ -32,8 +35,9 @@ internal sealed partial class PlayerEngine
     private IReadOnlyList<string>? _fontFiles;
     private IReadOnlyList<MissingFont> _missingFonts = [];
     private TitleBox[] _titleBoxes = [];
-    private TaskCompletionSource<FrameCapture>? _pendingCapture;
-    private int _captureBypass;
+    private sealed record CaptureRequest(PreviewBypass Bypass, TaskCompletionSource<FrameCapture> Completion);
+
+    private CaptureRequest? _pendingCapture;
     private int _viewBypass;
     private float _compareSplit = -1;
     private StrongBox<MaskPreview>? _maskView;
@@ -70,29 +74,27 @@ internal sealed partial class PlayerEngine
     public Task<FrameCapture> CaptureFrameAsync(PreviewBypass bypass = PreviewBypass.None)
     {
         var capture = new TaskCompletionSource<FrameCapture>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Volatile.Write(ref _captureBypass, (int)bypass);
-        Interlocked.Exchange(ref _pendingCapture, capture)?.TrySetCanceled();
+        Interlocked.Exchange(ref _pendingCapture, new CaptureRequest(bypass, capture))?.Completion.TrySetCanceled();
         _dirty = true;
         Wake();
         return capture.Task;
     }
 
-    private void CompleteCapture(CompositionFrame frame, CompositeResult result)
+    private void CompleteCapture(CompositionFrame frame, CompositeResult result, CaptureRequest request)
     {
-        if (_compositor is { } compositor && Interlocked.Exchange(ref _pendingCapture, null) is { } capture)
+        // La petición y el modo de efectos pertenecen al mismo cuadro. Una petición
+        // nueva no debe llevarse los píxeles del que ya estaba en composición.
+        if (_compositor is { } compositor)
         {
-            capture.TrySetResult(new FrameCapture(compositor.ReadbackRgba(), compositor.Width, compositor.Height)
+            if (request.Bypass != PreviewBypass.None) _dirty = true;
+            if (!ReferenceEquals(Interlocked.CompareExchange(ref _pendingCapture, null, request), request)) return;
+            request.Completion.TrySetResult(new FrameCapture(compositor.ReadbackRgba(), compositor.Width, compositor.Height)
             {
                 Composition = result,
                 TimelineTime = frame.TimelineTime,
-                Samples = [.. frame.Layers.Select(l => new CapturedSample(l.ClipId, l.Sampling, l.Fraction, l.Next is not null))],
+                IsSeekPending = _session?.IsSeekPending ?? true,
+                Samples = [.. frame.Layers.Select(l => new CapturedSample(l.ClipId, l.Sampling, l.Fraction, l.Next is not null, l.Transition?.Progress))],
             });
-            if (Volatile.Read(ref _captureBypass) != 0)
-            {
-                // El cuadro sin efectos no se queda en pantalla: se vuelve a componer enseguida.
-                Volatile.Write(ref _captureBypass, 0);
-                _dirty = true;
-            }
         }
     }
 
@@ -120,12 +122,12 @@ internal sealed partial class PlayerEngine
         Wake();
     }
 
-    private void ApplyViewOptions(Compositor compositor)
+    private void ApplyViewOptions(Compositor compositor, CaptureRequest? request)
     {
         compositor.MaskView = Volatile.Read(ref _maskView)?.Value;
         float split = Volatile.Read(ref _compareSplit);
         compositor.CompareSplit = split > 0 ? split : null;
-        int capture = _pendingCapture is null ? 0 : Volatile.Read(ref _captureBypass);
+        int capture = (int)(request?.Bypass ?? PreviewBypass.None);
         compositor.Bypass = (PreviewBypass)(Volatile.Read(ref _viewBypass) | capture);
         compositor.ShowQualifierMask = Volatile.Read(ref _showQualifierMask) != 0 && capture == 0;
     }

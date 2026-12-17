@@ -56,13 +56,23 @@ internal static class CollabHarness
         RecordingHandler hh = new(), gh = new();
         RoomService host = new(Env(), hh);
         RoomService guest = new(Env(), gh);
-        await host.HostAsync("Ana", TempFolder());
-        CollabInvitation invite = await host.CreateInviteAsync(TimeSpan.FromMinutes(10));
-        Task joining = guest.JoinAsync(invite.Link, "Luis", TempFolder());
-        await Until(() => host.State.Requests.Count == 1, "la solicitud de Luis");
-        await host.ApproveAsync(host.State.Requests[0].Key, role);
-        await joining.WaitAsync(TimeSpan.FromSeconds(20));
-        return (host, guest, hh, gh);
+        try
+        {
+            await host.HostAsync("Ana", TempFolder());
+            CollabInvitation invite = await host.CreateInviteAsync(TimeSpan.FromMinutes(10));
+            Task joining = guest.JoinAsync(invite.Link, "Luis", TempFolder());
+            await Until(() => host.State.Requests.Count == 1, "la solicitud de Luis");
+            await host.ApproveAsync(host.State.Requests[0].Key, role);
+            await joining.WaitAsync(TimeSpan.FromSeconds(20));
+            return (host, guest, hh, gh);
+        }
+        catch
+        {
+            // Si el montaje falla, el llamante no recibió los servicios para cerrarlos con await using.
+            try { await guest.DisposeAsync(); }
+            finally { await host.DisposeAsync(); }
+            throw;
+        }
     }
 
     public static string TempFolder()
@@ -114,6 +124,72 @@ internal sealed class RecordingHandler : ICollabPayloadHandler
 
 public sealed class RoomServiceTests
 {
+    [SalaFact]
+    public async Task Desechar_impide_reabrir_desde_el_aviso_de_cierre_y_se_puede_repetir()
+    {
+        await using RoomService room = new(CollabHarness.Env());
+        await room.HostAsync("Ana", CollabHarness.TempFolder());
+        CollabInvitation invitation = await room.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        Task? reopen = null;
+        Task? rejoin = null;
+        Task? again = null;
+        int closed = 0;
+        room.StateChanged += state =>
+        {
+            if (state.Phase != RoomPhase.Closed || ++closed != 1) return;
+            // Publish todavía está dentro del turno de cierre. Nada de esto debe esperar el semáforo
+            // que se va a destruir, ni poner en marcha un segundo proceso de red.
+            reopen = room.HostAsync("Ana", CollabHarness.TempFolder());
+            rejoin = room.JoinAsync(invitation.Link, "Luis", CollabHarness.TempFolder());
+            again = room.DisposeAsync().AsTask();
+        };
+
+        await room.DisposeAsync();
+        Assert.NotNull(reopen);
+        Assert.NotNull(rejoin);
+        Assert.NotNull(again);
+        await Assert.ThrowsAsync<CollabException>(() => reopen);
+        await Assert.ThrowsAsync<CollabException>(() => rejoin);
+        await again.WaitAsync(TimeSpan.FromSeconds(5));
+        await room.DisposeAsync();
+        await Assert.ThrowsAsync<CollabException>(() => room.HostAsync("Ana", CollabHarness.TempFolder()));
+        Assert.Equal(1, closed);
+        Assert.Equal(RoomPhase.Closed, room.State.Phase);
+        Assert.Null(room.Sala);
+    }
+
+    [SalaFact]
+    public async Task Salir_mientras_se_espera_aprobacion_cancela_la_entrada_y_permite_abrir_otra_sala()
+    {
+        await using RoomService host = new(CollabHarness.Env());
+        await using RoomService guest = new(CollabHarness.Env());
+        await host.HostAsync("Ana", CollabHarness.TempFolder());
+        CollabInvitation invite = await host.CreateInviteAsync(TimeSpan.FromMinutes(10));
+        using CancellationTokenSource cancel = new();
+        Task joining = guest.JoinAsync(invite.Link, "Luis", CollabHarness.TempFolder(), cancel.Token);
+        try
+        {
+            await CollabHarness.Until(() => host.State.Requests.Count == 1, "la solicitud sin aprobar");
+            Assert.Equal(RoomPhase.Starting, guest.State.Phase);
+            Task queued = guest.HostAsync("Luis", CollabHarness.TempFolder());
+            Assert.False(queued.IsCompleted);
+            await guest.LeaveAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => joining);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+            Assert.False(cancel.IsCancellationRequested);
+            Assert.Equal(RoomPhase.Closed, guest.State.Phase);
+            Assert.Null(guest.Sala);
+
+            await guest.HostAsync("Luis", CollabHarness.TempFolder());
+            Assert.Equal(RoomPhase.Hosting, guest.State.Phase);
+        }
+        finally
+        {
+            // Si se rompe de nuevo el cierre, tampoco la limpieza de esta prueba debe esperar la aprobación.
+            await cancel.CancelAsync();
+        }
+    }
+
     private static JsonElement Json(string s) => JsonDocument.Parse(s).RootElement.Clone();
 
     [SalaFact]

@@ -88,7 +88,7 @@ public sealed class SpokenWord
     }
 }
 
-/// <summary>Quien habla en una <see cref="MediaTranscript"/>; se asigna a mano (sin diarización en D-061).</summary>
+/// <summary>Etiqueta de voz de una <see cref="MediaTranscript"/> asignada a mano o desde la revisión de hablantes.</summary>
 public sealed class TranscriptSpeaker
 {
     public string Id { get; set; } = "";

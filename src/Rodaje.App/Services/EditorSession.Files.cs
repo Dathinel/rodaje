@@ -53,6 +53,12 @@ public sealed partial class EditorSession
             return false;
         }
 
+        // El selector de archivos y la lectura ceden el hilo. La confirmación solo cubre
+        // el proyecto tal como estaba al terminar el diálogo de cambios pendientes.
+        // ReplaceProject también incrementa la versión. No retengas en la tarea
+        // una referencia al proyecto que va a cerrarse.
+        long version = _editVersion;
+        var room = CollabHistory;
         path ??= await _dialogs.PickProjectToOpenAsync();
         if (path is null)
         {
@@ -100,6 +106,12 @@ public sealed partial class EditorSession
         progress?.Operation.SetPhase(2, 2, "Preparando la línea de tiempo");
 
         prepare?.Invoke(loaded);
+        if (version != _editVersion || IsInGesture || !ReferenceEquals(room, CollabHistory))
+        {
+            Notify(NotificationSeverity.Warning, "Se conservó el proyecto actual",
+                "Hubo cambios mientras se abría el archivo. Revisa el proyecto y vuelve a abrir el archivo cuando estés listo.");
+            return false;
+        }
 
         // Un proyecto de la v1.0.0 con valores más allá del límite de hoy (posición, ancla, giro, tasa, clips tras el final)
         // se acota al leerlo. Antes era en silencio y el proyecto quedaba «Guardado» aunque ya no era igual al archivo:
@@ -236,7 +248,8 @@ public sealed partial class EditorSession
         ImportMediaAsync(paths, canApply: null, cancellationToken);
 
     /// <summary>Permite descartar una importación si su destino cambió durante la lectura, antes de tocar el historial.</summary>
-    private async Task<ImportResult> ImportMediaAsync(IEnumerable<string> paths, Func<bool>? canApply, CancellationToken cancellationToken)
+    internal async Task<ImportResult> ImportMediaAsync(IEnumerable<string> paths, Func<bool>? canApply, CancellationToken cancellationToken,
+        Action<ICommand>? onImportedStep = null)
     {
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(paths);
@@ -358,7 +371,11 @@ public sealed partial class EditorSession
 
         if (changed)
         {
-            AfterEdit(EditKind.Execute, History.UndoCommands.Count > 0 ? History.UndoCommands[^1] : null);
+            // Se conserva el paso exacto antes de notificar a la interfaz. Mientras se leían
+            // los medios la persona pudo editar y una importación sin altas no dejó un paso.
+            ICommand? step = History.UndoCommands.Count > 0 ? History.UndoCommands[^1] : null;
+            if (step is not null) onImportedStep?.Invoke(step);
+            AfterEdit(EditKind.Execute, step);
         }
 
         if (added.Count > 0)

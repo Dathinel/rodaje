@@ -1,0 +1,37 @@
+{
+  "format": "rodaje.safezones",
+  "version": 1,
+  "id": "corte-movil",
+  "name": "Corte móvil en 16:9",
+  "aspect": {
+    "width": 16,
+    "height": 9
+  },
+  "zones": [
+    {
+      "label": "Fuera del corte izquierdo",
+      "kind": "interface",
+      "rect": [0, 0, 0.341796875, 1]
+    },
+    {
+      "label": "Fuera del corte derecho",
+      "kind": "interface",
+      "rect": [0.658203125, 0, 0.341796875, 1]
+    },
+    {
+      "label": "Corte central 9:16",
+      "kind": "safe",
+      "rect": [0.341796875, 0, 0.31640625, 1]
+    },
+    {
+      "label": "Rostro",
+      "kind": "safe",
+      "rect": [0.411, 0.12, 0.178, 0.37]
+    },
+    {
+      "label": "Subtítulos",
+      "kind": "safe",
+      "rect": [0.37, 0.66, 0.26, 0.15]
+    }
+  ]
+}

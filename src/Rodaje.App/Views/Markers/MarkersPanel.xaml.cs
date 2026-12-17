@@ -36,6 +36,9 @@ internal sealed partial class MarkerItem
         TimeText = Timecode.Format(marker.Time);
         Color = marker.Color;
         Note = marker.Note;
+        ReviewAuthor = marker.ReviewAuthor;
+        Resolved = marker.ReviewResolved;
+        if (ReviewAuthor is not null) Name = "Comentario";
     }
 
     public MarkerItem(Region region)
@@ -67,18 +70,25 @@ internal sealed partial class MarkerItem
 
     public string? Note { get; }
 
+    public string? ReviewAuthor { get; }
+    public bool Resolved { get; }
+    public string ReviewLabel => $"{(Resolved ? "Resuelto" : "Pendiente")} · {ReviewAuthor}";
+    public string ReviewAction => Resolved ? "Reabrir" : "Resolver";
+    public Visibility ReviewVisibility => ReviewAuthor is null ? Visibility.Collapsed : Visibility.Visible;
+
     public Brush Brush => BrushFor(Color, IsRegion);
 
     public Visibility MarkerVisibility => IsRegion ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility RegionVisibility => IsRegion ? Visibility.Visible : Visibility.Collapsed;
 
-    public Visibility NoteVisibility => Note is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility NoteVisibility => Note is null || ReviewAuthor is not null ? Visibility.Collapsed : Visibility.Visible;
 
     public string Tip => Note is { } note ? $"{note}\n\nDoble clic para ir ahí" : "Doble clic para ir ahí";
 
     public bool SameAs(MarkerItem other) =>
-        Key == other.Key && Name == other.Name && TimeText == other.TimeText && Color == other.Color && Note == other.Note;
+        Key == other.Key && Name == other.Name && At == other.At && TimeText == other.TimeText && Color == other.Color
+        && Note == other.Note && ReviewAuthor == other.ReviewAuthor && Resolved == other.Resolved;
 
     /// <summary>El pincel de un color <c>#RRGGBB</c>, o el de siempre de los marcadores o las regiones.</summary>
     public static Brush BrushFor(string? color, bool region) =>
@@ -188,6 +198,12 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
 
         _stale = false;
         List<MarkerItem> next = ItemsOf(_session.Sequence);
+        int reviews = next.Count(item => item.ReviewAuthor is not null);
+        int pending = next.Count(item => item.ReviewAuthor is not null && !item.Resolved);
+        bool filter = Pending.IsChecked == true;
+        if (filter) next.RemoveAll(item => item.ReviewAuthor is null || item.Resolved);
+        EmptyText.Text = filter ? "No hay comentarios pendientes. Pulsa Pendientes para ver todas las marcas."
+            : "Pulsa M para añadir un marcador, R para crear una región o Comentar para revisar este fotograma.";
         while (Items.Count > next.Count)
         {
             Items.RemoveAt(Items.Count - 1);
@@ -205,19 +221,36 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
             }
         }
 
-        int markers = _session.Sequence.Markers.Count;
+        int markers = _session.Sequence.Markers.Count - reviews;
         int regions = _session.Sequence.Regions.Count;
         SummaryText.Text = $"{markers} {(markers == 1 ? "marcador" : "marcadores")} · {regions} {(regions == 1 ? "región" : "regiones")}";
+        if (reviews > 0) SummaryText.Text = (filter ? "" : SummaryText.Text + "\n") + $"{pending} de {reviews} por resolver";
+        SummaryText.Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyText.Visibility = next.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         MarkerList.Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private MarkerItem? Find(string? key) => key is null ? null : Items.FirstOrDefault(i => i.Key == key);
 
+    internal bool Reveal(string id, bool region)
+    {
+        string key = (region ? "r:" : "m:") + id;
+        if (Pending.IsChecked == true && Find(key) is null)
+        {
+            Pending.IsChecked = false;
+            Refresh();
+        }
+        if (Find(key) is not { } item) return false;
+        MarkerList.SelectedItem = item;
+        MarkerList.ScrollIntoView(item);
+        return true;
+    }
+
     private void GoTo(MarkerItem? item)
     {
         if (item is not null)
         {
+            _session?.ShowProgram();
             _session?.Seek(item.At);
         }
     }
@@ -232,7 +265,15 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
         _session.Execute(item.IsRegion ? Edits.RemoveRegion(_session.SequenceId, item.Id) : Edits.RemoveMarker(_session.SequenceId, item.Id));
     }
 
-    public void EditMarker(string markerId) => UiTask.Run(EditAsync("m:" + markerId));
+    public void EditMarker(string markerId)
+    {
+        if (Pending.IsChecked == true)
+        {
+            Pending.IsChecked = false;
+            Refresh();
+        }
+        UiTask.Run(EditAsync("m:" + markerId));
+    }
 
     private async Task EditAsync(string? key)
     {
@@ -248,6 +289,11 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
         {
             return;
         }
+        if (marker?.ReviewAuthor is not null)
+        {
+            await ReviewAsync(item);
+            return;
+        }
 
         var name = new TextBox
         {
@@ -259,7 +305,7 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
 
         name.SelectAll();
         var colors = new ComboBox { Header = "Color", HorizontalAlignment = HorizontalAlignment.Stretch };
-        string? current = marker?.Color ?? region!.Color;
+        string? current = marker?.Color ?? region?.Color;
         foreach ((string label, string? hex) in Palette)
         {
             var swatch = new Microsoft.UI.Xaml.Shapes.Rectangle
@@ -287,7 +333,7 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
         var note = new TextBox
         {
             Header = "Nota",
-            Text = marker?.Note ?? region!.Note ?? "",
+            Text = marker?.Note ?? region?.Note ?? "",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 80,
@@ -408,4 +454,88 @@ internal sealed partial class MarkersPanel : UserControl, IEditorView
     }
 
     private void OnAddRegionClick(object sender, RoutedEventArgs e) => _services?.Shortcuts.Invoke(ActionIds.AddRegion);
+
+    private string? _reviewer;
+
+    private void OnFilterReviews(object sender, RoutedEventArgs e) => Refresh();
+
+    private void OnAddReview(object sender, RoutedEventArgs e) => UiTask.Run(ReviewAsync(null));
+
+    private void OnToggleReview(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not MarkerItem row) return;
+        // Resolver puede retirar la propia fila bajo el botón.
+        DispatcherQueue.RunAfterEvent(() =>
+        {
+            if (_session is { } session && Find(row.Key) is { } current && current.SameAs(row)
+                && row.ReviewAuthor is not null && row.Note is { } text)
+            {
+                session.Execute(Edits.EditReview(session.SequenceId, row.Id, text, !row.Resolved));
+            }
+        });
+    }
+
+    internal async Task ReviewAsync(MarkerItem? row)
+    {
+        if (_session is not { } session || XamlRoot is null || DialogGate.IsOpen) return;
+        var project = session.Project;
+        string sequenceId = session.SequenceId;
+        Time at = row?.At ?? session.EditPosition;
+        long version = session.EditVersion;
+        bool Changed() => session.Project != project || session.SequenceId != sequenceId ||
+            (row is null ? version != session.EditVersion :
+                session.Sequence.Markers.Find(m => m.Id == row.Id) is not { } marker || !row.SameAs(new MarkerItem(marker)));
+        var author = new TextBox
+        {
+            Header = "Autor visible en el proyecto", MaxLength = Marker.MaxAuthorLength,
+            Text = row?.ReviewAuthor ?? _reviewer ?? _services?.Settings.Current.CollabAlias ?? _services?.Collab?.Alias ?? "",
+            PlaceholderText = "Tu nombre o alias", IsReadOnly = row is not null,
+        };
+        var message = new TextBox
+        {
+            Header = "Comentario", PlaceholderText = "¿Qué cambiarías en este fotograma?",
+            Text = row?.Note ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinHeight = 96, MaxHeight = 214, MaxLength = MarkerStyle.MaxNoteLength,
+        };
+        var panel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(XamlRoot.Size.Width - 148, 180, 360) };
+        panel.Children.Add(author);
+        panel.Children.Add(message);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = $"Comentario · {Timecode.Format(at)}", Content = panel,
+            PrimaryButtonText = row is null ? "Añadir" : "Guardar", CloseButtonText = "Cancelar",
+        };
+        void Validate() => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(author.Text)
+            && !string.IsNullOrWhiteSpace(message.Text) && message.Text.Trim() != row?.Note;
+        author.TextChanged += (_, _) => Validate();
+        message.TextChanged += (_, _) => Validate();
+        Validate();
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            if (!Changed()) return;
+            args.Cancel = true;
+            dialog.IsPrimaryButtonEnabled = false;
+            if (panel.Children.Count == 2)
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "Cambió el montaje. Copia tu comentario, cierra y comprueba el fotograma antes de volver a comentar.",
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = panel.MinWidth,
+                });
+        };
+        if (await DialogGate.ShowAsync(dialog) != ContentDialogResult.Primary) return;
+        if (Changed())
+        {
+            session.Notify(NotificationSeverity.Informational, "Cambió el montaje", "Revisa el fotograma antes de guardar el comentario.");
+            return;
+        }
+        if (row is null)
+        {
+            _reviewer = author.Text.Trim();
+            session.Execute(Edits.AddReview(sequenceId, at, _reviewer, message.Text));
+        }
+        else
+        {
+            session.Execute(Edits.EditReview(sequenceId, row.Id, message.Text, row.Resolved));
+        }
+    }
 }

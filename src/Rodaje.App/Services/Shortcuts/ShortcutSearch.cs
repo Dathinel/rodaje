@@ -49,9 +49,24 @@ public sealed class ShortcutSearch
             return false;
         }
 
-        string keyText = string.Join(' ', keys.Select(k => KeyNames.Format(k, _layout)));
-        string haystack = KeyNames.Fold($"{action.Label} {action.Description} {action.Group} {keyText}");
-        return _words.All(w => haystack.Contains(w, StringComparison.Ordinal));
+        return MatchesText(SearchText(action, keys, _layout));
+    }
+
+    internal bool KeysOnly => _keysOnly;
+
+    internal bool MatchesText(string text)
+    {
+        foreach (string word in _words)
+        {
+            if (!text.Contains(word, StringComparison.Ordinal)) return false;
+        }
+        return true;
+    }
+
+    internal static string SearchText(ShortcutAction action, IReadOnlyList<KeyChord> keys, IKeyboardLayout? layout)
+    {
+        string keyText = string.Join(' ', keys.Select(k => KeyNames.Format(k, layout)));
+        return KeyNames.Fold($"{action.Label} {action.Description} {action.Group} {keyText}");
     }
 
     /// <summary>Las acciones del registro que coinciden, en su orden.</summary>

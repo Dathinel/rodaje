@@ -60,7 +60,10 @@ public static class FcpxmlReader
                 if (id is null) continue;
 
                 string name = assetNode["name"] ?? id;
-                XmlNode? mediaRep = assetNode.Element("media-rep");
+                // Una biblioteca puede enumerar primero el proxy. Sin kind, el DTD presupone original-media.
+                XmlNode? mediaRep = assetNode.Elements("media-rep")
+                    .FirstOrDefault(rep => rep["kind"] is null or "original-media" && !string.IsNullOrWhiteSpace(rep["src"]))
+                    ?? assetNode.Element("media-rep");
                 string src = mediaRep?["src"] ?? "";
                 string? path = SequenceBuilder.NormalizePath(src, baseDirectory);
                 if (path is null)
@@ -288,7 +291,9 @@ public static class FcpxmlReader
 
         Clip? lastSpineClip = null;
         (Time Offset, Time Duration)? pendingTransition = null;
-        Time cursor = Time.Zero;
+        // Los offsets de la historia están en tiempo de la secuencia, incluido su código de inicio.
+        // Sin offset continuamos tras el elemento anterior o, al principio, en el primer cuadro.
+        Time cursor = seqTcStart;
 
         foreach (XmlNode node in spineNode.Children)
         {
@@ -474,6 +479,8 @@ public static class FcpxmlReader
 
                 Track track = GetOrCreateTrack(lane, videoTrackMap, audioTrackMap);
                 Clip childClip = ParseClip(child, childStart, childDuration, sequence, assetStarts, report, ref nextId);
+                if (parentNode.Name == "clip" && parentNode["enabled"] == "0")
+                    childClip.Enabled = false;
                 track.Clips.Add(childClip);
 
                 ProcessChildren(child, sequence, childStart, videoTrackMap, audioTrackMap, assetStarts, report, ref nextId);
@@ -521,7 +528,11 @@ public static class FcpxmlReader
         ref int nextId)
     {
         if (PrimaryClip(node) is { } primary)
-            return ParseClip(primary, start, duration, sequence, assetStarts, report, ref nextId);
+        {
+            Clip source = ParseClip(primary, start, duration, sequence, assetStarts, report, ref nextId);
+            if (node["enabled"] == "0") source.Enabled = false;
+            return source;
+        }
 
         Time sourceIn = node["start"] is not null ? FcpxmlTime.ParseTime(node["start"]) : Time.Zero;
         var clip = new Clip
@@ -733,10 +744,11 @@ public static class FcpxmlReader
 
     private static XmlNode? PrimaryClip(XmlNode node) => node.Name == "clip"
         && node.Element("timeMap") is null
-        && node["enabled"] != "0"
+        && node["ref"] is null
         && !node.Children.Any(c => c.Name.StartsWith("adjust-", StringComparison.Ordinal))
         && FcpxmlTime.ParseTime(node["start"]) == Time.Zero
-            ? node.Elements("asset-clip").FirstOrDefault(c => c["lane"] is null or "0"
-                && FcpxmlTime.ParseTime(c["offset"]) == Time.Zero && c["duration"] == node["duration"])
+            ? node.Children.FirstOrDefault(c => c.Name is "asset-clip" or "video"
+                && c["lane"] is null or "0" && FcpxmlTime.ParseTime(c["offset"]) == Time.Zero
+                && (c["duration"] is null || FcpxmlTime.ParseDuration(c["duration"]) == FcpxmlTime.ParseDuration(node["duration"])))
             : null;
 }

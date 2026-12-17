@@ -1,6 +1,8 @@
 using Rodaje.Core.Commands;
+using Rodaje.Core.Collab;
 using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
+using Rodaje.Core.Serialization;
 using static Rodaje.Core.Tests.Editing.Placement.PlacementBuilder;
 
 namespace Rodaje.Core.Tests.Editing.Placement;
@@ -8,6 +10,50 @@ namespace Rodaje.Core.Tests.Editing.Placement;
 /// <summary>Lista de marcadores: renombrar y saltar al siguiente o al anterior.</summary>
 public class MarkerListTests
 {
+    [Fact]
+    public void ElComentarioViajaConElProyectoYLaSalaYSePuedeResolverReabrirYDeshacer()
+    {
+        var b = new PlacementBuilder();
+        var stack = new UndoStack(b.Project);
+        var create = Edits.AddReview(b.Sequence.Id, F(17), "  Inés  ", "  Quitar el ruido aquí. ");
+        stack.Execute(create);
+        string id = Assert.Single(create.CreatedIds);
+        Marker original = Assert.Single(b.Sequence.Markers);
+        Assert.Equal((F(17), "Inés", "Quitar el ruido aquí.", false),
+            (original.Time, original.ReviewAuthor, original.Note, original.ReviewResolved));
+        stack.Execute(Edits.EditReview(b.Sequence.Id, id, "Mezcla revisada.", true));
+        Project copy = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(b.Project));
+        ProjectParseResult parsed = ProjectWire.TryParse(ProjectWire.ToJson(copy, new ElementVersions()));
+        Assert.True(parsed.IsValid, parsed.Rejection?.Message);
+        Marker back = Assert.Single(parsed.Project!.Sequences[0].Markers);
+        Assert.Equal((F(17), "Inés", "Mezcla revisada.", true),
+            (back.Time, back.ReviewAuthor, back.Note, back.ReviewResolved));
+        stack.Execute(Edits.EditReview(b.Sequence.Id, id, back.Note!, false));
+        Assert.False(b.Sequence.Markers[0].ReviewResolved);
+        Assert.True(stack.Undo());
+        Assert.True(b.Sequence.Markers[0].ReviewResolved);
+        Assert.True(stack.Undo());
+        Assert.Equal("Quitar el ruido aquí.", b.Sequence.Markers[0].Note);
+        Assert.True(stack.Undo());
+        Assert.Empty(b.Sequence.Markers);
+    }
+
+    [Theory]
+    [InlineData(" ", "revisar")]
+    [InlineData("A\nB", "revisar")]
+    [InlineData("Ana", " ")]
+    public void UnComentarioInvalidoNoAlteraElMontaje(string name, string note)
+    {
+        var b = new PlacementBuilder();
+        Assert.Throws<EditException>(() => TimelineEdits.AddReview(b.Context(), F(2), name, note));
+        Assert.Empty(b.Sequence.Markers);
+        string id = TimelineEdits.AddMarker(b.Context(), F(4), "revisión");
+        Assert.Throws<EditException>(() => TimelineEdits.EditReview(b.Context(), id, "texto", true));
+        string json = ProjectSerializer.Serialize(b.Project);
+        Assert.DoesNotContain("reviewAuthor", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reviewResolved", json, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void RenameMarker_trims_and_rejects_empty_names()
     {

@@ -1,0 +1,31 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "voz-ambar",
+  "name": "Voz · Ámbar",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 60,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "left",
+  "fill": {
+    "color": "#FFF8F3"
+  },
+  "background": {
+    "color": "#371628",
+    "padding": [24, 12],
+    "radius": 14
+  },
+  "highlight": {
+    "color": "#FFCE48"
+  }
+}

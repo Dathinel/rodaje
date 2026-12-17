@@ -20,6 +20,19 @@
         <ResourceDictionary Source="ms-appx:///Theme/Typography.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
+    <LinearGradientBrush x:Key="RodajeAccentEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#E8833A" Offset="0" />
+        <GradientStop Color="#E8833A" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="RodajeAccentEdgePointerOver" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#EE9A5C" Offset="0" />
+        <GradientStop Color="#EE9A5C" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="RodajeAccentEdgePressed" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#C96D29" Offset="0" />
+        <GradientStop Color="#C96D29" Offset="1" />
+    </LinearGradientBrush>
+
     <Style x:Key="RodajeButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{ThemeResource ButtonBackground}" />
         <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
@@ -91,7 +104,7 @@
 
     <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RodajeButtonStyle}">
         <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource RodajeAccentEdge}" />
         <Setter Property="Foreground" Value="{StaticResource AccentForegroundBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="16,0" />
@@ -120,13 +133,13 @@
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
                                         <Setter Target="ContentPresenter.Background" Value="{StaticResource AccentHoverBrush}" />
-                                        <Setter Target="ContentPresenter.BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+                                        <Setter Target="ContentPresenter.BorderBrush" Value="{StaticResource RodajeAccentEdgePointerOver}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
                                         <Setter Target="ContentPresenter.Background" Value="{StaticResource AccentPressedBrush}" />
-                                        <Setter Target="ContentPresenter.BorderBrush" Value="{StaticResource AccentPressedBrush}" />
+                                        <Setter Target="ContentPresenter.BorderBrush" Value="{StaticResource RodajeAccentEdgePressed}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -208,20 +221,20 @@
                                 </VisualState>
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
-                                        <Setter Target="ContentPresenter.Background" Value="{StaticResource AccentSubtleBrush}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource AccentBrush}" />
+                                        <Setter Target="ContentPresenter.Background" Value="{ThemeResource ToggleButtonBackgroundChecked}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundChecked}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
                                     <VisualState.Setters>
                                         <Setter Target="ContentPresenter.Background" Value="{ThemeResource ToggleButtonBackgroundCheckedPointerOver}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundCheckedPointerOver}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
                                         <Setter Target="ContentPresenter.Background" Value="{ThemeResource ToggleButtonBackgroundCheckedPressed}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource AccentBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundCheckedPressed}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedDisabled">

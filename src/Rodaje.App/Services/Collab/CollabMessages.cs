@@ -29,6 +29,7 @@ public static class CollabMessages
         "sin-conexion" => "No se pudo llegar al equipo de quien te invitó. Comprueba que Rodaje sigue abierto allí y que los dos tienen internet (o están en la misma red); luego vuelve a probar.",
         "llena" => "La sala alcanzó su límite de 8 personas. Espera a que alguien salga para poder entrar.",
         "ya-abierta" => "Ya hay una sala abierta en este Rodaje. Sal de ella antes de empezar otra.",
+        "sin-red" when ex.GetBaseException() is TimeoutException => "El componente de colaboración tardó demasiado en responder. Espera unos segundos y vuelve a intentarlo.",
         "sin-red" => "Falta un componente de Rodaje para trabajar en grupo o no se pudo abrir. Reinstala Rodaje y vuelve a probar.",
         "ocupado" or "ocupado-red" => "Hay demasiado movimiento ahora mismo. Espera unos segundos y vuelve a probar.",
         "identidad" => "No se pudo preparar la conexión en este equipo. Cierra y vuelve a abrir Rodaje; si sigue igual, reinicia el equipo.",

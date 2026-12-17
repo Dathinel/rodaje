@@ -100,10 +100,10 @@
       "id": "modulo-traducir",
       "kind": "module",
       "name": "Traducir subtítulos",
-      "description": "Traduce una pista de subtítulos a otro idioma conservando los tiempos, con Qwen3-4B en local.",
+      "description": "Traduce subtítulos con Qwen3-4B local y conserva los tiempos. Desde la versión 1.1 también ordena fragmentos en Montaje automático.",
       "repository": "https://github.com/Dathinel/modulo-traducir",
       "apps": ["rodaje"],
-      "provides": ["traducir"]
+      "provides": ["traducir", "ordenar-fragmentos"]
     },
     {
       "id": "modulo-voz",

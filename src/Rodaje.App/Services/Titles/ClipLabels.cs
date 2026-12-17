@@ -62,6 +62,25 @@ public static class ClipLabels
         return clip.Generator is { } generator ? TitleName(generator) : project.FindMedia(clip.MediaId)?.Name ?? fallback;
     }
 
+    /// <summary>Una pasada del dibujo. Solo se indexa la biblioteca si hay varios clips y medios que buscar.</summary>
+    internal sealed class TimelineNames(Project project)
+    {
+        private int _queries;
+        private Dictionary<string, MediaRef>? _media;
+
+        public string Get(Clip clip)
+        {
+            // Con mucho zoom o en una biblioteca pequeña cuesta menos recorrer la lista.
+            if (clip.Generator is not null || clip.IsCompound || project.Media.Count < 16 || ++_queries <= 8)
+            {
+                return Name(project, clip);
+            }
+
+            _media ??= project.IndexMedia();
+            return _media.GetValueOrDefault(clip.MediaId)?.Name ?? "";
+        }
+    }
+
     /// <summary>La primera línea con texto, acortada; <see cref="EmptyTitle"/> si no hay.</summary>
     public static string TitleName(ClipGenerator generator)
     {

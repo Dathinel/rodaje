@@ -41,15 +41,15 @@ internal sealed partial class TimelinePlan
             List<Clip> included = [.. Ordered(track).Where(c => c.Enabled && c.Duration > Time.Zero && (c.IsCompound
                 ? groups && depth < ModelValidator.MaxCompoundDepth && project.FindSequence(c.SequenceId!) is not null
                 : c.Generator is null && media.TryGetValue(c.MediaId, out MediaRef? m) && m.HasVideo && (m.IsStillImage || m.FrameRate is not null)))];
-            List<Cut> cuts = Cuts(track, included);
-            var clips = new List<VideoClipPlan>();
+            Cuts? cuts = track.Transitions.Count == 0 ? null : new Cuts(track, included);
+            var clips = new List<VideoClipPlan>(included.Count);
             var incoming = new List<VideoClipPlan>();
             var instances = new List<Instance>();
             for (int c = 0; c < included.Count; c++)
             {
                 Clip clip = included[c];
-                Cut? entering = cuts.Find(x => x.To == c);
-                Cut? leaving = cuts.Find(x => x.From == c);
+                Cut? entering = cuts?.Entering(c);
+                Cut? leaving = cuts?.Leaving(c);
 
                 // El que entra se ve en el carril principal recién al terminar la transición; el que sale sigue hasta
                 // entonces con el material que sobra (a la velocidad del borde) o, si no hay, con su último cuadro congelado.

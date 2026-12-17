@@ -27,6 +27,8 @@ public static class Personalization
     /// <summary>Valor de <see cref="AppSettings.Theme"/> que elige Grafito o Claro según el modo de Windows.</summary>
     public const string FollowWindowsTheme = "windows";
 
+    public const bool DefaultControlDepth = true;
+
     public const int DefaultScale = 100;
 
     /// <summary>Escalas de la interfaz, en por ciento.</summary>
@@ -180,6 +182,7 @@ public static class Personalization
         ArgumentNullException.ThrowIfNull(settings);
         settings.Theme = Themes.GraphiteName;
         settings.AccentColor = null;
+        settings.ControlDepth = DefaultControlDepth;
         settings.UiScale = DefaultScale;
         settings.TimelineFontSize = TimelineFontSize.Normal;
         settings.DefaultProjectAspect = ProjectFormats.Aspects[0].Label;
@@ -196,6 +199,7 @@ public static class Personalization
         settings.InspectorWidth = AppSettings.DefaultInspectorWidth;
         settings.TimelineShare = TimelineProportion.Balanced;
         settings.ShortcutPreset = Shortcuts.ShortcutPreset.Rodaje;
+        settings.PinnedActions = [];
         settings.Normalize();
     }
 }

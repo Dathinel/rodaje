@@ -46,14 +46,14 @@
                 <ComboBox x:Name="GapBehaviorBox" Width="184" Height="28" MinHeight="0" Padding="8,0,0,0" FontSize="{StaticResource BodyFontSize}" VerticalAlignment="Center"
                           SelectionChanged="OnGapBehaviorChanged" ToolTipService.ToolTip="Cómo responden Supr, el recorte y el arrastre cuando queda un hueco">
                     <ComboBoxItem Content="Dejar huecos" />
-                    <ComboBoxItem Content="Pista principal magnética" />
+                    <ComboBoxItem Content="Magnética" ToolTipService.ToolTip="Mantener la pista principal sin huecos" />
                     <ComboBoxItem Content="Ripple global" />
                 </ComboBox>
                 <ComboBox x:Name="RippleModeBox" Width="196" Height="28" MinHeight="0" Padding="8,0,0,0" FontSize="{StaticResource BodyFontSize}" VerticalAlignment="Center"
-                          SelectionChanged="OnRippleModeChanged">
-                    <ComboBoxItem Content="Ámbito: pistas afectadas" />
-                    <ComboBoxItem Content="Ámbito: todas las pistas" />
-                    <ComboBoxItem Content="Ámbito: pistas, marcadores y regiones" />
+                          SelectionChanged="OnRippleModeChanged" AutomationProperties.Name="Ámbito del desplazamiento">
+                    <ComboBoxItem Content="Pistas afectadas" />
+                    <ComboBoxItem Content="Todas las pistas" />
+                    <ComboBoxItem Content="Todo el montaje" ToolTipService.ToolTip="Todas las pistas, marcadores y regiones" />
                 </ComboBox>
                 <ToggleButton x:Name="CrossfadeButton" Style="{StaticResource ToolToggleButtonStyle}" Content="&#xE895;" Click="OnToggleClick" />
                 <ToggleButton x:Name="LockEnvelopesButton" Style="{StaticResource ToolToggleButtonStyle}" Content="&#xE72E;" Click="OnToggleClick" />

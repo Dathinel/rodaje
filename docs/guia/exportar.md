@@ -4,9 +4,22 @@ Se abre con **Archivo › Exportar...**, el botón naranja **EXPORTAR** de la ba
 
 ![Página Exportar con el preajuste Web 1080p](img/exportar-sencillo.png)
 
+## Revisar antes de exportar
+
+Elige el rango y el formato. Pulsa **Revisar antes de exportar…**, debajo de la estimación. La revisión es opcional y trabaja sobre una copia del montaje. Mientras se mide el sonido ya puedes consultar los avisos de imagen. Pulsa un tiempo para volver a la secuencia en ese punto o **Volver a exportar** para quedarte en la página de exportación. Cerrar el diálogo detiene el análisis.
+
+- **Archivo ausente.** Muestra el primer uso de cada archivo que no se encuentra en el rango activo. Comprueba que la unidad esté conectada y vuelve a vincularlo. Los archivos de la biblioteca que no se usan quedan fuera de la revisión.
+- **Hueco entre imágenes.** Señala pausas interiores de al menos un cuadro de salida sin cobertura de las pistas visibles. Una segunda cámara o una cartela puede llenar el hueco. Una pista de subtítulos deja visible el fondo. Si la pausa es intencional, puedes conservarla.
+- **Posible subtítulo recortado.** Estima la caja del texto en el centro del tramo visible y tiene en cuenta el recorte de salida. Revisa el visor si el texto está animado, usa tipografías especiales o queda cerca de los bordes. Los subtítulos que solo se activan en el reproductor no se dibujan sobre la imagen y quedan fuera de esta comprobación.
+- **Riesgo de saturación.** Mide el pico verdadero de la mezcla estéreo antes de la protección suave de la salida y de la normalización. Si supera 0 dBTP, el enlace lleva al bloque de audio de mayor pico, de hasta 86 milisegundos. Ajusta las pistas o la ganancia maestra y vuelve a revisar. Esta medición no determina si habrá distorsión en el archivo codificado.
+
+La revisión se interrumpe si cambias el montaje durante el análisis o si tarda más de tres minutos. Para una secuencia larga puedes repetirla por regiones. Los avisos no modifican el proyecto ni impiden exportar. Las comprobaciones de rango, destino y codificadores de la página siguen vigentes.
+
 ## Preajustes
 
-Tarjetas arriba, en este orden:
+Las tarjetas muestran la salida que obtendrás con el formato actual del proyecto. Si el proyecto es horizontal y eliges **Vertical 9:16**, comprueba el aviso de formato. Rodaje conserva la proporción del proyecto al aplicar el preajuste. Para obtener 1080 × 1920, cambia primero el proyecto a 9:16 y revisa el encuadre en el visor.
+
+Estos son los preajustes de fábrica.
 
 | Preajuste | Qué hace |
 |---|---|

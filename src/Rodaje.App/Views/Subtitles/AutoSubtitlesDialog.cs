@@ -12,6 +12,7 @@ using Rodaje.App.Services.Transcripts;
 using Rodaje.App.Shell;
 using Rodaje.App.Theme;
 using Rodaje.App.Views.Analysis;
+using Rodaje.App.Views.Transcript;
 using Rodaje.Core.Commands;
 using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
@@ -131,6 +132,17 @@ internal static class AutoSubtitlesDialog
         });
 
         ContentDialog dialog = AnalysisUi.Dialog(root, Title, "Aplicar", panel, AnalysisApplyPhase.NeedsAnalysis);
+        // La revisión y los nombres son por medio, aunque se hayan elegido varios recortes del mismo archivo.
+        MediaRef? speakerMedia = works.All(w => w.WholeMedia && w.Media.Id == works[0].Media.Id) ? works[0].Media : null;
+        string? speakerPath = speakerMedia?.Path;
+        MediaTranscript? prior = speakerMedia is null ? null : session.Project.FindTranscript(speakerMedia.Id)?.Clone();
+        MediaTranscript? reviewable = null;
+        bool voicesEdited = false;
+        if (speakerMedia is not null)
+        {
+            dialog.SecondaryButtonText = "Hablantes…";
+            dialog.IsSecondaryButtonEnabled = false;
+        }
         using var cancel = new CancellationTokenSource();
         ModuleJob? job = null;
         // La propuesta se descarta al empezar cada transcripción: si la nueva falla o se cancela, no queda la anterior.
@@ -167,6 +179,9 @@ internal static class AutoSubtitlesDialog
 
         async Task Transcribe(bool force = false)
         {
+            dialog.IsSecondaryButtonEnabled = false;
+            reviewable = null;
+            voicesEdited = false;
             draft.Begin();
             Show(draft.Cues);
             again.IsEnabled = false;
@@ -217,6 +232,11 @@ internal static class AutoSubtitlesDialog
                 segments.Sort((a, b) => a.Start.CompareTo(b.Start));
                 IReadOnlyList<SubtitleCue> cues = AutoSubtitles.Cues(segments, frameRate);
                 draft.Complete(wanted, segments, cues);
+                if (speakerMedia is not null && draft.CanApply)
+                {
+                    reviewable = fresh.GetValueOrDefault(speakerMedia.Id) ?? MediaTranscriber.Reusable(session.Project, speakerMedia.Id, wanted)?.Clone();
+                    dialog.IsSecondaryButtonEnabled = reviewable is { Words.Count: > 0 };
+                }
                 services.Settings.Current.SubtitleLanguage = wanted;
                 services.Settings.SaveIfChanged();
                 Show(cues);
@@ -282,6 +302,22 @@ internal static class AutoSubtitlesDialog
             finally { deferral.Complete(); }
         }
         ContentDialogResult? answer = await DialogGate.ShowAsync(dialog);
+        while (answer == ContentDialogResult.Secondary && speakerMedia is not null && reviewable is not null)
+        {
+            SpeakerDraft? review = await SpeakerDialog.ShowAsync(root, speakerMedia, reviewable, "Usar en subtítulos");
+            if (review?.Edited() is { } edited)
+            {
+                voicesEdited = true;
+                reviewable = fresh[speakerMedia.Id] = edited;
+                var split = works.SelectMany(w => AutoSubtitles.ToSequence(w.Clip, edited)).OrderBy(s => s.Start).ToList();
+                draft.Complete(draft.Language, split, AutoSubtitles.Cues(split, frameRate));
+                Show(draft.Cues);
+                status.Text = $"{draft.Cues.Count} subtítulos con cortes por hablante. Al aplicar se guardan también las voces.";
+                dialog.IsPrimaryButtonEnabled = draft.CanApply;
+            }
+
+            answer = await DialogGate.ShowAsync(dialog);
+        }
         timer.Stop();
         if (answer != ContentDialogResult.Primary || draft.Running)
         {
@@ -294,6 +330,17 @@ internal static class AutoSubtitlesDialog
         if (answer != ContentDialogResult.Primary || !draft.CanApply || draft.Segments is not { } chosen)
         {
             return;
+        }
+
+        if (voicesEdited && speakerMedia is not null)
+        {
+            MediaTranscript? now = session.Project.FindTranscript(speakerMedia.Id);
+            if (session.Project.FindMedia(speakerMedia.Id)?.Path != speakerPath
+                || (prior is null ? now is not null : now is null || !prior.ContentEquals(now)))
+            {
+                session.Notify(NotificationSeverity.Informational, Title, "Cambió el medio o la transcripción. Vuelve a revisar los hablantes.");
+                return;
+            }
         }
 
         IReadOnlyList<SubtitleCue> applied = draft.Cues;

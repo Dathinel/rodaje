@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "id": "plano-sonidos",
+  "version": "1.0.0",
+  "kind": "content",
+  "name": "Plano · Sonidos",
+  "description": "Seis sonidos originales de síntesis para pasos, papel, barridos, avisos y ambiente. WAV PCM a 48 kHz con fundidos.",
+  "author": "Ejemplos de Rodaje",
+  "license": "CC0-1.0",
+  "apps": [
+    "rodaje"
+  ],
+  "items": [
+    {
+      "id": "paso-madera",
+      "kind": "sound",
+      "name": "Paso de madera",
+      "file": "elementos/paso-madera.wav",
+      "description": "Tacón y punta sobre una tabla con un roce breve para marcar una entrada."
+    },
+    {
+      "id": "hoja-papel",
+      "kind": "sound",
+      "name": "Hoja de papel",
+      "file": "elementos/hoja-papel.wav",
+      "description": "Paso de página con pliegues cortos para cambiar de capítulo."
+    },
+    {
+      "id": "aire-ascenso",
+      "kind": "sound",
+      "name": "Aire en ascenso",
+      "file": "elementos/aire-ascenso.wav",
+      "description": "Barrido estéreo de izquierda a derecha para acompañar un desplazamiento rápido."
+    },
+    {
+      "id": "aire-descenso",
+      "kind": "sound",
+      "name": "Aire en descenso",
+      "file": "elementos/aire-descenso.wav",
+      "description": "Barrido estéreo hacia la izquierda que termina en una caída grave."
+    },
+    {
+      "id": "aviso-claro",
+      "kind": "sound",
+      "name": "Aviso claro",
+      "file": "elementos/aviso-claro.wav",
+      "description": "Dos notas suaves para señalar un dato o confirmar un cambio."
+    },
+    {
+      "id": "lluvia-leve",
+      "kind": "sound",
+      "name": "Lluvia leve",
+      "file": "elementos/lluvia-leve.wav",
+      "description": "Ambiente estéreo de lluvia fina con gotas dispersas para una pausa de 4,2 segundos."
+    }
+  ]
+}

@@ -63,6 +63,36 @@ public class TitleClipTests
     }
 
     [Fact]
+    public void Una_nueva_pasada_del_dibujo_toma_los_nombres_actuales()
+    {
+        var project = new Project { Sequences = [new Sequence { Id = "s", Name = "Grupo" }] };
+        for (int i = 0; i < 32; i++)
+        {
+            project.Media.Add(new MediaRef { Id = $"m{i}", Name = $"Toma {i}" });
+        }
+
+        string Draw()
+        {
+            var names = new ClipLabels.TimelineNames(project);
+            for (int i = 0; i < 31; i++)
+            {
+                Assert.Equal($"Toma {i}", names.Get(new Clip { MediaId = $"m{i}" }));
+            }
+
+            Assert.Equal("Texto", names.Get(new Clip { Generator = new ClipGenerator { Text = "Texto" } }));
+            Assert.Equal("▣ Grupo", names.Get(new Clip { SequenceId = "s" }));
+            Assert.Empty(names.Get(new Clip { MediaId = "inexistente" }));
+            return names.Get(new Clip { MediaId = "m31" });
+        }
+
+        Assert.Equal("Toma 31", Draw());
+        project.Media[^1] = new MediaRef { Id = "m31", Name = "Sustitución" };
+        Assert.Equal("Sustitución", Draw());
+        project.Media.RemoveAt(project.Media.Count - 1);
+        Assert.Empty(Draw());
+    }
+
+    [Fact]
     public void ElMargenDeUnTituloNoTieneTopeDeMaterial()
     {
         var title = new Clip { Generator = new ClipGenerator(), SourceIn = S(0), SourceOut = S(5) };

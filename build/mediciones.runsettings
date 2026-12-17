@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Las mediciones comparten CPU y GPU. Un solo proyecto por proceso de prueba no impide que
+     xUnit ejecute varias clases al tiempo. Esta pasada tampoco carga el colector de cobertura. -->
+<RunSettings>
+  <xUnit>
+    <ParallelizeTestCollections>false</ParallelizeTestCollections>
+  </xUnit>
+</RunSettings>

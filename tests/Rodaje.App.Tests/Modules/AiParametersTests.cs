@@ -75,6 +75,37 @@ public sealed class AiParametersTests
     }
 
     [Fact]
+    public void Traduccion_hibrida_reserva_ambos_recursos()
+    {
+        TranslatePlan partial = Plan(4096).Translate;
+        Assert.Equal(25, partial.GpuLayers);
+        Assert.True(partial.VramMb > 0);
+        Assert.Equal(new ModuleDemand(partial.VramMb, true), AiParameters.TranslateDemand(partial));
+        Assert.Equal(ModuleDemand.Cpu, AiParameters.TranslateDemand(Plan(0).Translate));
+        TranslatePlan full = Plan(8192).Translate;
+        Assert.Equal(ModuleDemand.Gpu(full.VramMb), AiParameters.TranslateDemand(full));
+    }
+
+    [Theory]
+    [InlineData(4096, """{"device":"vulkan+cpu","gpuLayers":25}""", true)]
+    [InlineData(4096, """{"device":"vulkan+cpu","gpuLayers":18}""", false)]
+    [InlineData(4096, """{"device":"vulkan+cpu"}""", false)]
+    [InlineData(4096, """{"device":"vulkan+cpu","gpuLayers":"25"}""", false)]
+    [InlineData(4096, """{"device":"cpu","gpuLayers":0}""", false)]
+    [InlineData(8192, """{"device":"vulkan","gpuLayers":99}""", true)]
+    [InlineData(8192, """{"device":"vulkan"}""", true)]
+    [InlineData(8192, """{"device":"vulkan+cpu","gpuLayers":18}""", false)]
+    [InlineData(0, """{"device":"cpu"}""", true)]
+    [InlineData(0, """{"device":"cpu","gpuLayers":0}""", true)]
+    [InlineData(0, """{"device":42}""", false)]
+    [InlineData(0, "{}", false)]
+    public void Solo_se_mide_el_perfil_que_confirma_la_respuesta(int vramMb, string json, bool matches)
+    {
+        using JsonDocument doc = JsonDocument.Parse(json);
+        Assert.Equal(matches, AiParameters.UsedTranslatePlan(doc.RootElement, Plan(vramMb).Translate));
+    }
+
+    [Fact]
     public void Quitar_fondo_alta_va_a_la_CPU_si_no_cabe()
     {
         using JsonDocument high = AiParameters.RemoveBackground(Plan(2048), high: true, "s", reset: true);

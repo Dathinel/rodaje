@@ -1,0 +1,31 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "voz-menta",
+  "name": "Voz · Menta",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 60,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "left",
+  "fill": {
+    "color": "#FAFAF6"
+  },
+  "background": {
+    "color": "#082D2C",
+    "padding": [24, 12],
+    "radius": 14
+  },
+  "highlight": {
+    "color": "#72FFD5"
+  }
+}

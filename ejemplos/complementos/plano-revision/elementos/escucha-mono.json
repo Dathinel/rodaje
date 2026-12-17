@@ -1,0 +1,20 @@
+{
+  "format": "rodaje.exportpreset",
+  "version": 1,
+  "id": "escucha-mono",
+  "name": "Escucha de voz · Mono",
+  "category": "audio",
+  "container": "m4a",
+  "fastStart": true,
+  "audio": {
+    "codec": "aac",
+    "channels": 1,
+    "sampleRate": 48000,
+    "rateControl": "cbr",
+    "bitrateKbps": 96,
+    "loudness": {
+      "lufs": -16,
+      "truePeak": -1.5
+    }
+  }
+}

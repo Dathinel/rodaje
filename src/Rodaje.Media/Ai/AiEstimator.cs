@@ -107,8 +107,9 @@ public static class AiEstimator
         if (high && !v.HighOnGpu)
         {
             warning = plan.Machine.HasGpu
-                ? $"La calidad alta necesita unos {AiMachine.Gb(v.HighVramMb)} de VRAM y este equipo deja {AiMachine.Gb(plan.GpuBudgetMb)} para la IA: irá por la CPU, mucho más lenta."
-                : "La calidad alta va por la CPU en este equipo: es mucho más lenta.";
+                ? $"La calidad alta necesita unos {AiMachine.Gb(v.HighVramMb)} de VRAM y hay {AiMachine.Gb(plan.GpuBudgetMb)} disponibles para la IA. "
+                : "";
+            warning += "En este equipo la calidad alta usará la CPU. Tarda más y puede ocupar varios GB de RAM. Prueba primero un fragmento corto.";
             alternative = "Usar la calidad normal (MODNet)";
         }
 

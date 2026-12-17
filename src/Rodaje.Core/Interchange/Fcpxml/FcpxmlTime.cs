@@ -88,7 +88,7 @@ internal static class FcpxmlTime
         }
 
         long denBase = Time.TicksPerSecond;
-        long g = Gcd(Math.Abs(ticks), denBase);
+        long g = Gcd(denBase, Math.Abs(ticks % denBase));
         long num = ticks / g;
         long den = denBase / g;
         return den == 1 ? $"{num}s" : $"{num}/{den}s";
@@ -141,14 +141,14 @@ internal static class FcpxmlTime
             try
             {
                 Int128 numerator = (Int128)num * Time.TicksPerSecond;
-                long ticks = checked((long)(numerator / den));
+                Int128 ticks = numerator / den;
                 Int128 rem = numerator % den;
-                if (rem != 0 && Math.Abs((long)(rem * 2)) >= Math.Abs(den))
+                if (Int128.Abs(rem) * 2 >= Int128.Abs(den))
                 {
                     ticks += Math.Sign(num) * Math.Sign(den);
                 }
 
-                return Time.FromTicks(ticks);
+                return Time.FromTicks(checked((long)ticks));
             }
             catch (OverflowException)
             {
@@ -231,27 +231,25 @@ internal static class FcpxmlTime
                 throw new InterchangeException($"frameDuration debe ser positiva en FCPXML: «{text}».");
             }
 
-            long g = Gcd(num, den);
-            num /= g;
-            den /= g;
-            return new Rational((int)den, (int)num);
+            return new Rational(den, num);
+        }
+
+        if (long.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out long s) && s > 0)
+        {
+            return new Rational(1, s);
         }
 
         if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
             && double.IsFinite(seconds) && seconds > 0)
         {
             double fps = 1.0 / seconds;
-            if (Math.Abs(fps - 29.97002997) < 0.05) return Rational.Ntsc30;
-            if (Math.Abs(fps - 23.97602398) < 0.05) return Rational.Ntsc24;
-            if (Math.Abs(fps - 59.94005994) < 0.05) return Rational.Ntsc60;
-            int rounded = (int)Math.Round(fps);
-            if (Math.Abs(fps - rounded) < 1e-4) return new Rational(rounded, 1);
-            return new Rational((int)Math.Round(fps * 1000), 1000);
-        }
-
-        if (int.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) && s > 0)
-        {
-            return new Rational(1, s);
+            // Una tolerancia de 0,05 confundía 24 y 30 exactos con 23,976 y 29,97.
+            // Admitimos el redondeo decimal de los exportadores sin solapar ambos intervalos.
+            if (Math.Abs(fps - Rational.Ntsc30.ToDouble()) < 0.01) return Rational.Ntsc30;
+            if (Math.Abs(fps - Rational.Ntsc24.ToDouble()) < 0.01) return Rational.Ntsc24;
+            if (Math.Abs(fps - Rational.Ntsc60.ToDouble()) < 0.01) return Rational.Ntsc60;
+            double millis = Math.Round(fps * 1000);
+            if (millis >= 1 && millis < long.MaxValue) return new Rational((long)millis, 1000);
         }
 
         throw new InterchangeException($"frameDuration no válida en FCPXML: «{text}».");

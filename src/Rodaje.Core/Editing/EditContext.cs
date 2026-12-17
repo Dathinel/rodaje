@@ -169,10 +169,10 @@ public sealed class EditContext
     /// <paramref name="edited"/> seguidas de las pistas de los enlazados de los clips que se corren desde
     /// <paramref name="from"/>, y así hasta no sumar más, para que ningún grupo enlazado se desincronice.
     /// </summary>
-    internal List<Track> LinkedRippleTracks(IReadOnlyList<Track> edited, Time from, IReadOnlySet<Clip>? exclude)
+    internal List<Track> LinkedRippleTracks(IReadOnlyList<Track> edited, Time from, IReadOnlySet<Clip>? exclude,
+        Dictionary<string, List<Track>>? linkTracks = null)
     {
         List<Track> tracks = [.. edited];
-        Dictionary<string, List<Track>>? linkTracks = null;
         for (int i = 0; i < tracks.Count; i++)
         {
             foreach (Clip clip in tracks[i].Clips)
@@ -242,7 +242,7 @@ public sealed class EditContext
         return index;
     }
 
-    private Dictionary<string, List<Track>> IndexLinkTracks()
+    internal Dictionary<string, List<Track>> IndexLinkTracks()
     {
         var index = new Dictionary<string, List<Track>>(StringComparer.Ordinal);
         foreach (Track track in Sequence.AllTracks)

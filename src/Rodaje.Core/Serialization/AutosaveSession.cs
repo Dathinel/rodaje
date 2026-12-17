@@ -51,6 +51,7 @@ public sealed class AutosaveSession : IDisposable
     private readonly ProjectSerializer.SaveFileSystem _fileSystem;
     private FileStream? _lock;
     private int _nextNumber;
+    private int _firstSnapshot = 1;
     private bool _completed;
 
     private AutosaveSession(string directory, FileStream lockFile, int maxVersions, ProjectSerializer.SaveFileSystem fileSystem)
@@ -124,7 +125,7 @@ public sealed class AutosaveSession : IDisposable
             // Primero el aviso de cambios sin guardar y después la copia: si el editor se cae entre los dos, se ofrece
             // la copia anterior (o nada, si no la hay). Al revés, una copia nueva tras un MarkSaved quedaría con
             // «unsavedChanges: false» y no se ofrecería nunca.
-            WriteInfo(Directory, project.Name, projectPath, unsavedChanges: true);
+            WriteInfo(Directory, project.Name, projectPath, unsavedChanges: true, _firstSnapshot);
             string path = SnapshotPath(Directory, _nextNumber);
             ProjectSerializer.Save(project, path, _fileSystem);
             _nextNumber++;
@@ -143,7 +144,7 @@ public sealed class AutosaveSession : IDisposable
         lock (_gate)
         {
             ThrowIfCompleted();
-            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false);
+            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false, _firstSnapshot);
         }
     }
 
@@ -154,7 +155,10 @@ public sealed class AutosaveSession : IDisposable
         lock (_gate)
         {
             ThrowIfCompleted();
-            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false);
+            // Un indexador puede impedir que se elimine una copia antigua. Aunque reaparezca al sincronizar
+            // la carpeta más tarde, nunca se debe recuperar con el nombre y las rutas del proyecto nuevo.
+            _firstSnapshot = _nextNumber;
+            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false, _firstSnapshot);
             foreach (AutosaveSnapshot snapshot in AutosaveRecovery.ListSnapshots(Directory))
             {
                 TryDelete(snapshot.Path);
@@ -183,7 +187,7 @@ public sealed class AutosaveSession : IDisposable
         {
             lock (_gate)
             {
-                return _completed ? [] : AutosaveRecovery.ListSnapshots(Directory);
+                return _completed ? [] : AutosaveRecovery.ListSnapshots(Directory, _firstSnapshot);
             }
         }
     }
@@ -209,7 +213,7 @@ public sealed class AutosaveSession : IDisposable
             TryDelete(Path.Combine(Directory, LockFileName));
             try
             {
-                System.IO.Directory.Delete(Directory, recursive: true);
+                AutosaveRecovery.DeleteSessionFiles(Directory);
             }
             catch (IOException)
             {
@@ -237,6 +241,17 @@ public sealed class AutosaveSession : IDisposable
     internal static string SnapshotPath(string directory, int number) =>
         Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"{SnapshotPrefix}{number:D6}{ProjectSerializer.FileExtension}"));
 
+    // Solo se hace limpieza automática en carpetas con el formato que genera Begin.
+    internal static bool IsSessionName(string name)
+    {
+        string[] parts = name.Split('-');
+        return parts.Length == 4
+            && DateTime.TryParseExact(name.AsSpan(0, parts[0].Length + parts[1].Length + 1), "yyyyMMdd-HHmmss",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out _)
+            && parts[3].Length == 6 && parts[3].All(char.IsAsciiHexDigit);
+    }
+
     private void ThrowIfCompleted() => ObjectDisposedException.ThrowIf(_completed, this);
 
     private void Rotate()
@@ -248,13 +263,14 @@ public sealed class AutosaveSession : IDisposable
         }
     }
 
-    private static void WriteInfo(string directory, string projectName, string? projectPath, bool unsavedChanges)
+    private static void WriteInfo(string directory, string projectName, string? projectPath, bool unsavedChanges, int firstSnapshot = 1)
     {
         var info = new JsonObject
         {
             ["projectName"] = projectName,
             ["projectPath"] = projectPath,
             ["unsavedChanges"] = unsavedChanges,
+            ["firstSnapshot"] = firstSnapshot,
             ["updated"] = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture),
         };
         string path = Path.Combine(directory, InfoFileName);

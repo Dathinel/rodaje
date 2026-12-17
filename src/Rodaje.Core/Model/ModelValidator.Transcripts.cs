@@ -16,7 +16,7 @@ public static partial class ModelValidator
     /// único; palabras con texto de una palabra, tiempos dentro de la duración y en orden de inicio, confianza de
     /// 0 a 1 y hablante declarado.
     /// </summary>
-    private static void ValidateTranscripts(Project project, List<string> errors, Action<string, string> checkId)
+    private static void ValidateTranscripts(Project project, Dictionary<string, MediaRef> mediaById, List<string> errors, Action<string, string> checkId)
     {
         if (project.Transcripts is not { } transcripts)
         {
@@ -36,7 +36,7 @@ public static partial class ModelValidator
             checkId(transcript.Id, "una transcripción");
             string where = $"La transcripción «{transcript.Id}»";
 
-            MediaRef? media = transcript.MediaId is { Length: > 0 } mediaId ? project.FindMedia(mediaId) : null;
+            MediaRef? media = transcript.MediaId is { Length: > 0 } mediaId ? mediaById.GetValueOrDefault(mediaId) : null;
             if (media is null)
             {
                 errors.Add($"{where} es del medio «{transcript.MediaId}», que no existe.");

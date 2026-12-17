@@ -324,7 +324,7 @@ public sealed class PackageLifecycleTests : IDisposable
         _installer.Uninstall("mod-tam");
     }
 
-    [Fact(Skip = "FALLO REAL pendiente: ModelStore.PlaceAsync da por presente un modelo con el tamaño declarado y otro contenido (IsPresentIn y Find solo miran el tamaño) y no lo repone; hoy solo lo detecta el módulo al abrirlo.")]
+    [Fact]
     public async Task CicloCompleto_ModeloEnDiscoConSha256Equivocado_SeRepone()
     {
         await using var server = TestHttpServer.Start();
@@ -348,7 +348,118 @@ public sealed class PackageLifecycleTests : IDisposable
         await store.PlaceAsync(model, target, null, default);
 
         Assert.Equal(expectedBytes, File.ReadAllBytes(model.PathIn(target)));
+        Assert.Single(server.Requests);
+        PackageIntegrity.Verify(target);
         _installer.Uninstall("mod-hash");
+    }
+
+    private (ModuleModel Model, ModelStore Store, byte[] Expected) PrepararModelo(TestHttpServer server, params string[] bundled)
+    {
+        byte[] expected = TestPayloads.Deterministic(8193, seed: 21);
+        server.Map("voz.onnx", TestResponse.File(expected));
+        var model = new ModuleModel("voz", "modelos/voz.onnx", expected.Length, TestPayloads.Sha256Hex(expected), server.UrlFor("voz.onnx"), "MIT");
+        var store = new ModelStore(_folder.Combine("almacen"), new FileDownloader(_http, SignedIndex.MaxEntrySize), DownloadUrlPolicy.WithLoopback(), bundled);
+        return (model, store, expected);
+    }
+
+    private static byte[] AlterarUltimoByte(byte[] original)
+    {
+        byte[] copy = [.. original];
+        copy[^1] ^= 1;
+        return copy;
+    }
+
+    [Fact]
+    public async Task Almacen_CopiaCompartidaDanada_UsaLaDistribuidaValidaSinDescargar()
+    {
+        await using var server = TestHttpServer.Start();
+        string bundled = _folder.Combine("distribucion");
+        var (model, store, expected) = PrepararModelo(server, bundled);
+        string shared = Path.Combine(store.Folder, model.Sha256);
+        string distributed = Path.Combine(bundled, model.Sha256);
+        Directory.CreateDirectory(store.Folder);
+        Directory.CreateDirectory(bundled);
+        File.WriteAllBytes(shared, AlterarUltimoByte(expected));
+        File.WriteAllBytes(distributed, expected);
+
+        // La consulta de presencia es rápida. Al usar el archivo hay que verificarlo y buscar otra copia si falla.
+        Assert.Equal(shared, store.Find(model.Spec));
+        string verified = await store.EnsureAsync(model.Spec, null, default);
+        Assert.Equal(expected, File.ReadAllBytes(verified));
+        string placed = await store.PlaceAsync(model, _folder.Combine("modulo"), null, default);
+        Assert.Equal(expected, File.ReadAllBytes(placed));
+        Assert.Equal(expected, File.ReadAllBytes(distributed));
+        Assert.Empty(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Almacen_ReponeElModeloAusenteODanadoDelModuloDesdeLaCopiaValida(bool damaged)
+    {
+        await using var server = TestHttpServer.Start();
+        var (model, store, expected) = PrepararModelo(server);
+        string shared = Path.Combine(store.Folder, model.Sha256);
+        Directory.CreateDirectory(store.Folder);
+        File.WriteAllBytes(shared, expected);
+        string module = _folder.Combine("modulo");
+        string target = model.PathIn(module);
+        if (damaged)
+        {
+            // Copia independiente, de modo que alterar el destino no modifique un enlace al almacén.
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(target, AlterarUltimoByte(expected));
+        }
+
+        Assert.Equal(damaged, model.IsPresentIn(module));
+        Assert.Equal(target, await store.PlaceAsync(model, module, null, default));
+        Assert.Equal(expected, File.ReadAllBytes(target));
+        Assert.Equal(expected, File.ReadAllBytes(shared));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task Almacen_SiElModuloYElAlmacenCompartenUnModeloDanado_UnaDescargaReparaAmbos()
+    {
+        await using var server = TestHttpServer.Start();
+        var (model, store, expected) = PrepararModelo(server);
+        string shared = Path.Combine(store.Folder, model.Sha256);
+        string module = _folder.Combine("modulo");
+        Directory.CreateDirectory(store.Folder);
+        File.WriteAllBytes(shared, AlterarUltimoByte(expected));
+        ModelStore.LinkOrCopy(shared, model.PathIn(module));
+
+        string placed = await store.PlaceAsync(model, module, null, default);
+        Assert.Equal(expected, File.ReadAllBytes(placed));
+        Assert.Equal(expected, File.ReadAllBytes(shared));
+        Assert.Equal(shared, await store.EnsureAsync(model.Spec, null, default));
+        Assert.False(File.Exists(shared + FileDownloader.PartialSuffix));
+        Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Almacen_CancelarAntesDeVerificar_NoDescargaNiCambiaLosArchivos(bool damaged)
+    {
+        await using var server = TestHttpServer.Start();
+        var (model, store, expected) = PrepararModelo(server);
+        byte[] initial = damaged ? AlterarUltimoByte(expected) : expected;
+        string shared = Path.Combine(store.Folder, model.Sha256);
+        string module = _folder.Combine("modulo");
+        string target = model.PathIn(module);
+        Directory.CreateDirectory(store.Folder);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllBytes(shared, initial);
+        File.WriteAllBytes(target, initial);
+
+        var cancelled = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.EnsureAsync(model.Spec, null, cancelled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PlaceAsync(model, module, null, cancelled));
+        Assert.Equal(initial, File.ReadAllBytes(shared));
+        Assert.Equal(initial, File.ReadAllBytes(target));
+        Assert.False(File.Exists(shared + FileDownloader.PartialSuffix));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]

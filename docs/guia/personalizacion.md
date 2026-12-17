@@ -1,13 +1,34 @@
 # Personalización
 
-Preferencias vuelve a la última pestaña visitada durante la sesión.
+Abre **Archivo › Preferencias…** con **Ctrl+,**. A la izquierda verás siete secciones. Si la ventana es estrecha, elige la sección en el menú superior. Al volver a abrir Preferencias durante la sesión, Rodaje muestra la última sección que visitaste.
 
-Todo lo que se puede ajustar al gusto está en **Archivo › Preferencias…**, pestañas **Personalización** y **Temas**. Se guarda en `ajustes.json` y se aplica sin reiniciar (la escala, al pulsar Guardar). Nada se confirma hasta pulsar **Guardar**: Cancelar deshace la vista previa, los temas editados, borrados o renombrados, el perfil importado y «Restablecer todo».
+| Quieres cambiar | Sección |
+|---|---|
+| Autoguardado, carpetas o duración de imágenes | General |
+| Proxies, GPU o vista previa | Rendimiento |
+| Estilo de atajos | Teclado |
+| Escala, acento, relieve de los controles, espacio de trabajo o perfil | Personalización |
+| Colores de tu tema | Temas |
+| Nombre y copias de sala | Colaboración |
+| Acceso de un agente y carpetas autorizadas | [Agentes](agentes.md) |
+
+Para saltar a un ajuste, pulsa **Ctrl+Mayús+P** en el editor, escribe «proxies» o «acento» y pulsa **Intro**. También puedes asignar una tecla a cada sección en **Archivo › Atajos de teclado**. El buscador está en **Ayuda › Buscar acciones** y en la lupa de la barra superior. Muestra los atajos de tu perfil y recuerda hasta cinco acciones elegidas en esa ventana.
+
+Selecciona una acción y pulsa **Fijar** o **Ctrl+D** para tenerla arriba cada vez que abras el buscador. Para quitarla de esa lista, pulsa **Desfijar**. Las acciones fijadas viajan con tu perfil.
+
+Con el buscador abierto, pulsa **Proyecto** o **Ctrl+F** para localizar clips de la secuencia actual, texto de títulos y subtítulos, secciones, notas, marcadores, regiones, comentarios y palabras ya transcritas. También busca en toda la biblioteca por nombre original, alias, etiquetas, carpetas, colecciones y subclips. Pulsa **Intro** para ir al resultado. Los resultados del montaje aparecen en orden de reproducción, seguidos de los de la biblioteca. Vuelve a pulsar **Ctrl+F** para buscar acciones.
+
+Para dejar un comando al inicio del buscador, selecciónalo y pulsa **Fijar** o **Ctrl+D** dentro de la búsqueda. Puedes cerrar con **Esc** sin ejecutarlo. Al volver a abrir, las acciones fijadas aparecen antes de las recientes y llevan una chincheta. Usa **Desfijar** para quitar una. Las fijadas se guardan en tu perfil y se incluyen al exportarlo. Las consultas que escribes y las acciones recientes no se exportan.
+
+El buscador reconoce también nombres de uso común en otros editores. Prueba «cámara lenta», «tijeras», «anidar», «renderizar» o «split». El resultado muestra el nombre que encontrarás en los menús de Rodaje y el atajo de tu estilo de teclado.
+
+Todo lo que se puede ajustar al gusto está en **Archivo › Preferencias…**, secciones **Personalización** y **Temas**. Se guarda en `ajustes.json` y se aplica sin reiniciar (la escala, al pulsar Guardar). Nada se confirma hasta pulsar **Guardar**: Cancelar deshace la vista previa, los temas editados, borrados o renombrados, el perfil importado y «Restablecer todo».
 
 ## Apariencia
 
-- **Tema:** Grafito (el de fábrica), Claro, Alto contraste, los propios y «Seguir a Windows» (Claro u Grafito según el modo de Windows). Con «Seguir a Windows», si Windows cambia de modo con Rodaje abierto (Configuración › Personalización › Colores), la app cambia al momento, sin reiniciar; con Preferencias abierto, la vista previa manda hasta que se cierre. Con el contraste alto de Windows activo mandan los colores del sistema y el tema no se toca.
+- **Tema:** Grafito (el de fábrica), Claro, Alto contraste, los propios y «Seguir a Windows» (Claro o Grafito según el modo de Windows). Con «Seguir a Windows», si Windows cambia de modo con Rodaje abierto (Configuración › Personalización › Colores), la app cambia al momento, sin reiniciar; con Preferencias abierto, la vista previa manda hasta que se cierre. Con el contraste alto de Windows activo mandan los colores del sistema y el tema no se toca.
 - **Color de acento:** ocho de la paleta, «Personalizado…» con selector o «Del tema». Si el acento no llega a 3:1 (AA) sobre los paneles, Rodaje lo oscurece o aclara hasta llegar y lo avisa debajo.
+- **Relieve suave en los controles** viene activado. Desmarca la casilla para ver los controles planos al instante. Pulsa **Guardar** para conservar el cambio o **Cancelar** para recuperar el aspecto anterior. El perfil guarda esta elección aunque cambies de tema.
 - **Escala de la interfaz:** 90, 100, 110 o 125 %. La ventana entera (barra de título, paneles, línea de tiempo) se dibuja a esa escala y la zona por la que se arrastra la ventana (el nombre del proyecto en la barra de título) se calcula con ella, así que coincide con lo que se ve a cualquier escala. Los diálogos (Preferencias, Exportar, avisos) y los menús flotantes quedan al 100 %: WinUI los dibuja fuera de la raíz escalada, y así una escala grande no deja un diálogo más ancho que la ventana.
 - **Texto de la línea de tiempo:** pequeño, normal o grande (nombres de clips, pistas, regla y marcadores). Se aplica al pulsar Guardar a todo lo que ya está dibujado, sin esperar a tocar el proyecto.
 

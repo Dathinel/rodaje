@@ -1,6 +1,6 @@
 # API para agentes (v1)
 
-Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan por los mismos comandos con deshacer que usa la interfaz: lo que hace un agente se ve en el historial («Agente · …») y se deshace con Ctrl+Z. La decisión es [D-068](decisiones.md); la guía de conexión para cada agente (`guia/agentes.md`) llega con `--mcp`.
+Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las ediciones pasan por los mismos comandos que usa la interfaz, aparecen en el historial («Agente · …») y se deshacen con Ctrl+Z. Consulta la [guía de conexión](guia/agentes.md) y la [decisión D-068](decisiones.md).
 
 `apiVersion`: **1**. Una orden nueva o un argumento opcional nuevo no cambian la versión; quitar o cambiar el sentido de algo, sí.
 
@@ -10,7 +10,7 @@ Rodaje se puede manejar con órdenes, sin tocar la pantalla. Las órdenes pasan 
 |---|---|
 | `Rodaje.exe --guion archivo.jsonl` | Pruebas: corre un guion de fondo y sale. Exige `RODAJE_DATOS`. |
 | `Rodaje.exe --cli` | Una orden o un lote, con salida JSON. Con un Rodaje abierto y la puerta activa, los cambios se ven en vivo. |
-| `Rodaje.exe --mcp` | **Todavía no existe.** Servidor MCP por stdio. |
+| `Rodaje.exe --mcp` | Servidor MCP por stdio. Publica una herramienta por orden y admite los modos en vivo y de fondo. |
 
 La puerta de la app abierta es una tubería con nombre que solo existe si se activa en Preferencias. Está apagada por defecto.
 
@@ -18,7 +18,8 @@ La puerta de la app abierta es una tubería con nombre que solo existe si se act
 
 - Los tiempos son segundos (número) en el tiempo de la secuencia y se ajustan al cuadro más cercano, también `entrada` y `salida` de `clip.anadir`, que son tiempos del origen: deben delimitar un tramo dentro del medio, y una `salida` que al ajustarse pase de su duración por menos de un cuadro se recorta a ella.
 - Todo se nombra por id (`clip-…`, `media-…`, `track-…`). Ninguna orden usa la selección ni el cursor.
-- Las rutas de entrada y salida deben caer en una carpeta autorizada (Preferencias; de fondo, las de `--carpeta` cuando existan `--cli` y `--mcp`); si no, `fuera-de-carpeta`. Las rutas que solo se muestran se devuelven enteras si están autorizadas; en caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto; `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
+- `estado` incluye `proyecto.id`. Si puede cambiar el proyecto mientras decides qué editar, envía ese id con la orden. Si ya hay otro id, Rodaje responde `proyecto-cambiado` sin aplicar la orden. Las copias de un mismo proyecto pueden compartir id.
+- Las rutas de entrada y salida deben caer en una carpeta autorizada. En vivo se usan las de Preferencias. De fondo se usan las de `--carpeta` y la carpeta de `--proyecto`. Las rutas que solo se muestran se devuelven enteras si están autorizadas. En caso contrario, `ruta` es `null` y `nombre` contiene solo el nombre del archivo. Consultar nunca falla por una ruta oculta. `proyecto.abrir` comprueba también las rutas internas del proyecto. `exportar` solo comprueba la salida y usa los medios del proyecto abierto.
 - El agente trabaja sobre el proyecto que está abierto, también si lo abrió la persona con medios de fuera de las carpetas autorizadas: puede editarlo y exportarlo (el contenido sale en el video; las rutas, no). Guardarlo como otro archivo sí exige que todos sus medios estén en carpetas autorizadas.
 - `simular: true` aplica la orden sobre una copia del proyecto y devuelve `descripcion` y el número de clips y la duración `antes` y `despues`, sin tocar nada ni dar ids. Solo vale para las órdenes de edición.
 - Las ediciones aparecen en el historial como «Agente · …». Las acciones que dejan un paso (importar, quitar un medio) aparecen con su nombre de siempre, pero `deshacer` también las alcanza.
@@ -32,7 +33,7 @@ Clases: **consulta** (no cambia nada), **edición** (un paso del historial, admi
 
 | Orden | Clase | Argumentos | Devuelve |
 |---|---|---|---|
-| `estado` | consulta | — | `proyecto` (`nombre` del proyecto, o del archivo si la ruta está oculta; `ruta`, `modificado`), `secuencia` (id, ancho, alto, fps, duración), `puedeDeshacer`, `puedeRehacer`, `ocupado`, `apiVersion` |
+| `estado` | consulta | — | `proyecto` (`id`, `nombre` del proyecto o del archivo si la ruta está oculta, `ruta`, `modificado`), `secuencia` (id, ancho, alto, fps, duración), `puedeDeshacer`, `puedeRehacer`, `ocupado`, `apiVersion` |
 | `secuencia` | consulta | — | `pistas[]` con `id`, `tipo`, `clips[]` (`id`, `medio`, `inicio`, `fin`, `efectos[]`) y `transiciones[]`; `medios[]` (`id`, `ruta`, `nombre` si la ruta está oculta, `duracion`) |
 | `ordenes` | consulta | — | Este catálogo: `nombre`, `clase`, `resumen`, `argumentos` |
 | `efectos` | consulta | — | Efectos y transiciones: `tipo`, `transicion` y `parametros` (`nombre`, `defecto`, `minimo`, `maximo`, `animable`; un límite abierto va como `null`) |
@@ -115,7 +116,7 @@ Un guion es un archivo JSONL: una orden por línea, en orden. Líneas vacías y 
 Manda órdenes a un Rodaje abierto que tenga la puerta activa. No abre ventana ni usa la GPU, y sale al terminar.
 
 ```
-Rodaje.exe --cli <orden> [--args <json>] [--simular] [--confirmar] [--instancia <pid>]
+Rodaje.exe --cli <orden> [--args <json>] [--simular] [--confirmar] [--instancia <pid>] [--proyecto-id <id>]
 Rodaje.exe --cli --lote [--seguir] [--instancia <pid>]
 Rodaje.exe --cli --instancias
 ```
@@ -124,6 +125,7 @@ Rodaje.exe --cli --instancias
 - `--lote` lee de la entrada estándar una orden por línea, con la forma de un paso de guion sin `como`, `falla` ni `espera`: `{"orden": "…", "args": {…}, "simular": false, "confirmar": false}`. Las líneas vacías se saltan. Se detiene en el primer error, salvo con `--seguir`.
 - `--instancias` lista los Rodaje abiertos con la puerta activa: `{"ok": true, "resultado": {"instancias": [{"pid": 1234, "apiVersion": 1}]}}`.
 - Si hay un solo Rodaje con la puerta activa, se usa ese. Si hay varios, hay que elegir con `--instancia`.
+- Para comprobar el id antes de la operación, usa `--proyecto-id <id>` en una orden o `"proyectoId": "…"` junto a `orden` en una línea del lote. No confundir con `--proyecto`, que abre un archivo de fondo.
 
 Por la salida estándar sale **una línea JSON por orden** y nada más (los avisos van a la salida de errores):
 
@@ -165,6 +167,43 @@ Rodaje.exe --cli [--proyecto <archivo.rodaje>] --carpeta <carpeta>... --lote [--
 - Lo normal es un `--lote`: cada arranque carga la app (unos segundos), y el proyecto no sobrevive entre arranques si no se guarda.
 - `--instancia` e `--instancias` no valen con `--proyecto` ni `--carpeta` (`uso`). Si la app de fondo no llega a arrancar, `interno` y salida 3.
 
+## `--mcp`
+
+```
+Rodaje.exe --mcp [--instancia <pid>]
+Rodaje.exe --mcp [--proyecto <archivo.rodaje>] [--carpeta <carpeta>]...
+```
+
+El cliente inicia el proceso y se comunica por [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio). Cada línea es un mensaje JSON-RPC 2.0 en UTF-8. Solo las respuestas salen por stdout. Los fallos de arranque se informan por stderr. Al cerrar stdin se terminan las llamadas pendientes y se sale. De fondo también se espera a los trabajos de exportación.
+
+- Para [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning), cada petición incluye en `params._meta` los campos `io.modelcontextprotocol/protocolVersion` e `io.modelcontextprotocol/clientCapabilities`. Se admite `server/discover`. Los clientes anteriores negocian con `initialize` y `notifications/initialized` (2025-11-25, 2025-06-18, 2025-03-26 y 2024-11-05).
+- `tools/list` devuelve el catálogo en una página. `tools/call` recibe `name` y `arguments`. El nombre sustituye los puntos por guiones bajos, por ejemplo `clip_cortar`. Los argumentos de la tabla van directamente en `arguments`. Las ediciones admiten `simular`. Solo de fondo, `medios_quitar`, `proyecto_guardar` y `exportar` admiten `confirmar`.
+- Las ediciones y acciones admiten `proyectoId` en `arguments`. Usa el valor de `proyecto.id` recibido de `estado` para evitar aplicar cambios a un proyecto distinto.
+- El resultado de la orden va en `structuredContent` y como JSON en `content[0].text`. Un error de Rodaje trae `isError: true`, `codigo` y `mensaje`. Un método inexistente, una herramienta desconocida o una petición mal formada producen un error JSON-RPC.
+- Cada mensaje de entrada y cada orden de la puerta tienen un límite de 1 MiB. Hasta 16 llamadas a herramientas pendientes, en orden. Se atienden `ping` y `notifications/cancelled` durante la ejecución. Cancelar una petición no deshace una edición ya aplicada. Para cancelar un trabajo independiente usa `trabajo_cancelar` con su id.
+- En vivo la conexión se abre al llamar a la primera herramienta. El servidor puede anunciar sus herramientas antes de abrir Rodaje. Una vez conectado, si se cierra la puerta hay que reiniciar el servidor MCP. Ante un corte, comprueba `estado` antes de repetir una edición.
+
+### Ejemplo de una simulación por stdio
+
+Cada línea es una petición del cliente. Espera la respuesta de `initialize` antes de enviar `notifications/initialized`. La notificación no devuelve una respuesta.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ejemplo","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"estado","arguments":{}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"secuencia","arguments":{}}}
+```
+
+Sustituye los dos identificadores de ejemplo por los que devuelven `estado` y `secuencia`. Elige un clip que pase por el segundo 2 de la línea de tiempo. Coloca `simular` y `proyectoId` **dentro de `arguments`**. Si los pones directamente en `params` o en la raíz, se descarta la petición con el error `-32602`.
+
+```jsonl
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"clip_cortar","arguments":{"clip":"clip-a","t":2,"simular":true,"proyectoId":"proyecto-1"}}}
+```
+
+Comprueba que `result.isError` sea `false` y que `result.structuredContent.simulado` sea `true`. Los campos `antes` y `despues` permiten comparar el recuento de clips y la duración sin cambiar el montaje.
+
+Para probar la app compilada, ejecuta `pwsh -File build/probar-mcp.ps1` en Windows con PowerShell 7.2 o posterior y el entorno del proyecto preparado. El script ejecuta las herramientas con medios sintéticos, verifica la exportación con ffprobe y reabre el proyecto por CLI. Deja el proyecto, los videos y el registro en una carpeta nueva de `TestResults/mcp`.
+
 ## Protocolo de la puerta
 
 La puerta usa el marco del [protocolo de módulos](protocolo-modulos.md) con los papeles invertidos: la app atiende y el agente llama. El nombre de la tubería y el token están en `<datos>\agentes\puerta-<pid>.json`, que solo puede leer el usuario y se borra al cerrar.
@@ -173,8 +212,8 @@ La puerta usa el marco del [protocolo de módulos](protocolo-modulos.md) con los
 |---|---|---|
 | `autenticar` | `token` | La primera, en 3 s. Hay que esperar su respuesta antes de llamar a otra. |
 | `ordenes` | — | El catálogo. |
-| `consultar` | `que`, `args?` | Una consulta. |
-| `ejecutar` | `orden`, `args?`, `simular?`, `confirmar?` | Una edición o una acción. |
+| `consultar` | `que`, `args?`, `proyecto?` | Una consulta. El campo `proyecto` es el id esperado. |
+| `ejecutar` | `orden`, `args?`, `simular?`, `confirmar?`, `proyecto?` | Una edición o una acción. El campo `proyecto` es el id esperado. |
 
 ## Órdenes previstas
 

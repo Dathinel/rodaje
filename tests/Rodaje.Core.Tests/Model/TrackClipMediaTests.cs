@@ -60,6 +60,25 @@ public class TrackTests
     }
 
     [Fact]
+    public void ClipAt_AgreesWithLinearSearchAcrossGapsAndCuts()
+    {
+        var track = new Track();
+        long tick = 3;
+        for (int i = 0; i < 257; i++)
+        {
+            var clip = new Clip { Id = $"c{i}", Start = Time.FromTicks(tick), SourceOut = Time.FromTicks(1 + (i % 7)) };
+            track.Clips.Add(clip);
+            tick = clip.End.Ticks + (i % 3);
+        }
+
+        for (long i = -1; i <= tick; i++)
+        {
+            Time time = Time.FromTicks(i);
+            Assert.Same(track.Clips.Find(c => c.Start <= time && time < c.End), track.ClipAt(time));
+        }
+    }
+
+    [Fact]
     public void SortClips_OrdersByStart()
     {
         var t = new Track

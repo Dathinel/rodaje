@@ -35,6 +35,9 @@ internal static partial class AnalysisCommands
         ArgumentNullException.ThrowIfNull(services);
         IDisposable[] bindings =
         [
+            router.Bind(ShellShortcuts.Montage, () => Run(services, ShellShortcuts.Montage, MontageDialog.Title,
+                scope => MontageDialog.ShowAsync(services, scope), canCancel: true)),
+            router.Bind(ShellShortcuts.DubTrack, () => Voice.VoiceCommands.DubTrack(services)),
             router.Bind(RemoveSilences, () => Run(services, RemoveSilences, "Quitar silencios", scope => SilenceDialog.ShowAsync(services, scope))),
             router.Bind(DetectBeats, () => Run(services, DetectBeats, "Detectar ritmo", scope => RhythmDialog.ShowAsync(services, scope))),
             router.Bind(Ducking, () => Run(services, Ducking, DuckingDialog.Title, scope => DuckingDialog.ShowAsync(services, scope))),

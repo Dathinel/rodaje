@@ -45,6 +45,7 @@ internal sealed partial class ExportView : UserControl
     private ExportDialogModel? _model;
     private bool _refreshing;
     private bool _refreshQueued;
+    private IReadOnlyList<(string Id, string Name, string Description, string Size)> _shownCards = [];
 
     private IReadOnlyList<ExportContainer> _containers = [];
     private IReadOnlyList<ExportCodec> _videoCodecs = [];
@@ -131,6 +132,7 @@ internal sealed partial class ExportView : UserControl
     {
         EditorSession session = _services.Session;
         ExportButton.IsEnabled = false;
+        ReviewButton.IsEnabled = false;
         ProjectsButton.IsEnabled = false;
         VersionsButton.IsEnabled = false;
         HostExportButton.IsEnabled = false;
@@ -204,6 +206,7 @@ internal sealed partial class ExportView : UserControl
             RefreshVideo(model);
             RefreshAudio(model);
             RefreshSide(model);
+            ReviewButton.IsEnabled = model.Duration > Time.Zero && (model.Settings.Video is not null || model.Settings.Audio is not null);
         }
         finally
         {
@@ -214,12 +217,14 @@ internal sealed partial class ExportView : UserControl
     private void RefreshPresets(ExportDialogModel model)
     {
         var cards = model.Presets
-            .Select(p => (Id: p.Id, Name: p.Name, Description: p.Origin == ExportPresetOrigin.User ? "Propio · " + p.Description : p.Description,
+            .Select(p => (Id: p.Id, Name: p.Name, Description: model.PresetCaption(p),
                 Size: model.PresetSizeLabel(p)))
             .Append((Id: ExportPresetLibrary.CustomId, Name: "Personalizado", Description: "Lo que elijas en Avanzado.", Size: ""))
             .ToList();
-        if (ComboChoices.NeedsRebuild(PresetCards.Children.Select(c => (c as Button)?.Tag as string ?? ""), cards.Select(c => c.Id)))
+        // Al abrir otro proyecto un mismo identificador puede anunciar otra resolución.
+        if (!_shownCards.SequenceEqual(cards))
         {
+            _shownCards = cards;
             PresetCards.Children.Clear();
             foreach ((string id, string name, string description, string size) in cards)
             {
@@ -248,7 +253,6 @@ internal sealed partial class ExportView : UserControl
         if (size.Length > 0)
         {
             text.Children.Add(new TextBlock { Text = size, Style = (Style)Application.Current.Resources["CaptionTextStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
-            description = $"{size}. {description}";
         }
 
         text.Children.Add(new TextBlock
@@ -261,7 +265,10 @@ internal sealed partial class ExportView : UserControl
             Content = text, Tag = id, Width = 176, Height = 70, Padding = new Thickness(10, 6, 10, 6),
             HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top,
         };
-        ToolTipService.SetToolTip(card, description);
+        string details = size.Length == 0 ? description : $"{size}. {description}";
+        ToolTipService.SetToolTip(card, details);
+        AutomationProperties.SetName(card, name);
+        AutomationProperties.SetHelpText(card, details);
         card.Click += OnPresetClick;
         return card;
     }
@@ -428,6 +435,7 @@ internal sealed partial class ExportView : UserControl
         model.PendingOutputs = [.. _jobs.Entries.Where(e => !e.IsFinished).Select(e => e.OutputPath)];
         PerformanceFast.IsChecked = model.Performance == ExportPerformance.Fastest;
         PerformanceLow.IsChecked = model.Performance == ExportPerformance.Background;
+        EstimatePanel.Visibility = model.Duration.Ticks > 0 ? Visibility.Visible : Visibility.Collapsed;
         ExportEstimate estimate = model.Estimate;
         EstimateText.Text = (estimate.Approximate ? "≈ " : "") + ExportText.Bytes(estimate.Bytes);
         EstimateDetail.Text = $"Unos {ExportText.Duration(estimate.Time)} con {(model.Performance == ExportPerformance.Fastest ? "alto" : "bajo")} rendimiento"
@@ -597,6 +605,13 @@ internal sealed partial class ExportView : UserControl
     /// <summary>Guarda el borrador actual antes de abrir el formato del proyecto para poder retomarlo al volver.</summary>
     private void OnChangeProjectFormatClick(object sender, RoutedEventArgs e)
     {
+        RememberExportDraft();
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+        DispatcherQueue.RunLater(() => _services.Shortcuts.Invoke(Views.Player.PlayerActionIds.ProjectFormat));
+    }
+
+    private void RememberExportDraft()
+    {
         _model?.RememberDraft();
         try
         {
@@ -606,9 +621,6 @@ internal sealed partial class ExportView : UserControl
         {
             _services.Session.Notify(NotificationSeverity.Warning, "Preferencias de exportación", "No se pudo guardar el borrador de exportación: " + ex.Message);
         }
-
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        DispatcherQueue.RunLater(() => _services.Shortcuts.Invoke(Views.Player.PlayerActionIds.ProjectFormat));
     }
 
     private void OnAdvancedClick(object sender, RoutedEventArgs e)

@@ -21,7 +21,7 @@ public static class MaskContour
     /// <param name="minArea">Área mínima de la mancha, en píxeles.</param>
     public static MaskVertex[] Trace(ReadOnlySpan<byte> gray, int width, int height, byte threshold = 128, double tolerance = 1.5, int minArea = 16)
     {
-        if (width < 2 || height < 2 || gray.Length < width * height)
+        if (width < 2 || height < 2 || gray.Length < (long)width * height)
         {
             return [];
         }
@@ -57,7 +57,8 @@ public static class MaskContour
         List<Vector2> points = [.. first, .. second[1..^1]];
         while (points.Count > MaskPath.MaxVertices)
         {
-            tolerance *= 1.5;
+            // Con tolerancia inicial cero también hay que poder reducir un contorno muy detallado.
+            tolerance = Math.Max(0.1, tolerance * 1.5);
             first = MaskGeometry.Simplify(boundary[..(far + 1)], tolerance);
             second = MaskGeometry.Simplify([.. boundary[far..], boundary[0]], tolerance);
             points = [.. first, .. second[1..^1]];

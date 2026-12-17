@@ -5,6 +5,50 @@ namespace Rodaje.Core.Editing;
 
 public static partial class TimelineEdits
 {
+    public static string AddReview(EditContext ctx, Time at, string author, string text)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(author);
+        EnsureNotNegative(at, "El comentario");
+        author = author.Trim();
+        if (!Marker.ValidAuthor(author))
+        {
+            throw new EditException($"Escribe un autor de hasta {Marker.MaxAuthorLength} caracteres en una sola línea.");
+        }
+
+        var marker = new Marker { Id = ctx.Ids.NewId("marker"), Time = at, ReviewAuthor = author };
+        SetReview(marker, text, false);
+        ctx.Sequence.Markers.Add(marker);
+        EditContext.SortMarkers(ctx.Sequence);
+        ctx.EnsureValid();
+        return marker.Id;
+    }
+
+    public static void EditReview(EditContext ctx, string markerId, string text, bool resolved)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        Marker marker = ResolveMarker(ctx, markerId);
+        if (marker.ReviewAuthor is null) throw new EditException("El marcador no es un comentario de revisión.");
+        SetReview(marker, text, resolved);
+        ctx.EnsureValid();
+    }
+
+    private static void SetReview(Marker marker, string text, bool resolved)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        text = text.Trim();
+        if (text.Length is 0 or > MarkerStyle.MaxNoteLength)
+        {
+            throw new EditException($"Escribe un comentario de hasta {MarkerStyle.MaxNoteLength} caracteres.");
+        }
+
+        // El nombre y la nota también se leen como marcador ordinario en editores anteriores.
+        marker.Note = text;
+        marker.Name = (resolved ? "Resuelto · " : "Pendiente · ") + marker.ReviewAuthor;
+        marker.ReviewResolved = resolved;
+        marker.Color = resolved ? "#30A46C" : "#FF923D";
+    }
+
     /// <summary>Cambia el nombre del marcador; un nombre vacío o solo con espacios no se admite.</summary>
     public static void RenameMarker(EditContext ctx, string markerId, string name)
     {

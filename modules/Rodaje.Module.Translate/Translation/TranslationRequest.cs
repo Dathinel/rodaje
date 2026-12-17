@@ -18,7 +18,13 @@ public sealed record TranslationResult(
     [property: JsonPropertyName("target")] string Target,
     [property: JsonPropertyName("device")] string Device,
     [property: JsonPropertyName("segments")] IReadOnlyList<TranslatedSegment> Segments,
-    [property: JsonPropertyName("untranslated")] IReadOnlyList<string> Untranslated);
+    [property: JsonPropertyName("untranslated")] IReadOnlyList<string> Untranslated)
+{
+    /// <summary>Capas configuradas al cargar el modelo, ausente en respuestas anteriores.</summary>
+    [JsonPropertyName("gpuLayers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? GpuLayers { get; init; }
+}
 
 [JsonSerializable(typeof(TranslationResult))]
 internal sealed partial class TranslationJson : JsonSerializerContext;

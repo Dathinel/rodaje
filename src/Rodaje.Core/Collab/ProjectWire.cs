@@ -33,8 +33,14 @@ public static class ProjectWire
     public static string ToJson(Project project, ElementVersions? versions = null, IBlobMap? blobs = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
-        SharedState full = SharedState.Capture(project, blobs, cancellationToken);
-        var empty = new SharedState(project.Id, new Dictionary<ElementKey, ElementState>(), new Dictionary<string, IReadOnlyList<string>>());
+        return ToJson(SharedState.Capture(project, blobs, cancellationToken), versions);
+    }
+
+    /// <summary>Serializa la misma fotografía que ya se tomó para la huella del registro de la sala.</summary>
+    public static string ToJson(SharedState full, ElementVersions? versions = null)
+    {
+        ArgumentNullException.ThrowIfNull(full);
+        var empty = new SharedState(full.ProjectId, new Dictionary<ElementKey, ElementState>(), new Dictionary<string, IReadOnlyList<string>>());
         Patch patch = PatchDiff.Create(empty, full, new ElementVersions(), new PatchHeader("inicial", 0, "anfitrion", "Proyecto inicial"))
             ?? new Patch("inicial", 0, "anfitrion", "Proyecto inicial", [], [], []);
 
@@ -42,7 +48,7 @@ public static class ProjectWire
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             writer.WriteStartObject();
-            writer.WriteString("project", project.Id);
+            writer.WriteString("project", full.ProjectId);
             writer.WritePropertyName("versions");
             writer.WriteRawValue((versions ?? new ElementVersions()).ToJson());
             writer.WritePropertyName("patch");

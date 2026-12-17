@@ -135,6 +135,10 @@ internal static class NoiseReduction
         }, cancellationToken);
     }
 
+    /// <summary>Proporción de original común al WAV final y a su preescucha.</summary>
+    internal static float OriginalLevel(double reductionDb) => reductionDb >= MaxReductionDb ? 0f
+        : reductionDb > 0 ? (float)Math.Pow(10, -reductionDb / 20) : 1f;
+
     /// <summary>
     /// El archivo que va al proyecto: el limpio tal cual a intensidad máxima o, si no, uno nuevo con
     /// <c>lim·original + (1 − lim)·limpio</c>, lim = 10^(−dB/20).
@@ -147,7 +151,7 @@ internal static class NoiseReduction
             return clean.Path;
         }
 
-        float lim = (float)Math.Pow(10, -reductionDb / 20);
+        float lim = OriginalLevel(reductionDb);
         string path = System.IO.Path.ChangeExtension(clean.Path, null) + $"-{reductionDb:0}db.wav";
         using AudioDecoder decoder = AudioDecoder.Open(clean.SourcePath);
         decoder.Seek(clean.Offset);

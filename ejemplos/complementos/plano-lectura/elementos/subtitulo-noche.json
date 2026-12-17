@@ -1,0 +1,28 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 1,
+  "id": "subtitulo-noche",
+  "name": "Subtítulo · Noche",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 600,
+    "fallback": [
+      "Arial"
+    ]
+  },
+  "size": 62,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.2,
+  "align": "center",
+  "fill": {
+    "color": "#F9F7ED"
+  },
+  "background": {
+    "color": "#101A2F",
+    "padding": [20, 10],
+    "radius": 12
+  }
+}

@@ -111,6 +111,8 @@ internal static class FcpxmlFidelity
                 report.Add(IssueSeverity.Lost, IssueKind.Marker, "La nota del marcador se pierde en FCPXML.", marker.Name, time: marker.Time);
             marker.Note = null;
             marker.Color = null;
+            marker.ReviewAuthor = null;
+            marker.ReviewResolved = false;
         }
 
         sequence.Markers.Sort((a, b) => a.Time.CompareTo(b.Time));

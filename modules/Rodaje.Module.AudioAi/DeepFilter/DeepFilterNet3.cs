@@ -83,7 +83,8 @@ internal sealed class DeepFilterNet3 : IDisposable
         public bool IsDone => _next >= _totalFrames;
 
         /// <summary>Procesa el siguiente tramo: lee de <paramref name="input"/> y escribe en <paramref name="output"/> (mismo intercalado).</summary>
-        public void Step(ReadOnlySpan<float> input, Span<float> output, RunOptions? run = null)
+        public void Step(ReadOnlySpan<float> input, Span<float> output, RunOptions? run = null,
+            CancellationToken cancellationToken = default)
         {
             if (IsDone)
             {
@@ -94,15 +95,19 @@ internal sealed class DeepFilterNet3 : IDisposable
             long b = Math.Min(_totalFrames, a + ChunkFrames);
             long s0 = Math.Max(0, a - WarmupFrames);
             long e1 = Math.Min(_totalFrames, b + LookaheadFrames);
+            // RunOptions.Terminate interrumpe los grafos ONNX, pero no las FFT de CPU antes y después.
             while (_generated < e1)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 Analyze(input, _generated++);
             }
 
             int length = (int)(e1 - s0);
-            (float[] mask, float[] coefs) = Infer(s0, length, run);
+            cancellationToken.ThrowIfCancellationRequested();
+            (float[] mask, float[] coefs) = Infer(s0, length, run, cancellationToken);
             for (long t = a; t < b; t++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 Enhance(t, (int)(t - s0), mask, coefs);
                 _state.Synthesize(_enhanced, _hopOut);
                 long first = (t - 1) * DfState.Hop;
@@ -135,7 +140,7 @@ internal sealed class DeepFilterNet3 : IDisposable
                 _df.AsSpan(slot * DfState.DfBins * 2, DfState.DfBins * 2));
         }
 
-        private (float[] Mask, float[] Coefs) Infer(long s0, int length, RunOptions? run)
+        private (float[] Mask, float[] Coefs) Infer(long s0, int length, RunOptions? run, CancellationToken cancellationToken)
         {
             // Rasgos adelantados ConvLookahead cuadros (pad_feat del modelo): la fila i es el cuadro s0 + i + 2.
             var erb = new float[length * DfState.ErbBands];
@@ -158,10 +163,13 @@ internal sealed class DeepFilterNet3 : IDisposable
             using OrtValue featSpec = OrtValue.CreateTensorValueFromMemory(spec, [1, 2, length, DfState.DfBins]);
             using RunOptions? owned = run is null ? new RunOptions() : null;
             RunOptions active = run ?? owned!;
+            cancellationToken.ThrowIfCancellationRequested();
             using IDisposableReadOnlyCollection<OrtValue> enc = _model._encoder.Run(active, ["feat_erb", "feat_spec"], [featErb, featSpec],
                 ["e0", "e1", "e2", "e3", "emb", "c0"]);
             OrtValue e0 = enc[0], e1 = enc[1], e2 = enc[2], e3 = enc[3], emb = enc[4], c0 = enc[5];
+            cancellationToken.ThrowIfCancellationRequested();
             using IDisposableReadOnlyCollection<OrtValue> m = _model._erbDecoder.Run(active, ["emb", "e3", "e2", "e1", "e0"], [emb, e3, e2, e1, e0], ["m"]);
+            cancellationToken.ThrowIfCancellationRequested();
             using IDisposableReadOnlyCollection<OrtValue> df = _model._dfDecoder.Run(active, ["emb", "c0"], [emb, c0], ["coefs"]);
             return (m[0].GetTensorDataAsSpan<float>().ToArray(), df[0].GetTensorDataAsSpan<float>().ToArray());
         }

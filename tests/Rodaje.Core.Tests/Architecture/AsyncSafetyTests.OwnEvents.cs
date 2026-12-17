@@ -15,6 +15,7 @@ public sealed partial class AsyncSafetyTests
     private static readonly Dictionary<string, (int Count, string Reason)> OwnEventAllowed = new(StringComparer.Ordinal)
     {
         ["Rodaje.App/Views/Analysis/DuckingDialog.cs"] = (1, "solo cambia un texto del diálogo."),
+        ["Rodaje.App/Views/Analysis/MontageDialog.cs"] = (4, "estilo y origen llenan otros desplegables, duración guarda segundos y la selección de cortes solo cambia el resumen y el botón."),
         ["Rodaje.App/Views/Export/ExportView.xaml.cs"] = (17, "cambian el modelo; la vista se refresca con QueueRefresh, después del evento, y las listas no dependen de lo elegido en ellas (#687)."),
         ["Rodaje.App/Views/Inspector/Dynamics/DynamicsPanel.cs"] = (1, "Detector tiene elementos fijos y rehace otro desplegable (los preajustes)."),
         ["Rodaje.App/Views/Inspector/Filters/FiltersPanel.Image.cs"] = (1, "la proporción tiene elementos fijos y su refresco solo elige."),
@@ -32,11 +33,15 @@ public sealed partial class AsyncSafetyTests
         ["Rodaje.App/Views/Inspector/Transition/TransitionPanel.xaml.cs"] = (1, "el degradado tiene elementos fijos y está fuera de las filas que se rehacen."),
         ["Rodaje.App/Views/Mixer/StripView.cs"] = (1, "el clic en una inserción solo abre su editor."),
         ["Rodaje.App/Views/Player/PlayerView.Format.cs"] = (4, "el refresco del diálogo de formato solo cambia textos y estados, no los elementos."),
-        ["Rodaje.App/Views/Preferences/PreferencesView.xaml.cs"] = (5, "el tema se aplica sin rehacer los desplegables de tema (se llenan desde botones de fuera); el del relé de Colaboración solo muestra u oculta su panel y su texto; la lista de carpetas de agentes solo activa o desactiva su botón de quitar; la pestaña solo guarda su índice en un campo estático."),
+        ["Rodaje.App/Views/Plugins/PluginsView.xaml.cs"] = (2, "el paquete llena otra lista, la de muestras, y la muestra cambia solo la vista previa."),
+        ["Rodaje.App/Views/Preferences/PreferencesView.xaml.cs"] = (4, "el tema se aplica sin rehacer los desplegables de tema (se llenan desde botones de fuera); el del relé de Colaboración solo muestra u oculta su panel y su texto; la lista de carpetas de agentes solo activa o desactiva su botón de quitar."),
         ["Rodaje.App/Views/Subtitles/AutoSubtitlesDialog.cs"] = (2, "el idioma solo activa un botón; el clic en la lista solo mueve el cursor."),
         ["Rodaje.App/Views/Timeline/TimelineView.xaml.cs"] = (2, "los modos de onda y de huecos solo cambian el estado de la sesión."),
+        ["Rodaje.App/Views/Transcript/SpeakerDialog.cs"] = (2, "el turno llena el desplegable de voces, otro control, y la cantidad solo cambia el resumen y botones."),
         ["Rodaje.App/Views/Translate/TranslateDialog.cs"] = (3, "su Refresh solo cambia textos y botones, no los elementos."),
+        ["Rodaje.App/Views/Translate/TranslationGlossaryEditor.cs"] = (1, "la selección carga dos campos de texto y actualiza botones, sin sustituir las entradas."),
         ["Rodaje.App/Views/Vision/VisionDialogs.cs"] = (1, "la calidad solo recalcula la estimación."),
+        ["Rodaje.App/Views/Voice/DubbingDialog.cs"] = (6, "pista, idioma y voces actualizan otras listas. La frase carga el texto y selecciona voces con updating, sin rehacer la lista de frases."),
         ["Rodaje.App/Views/Voice/VoiceDialog.cs"] = (2, "el idioma rehace el desplegable de voces, otro control; la voz solo refresca botones."),
     };
 

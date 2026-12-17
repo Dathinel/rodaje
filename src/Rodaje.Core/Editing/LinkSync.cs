@@ -48,7 +48,7 @@ public static class LinkSync
                 {
                     if (!byLink.TryGetValue(link, out List<Clip>? list))
                     {
-                        byLink[link] = list = [];
+                        byLink[link] = list = new List<Clip>(2);
                     }
 
                     list.Add(clip);
@@ -59,20 +59,36 @@ public static class LinkSync
         var result = new List<SyncOffset>();
         foreach (List<Clip> members in byLink.Values)
         {
+            // En el caso corriente solo están la imagen y su sonido. Evita crear un GroupBy por toma al dibujar.
+            if (members.Count <= 2)
+            {
+                if (members.Count == 2 && members[0].MediaId == members[1].MediaId)
+                {
+                    Compare(members[0], members[1]);
+                }
+
+                continue;
+            }
+
             foreach (IGrouping<string, Clip> same in members.GroupBy(c => c.MediaId, StringComparer.Ordinal))
             {
                 Clip reference = same.First();
                 foreach (Clip clip in same.Skip(1))
                 {
-                    if (OffsetBetween(reference, clip) is { } offset && offset != Time.Zero)
-                    {
-                        result.Add(new SyncOffset(clip.Id, reference.Id, offset));
-                    }
+                    Compare(reference, clip);
                 }
             }
         }
 
         return result;
+
+        void Compare(Clip reference, Clip clip)
+        {
+            if (OffsetBetween(reference, clip) is { } offset && offset != Time.Zero)
+            {
+                result.Add(new SyncOffset(clip.Id, reference.Id, offset));
+            }
+        }
     }
 
     /// <summary>

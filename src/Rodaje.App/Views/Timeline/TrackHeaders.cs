@@ -279,7 +279,7 @@ internal sealed class TrackHeaders
                 IsEnabled = !track.Locked,
             };
             ToolTipService.SetToolTip(record, "Grabar voz en off en esta pista");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(record, "Grabar voz en off en esta pista");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(record, $"Grabar voz en off · {track.Name}");
             string recordTrack = track.Id;
             record.Click += (_, _) =>
             {
@@ -711,6 +711,7 @@ internal sealed class TrackHeaders
         };
         TimelineView.KeepOffFocus(button);
         ToolTipService.SetToolTip(button, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{tip} · {track.Name}");
         string trackId = track.Id;
         button.Click += (_, _) => Later(() => Toggled?.Invoke(trackId, which));
         return button;
@@ -735,7 +736,7 @@ internal sealed class TrackHeaders
         };
         TimelineView.KeepOffFocus(button);
         ToolTipService.SetToolTip(button, track.Solo ? "Quitar el solo" : "Solo: suena esta pista y las demás callan (Ctrl+clic: solo esta)");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Solo de la pista");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Solo · {track.Name}");
         string trackId = track.Id;
         button.Click += (_, _) =>
         {

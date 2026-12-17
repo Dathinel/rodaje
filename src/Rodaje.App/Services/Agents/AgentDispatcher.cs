@@ -127,7 +127,7 @@ internal sealed class AgentDispatcher(
     /// <summary>Anota en el registro algo que no es una orden (una conexión negada, por ejemplo).</summary>
     public void Note(string what, string result) => audit?.Write(what, null, false, result);
 
-    private async Task<JsonObject> Act(AgentOrder order, JsonElement arguments, bool confirmed, string? project, CancellationToken cancellationToken)
+    private Task<JsonObject> Act(AgentOrder order, JsonElement arguments, bool confirmed, string? project, CancellationToken cancellationToken)
     {
         CheckWritable(project);
         if (order.Name == "deshacer" && !(session.History.UndoCommands is [.., var done] && _own.TryGetValue(done, out _)))
@@ -140,22 +140,10 @@ internal sealed class AgentDispatcher(
             throw new AgentException(AgentErrorCodes.NotPossible, "El paso que se rehacería no es del agente.");
         }
 
-        // Los pasos que la acción deja en el historial (importar, quitar un medio) también son del agente.
-        UndoStack history = session.History;
-        var before = new HashSet<ICommand>(history.UndoCommands, ReferenceEqualityComparer.Instance);
-        JsonObject result = await order.Run!(Context(confirmed), arguments, cancellationToken);
-        if (ReferenceEquals(history, session.History))
-        {
-            // shortcut: si aparecen varios pasos, la persona editó mientras tanto y no se sabe cuál es de quién: ninguno
-            // queda como del agente. Afinar si las acciones llegan a dejar más de un paso.
-            ICommand[] added = [.. history.UndoCommands.Where(c => !before.Contains(c))];
-            if (added.Length == 1)
-            {
-                _own.AddOrUpdate(added[0], this);
-            }
-        }
-
-        return result;
+        // La persona puede editar mientras una acción lee medios o exporta. Una diferencia
+        // entre las pilas de antes y después no identifica al autor del paso.
+        var context = Context(confirmed) with { OwnStep = step => _own.AddOrUpdate(step, step) };
+        return order.Run!(context, arguments, cancellationToken);
     }
 
     private JsonObject Edit(AgentOrder order, JsonElement arguments, bool simulate, string? project)
@@ -250,6 +238,12 @@ internal sealed class AgentDispatcher(
 
     private void CheckWritable(string? project)
     {
+        EnsureWritable(session);
+        CheckProject(project);
+    }
+
+    internal static void EnsureWritable(EditorSession session)
+    {
         if (session.IsInGesture || session.IsBusy)
         {
             throw new AgentException(AgentErrorCodes.Busy, "La persona está editando o hay una operación de archivo en curso. Reintenta en un momento.");
@@ -259,8 +253,6 @@ internal sealed class AgentDispatcher(
         {
             throw new AgentException(AgentErrorCodes.InRoom, "Hay una sala de colaboración abierta: la puerta de agentes no escribe dentro de una sala.");
         }
-
-        CheckProject(project);
     }
 
     /// <summary>
@@ -268,7 +260,7 @@ internal sealed class AgentDispatcher(
     /// <see cref="StartTimeout"/>, falla con <c>tiempo-agotado</c> y el trabajo ya no corre nunca: ese error significa
     /// siempre «no se hizo».
     /// </summary>
-    private Task<T> OnInterface<T>(Func<Task<T>> work, CancellationToken cancellationToken)
+    private async Task<T> OnInterface<T>(Func<Task<T>> work, CancellationToken cancellationToken)
     {
         TaskCompletionSource<T> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         StartFlag flag = new();
@@ -281,16 +273,21 @@ internal sealed class AgentDispatcher(
             throw new AgentException(AgentErrorCodes.TimedOut, "La ventana de Rodaje se está cerrando.");
         }
 
-        UiTask.Run(ExpireAsync());
-        return done.Task;
-
-        async Task ExpireAsync()
+        // WaitAsync retira el temporizador al terminar. Un Task.Delay independiente mantenía
+        // vivos durante 30 s los argumentos y la respuesta completa de cada consulta de secuencia.
+        try
         {
-            await Task.Delay(StartTimeout, CancellationToken.None).ConfigureAwait(false);
+            return await done.Task.WaitAsync(StartTimeout, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
             if (flag.TryExpire())
             {
-                done.TrySetException(new AgentException(AgentErrorCodes.TimedOut, "Rodaje no llegó a empezar la orden a tiempo. No se hizo."));
+                throw new AgentException(AgentErrorCodes.TimedOut, "Rodaje no llegó a empezar la orden a tiempo. No se hizo.");
             }
+
+            // Una operación ya iniciada (por ejemplo exportar) conserva su resultado y su propio plazo.
+            return await done.Task.ConfigureAwait(false);
         }
 
         async Task StartAsync()

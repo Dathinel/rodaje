@@ -2,10 +2,16 @@ Rodaje {{VERSION}} ({{FECHA}}): editor de video nativo para Windows, compilado d
 
 ## Novedades de la {{VERSION}}
 
-- **Rodaje para agentes y desde la línea de órdenes:** en Preferencias › Agentes se abre una puerta para que un agente de IA maneje el Rodaje abierto con órdenes (importar, cortar, mover, transiciones, efectos, títulos, exportar). `Rodaje.exe --cli` manda órdenes y responde en JSON; con `--proyecto` o `--carpeta` trabaja sin Rodaje abierto. Apagado por defecto, solo en las carpetas autorizadas, pregunta antes de borrar o reemplazar y todo queda en el historial y se deshace con Ctrl+Z.
-- **Calidad de vida (38 mejoras):** Supr, Intro y menús sobre la selección en la biblioteca; saltos a cortes y marcadores, «Ir a tiempo…» y Esc por niveles en la línea de tiempo; menú, antes/después y zonas seguras en el visor; diálogos que recuerdan lo último; dB escribible en el mezclador; carpetas recordadas al exportar, porcentaje en Trabajos y avisos de cola y de disco.
-- **Colaboración más sólida:** 46 arreglos tras una revisión a fondo: los cambios ya no se pierden ni se duplican al chocar, deshacer o reabrir la sala; la entrada se reintenta tras un corte; los diálogos se enteran de que la sala terminó; y quien solo mira ya no puede quitarle la sala al anfitrión.
-- **Correcciones:** Quitar fondo no calcula solo al abrir un proyecto; la marca de medio lento caduca a los 30 días; Mayús+clic en otra pista mueve el ancla; los paquetes se comprueban archivo por archivo al instalar.
+- **Montaje automático local (beta)**. Abre **Herramientas › Montaje automático**. Elige entre vlog y entrevistas, voz en off, gameplay, guía paso a paso, vídeo vertical, mejores momentos, humor o viajes. Rodaje propone cortes y crea una secuencia editable. Puedes revisar la selección antes de montarla y volver al original. [Guía de montaje](https://github.com/Dathinel/rodaje/blob/v1.0.7/docs/guia/montaje-automatico.md).
+- **Imagen y sonido**. Los cortes de diálogo tienen en cuenta la puntuación y las pausas. En vertical se acortan las líneas de los subtítulos y puedes subirlas si el vídeo ya trae rótulos. El análisis de movimiento aprovecha varios núcleos en tomas compatibles.
+- **Controles con relieve suave**. La luz y el borde responden al tema y al estado del control. Puedes probar el aspecto plano en **Preferencias › Personalización**. Con **Ctrl+Mayús+P** puedes buscar acciones por nombre, tarea o atajo.
+- **Material en bruto**. Crea y ordena carpetas, arrastra tomas y usa **F2** para cambiar su nombre dentro del proyecto. El archivo original conserva su nombre y ubicación.
+- **Complementos**. Revisa los hablantes, asigna voces para el doblaje, usa glosarios y sigue a una persona entre planos. El gestor permite buscar por tarea, comprobar modelos y abrir catálogos comunitarios.
+- **Edición y colaboración**. Menos recorridos de la línea de tiempo, correcciones de intercambio y recuperación, y mejoras en las reservas de Sala. [El servidor MCP local](https://github.com/Dathinel/rodaje/blob/v1.0.7/docs/guia/agentes.md) permite editar mediante herramientas con carpetas autorizadas.
+
+### Para probar la edición autónoma
+
+El montaje básico usa sonido y movimiento. La edición completa incorpora los módulos de IA y modelos de voz, transcripción y visión. El modelo Qwen de más de 2 GiB se descarga aparte. Para valorar el contenido de las frases, instala `modulo-traducir-1.1.0.paquete` desde **Complementos** y pulsa **Bajar modelos**. El archivo se adjunta a esta versión. Las grabaciones se procesan en el equipo. Revisa el sentido de los cortes y los nombres transcritos antes de exportar.
 
 ## Qué trae
 

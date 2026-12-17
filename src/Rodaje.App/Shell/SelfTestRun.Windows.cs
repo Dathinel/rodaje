@@ -25,6 +25,13 @@ internal static partial class SelfTestRun
             await ToolsAsync(window);
             await TranscriptAsync(window);
             await PreferencesAsync(window);
+            await FindActionAsync(window);
+            await RawMaterialAsync(window);
+            await ReviewsAsync(window);
+            await VersionsAsync(window);
+            await DubbingAsync(window);
+            await MultiShotAsync(window);
+            await MontageAsync(window);
             await ShortcutsAsync(window);
             await ShowCurveAsync(window);
             await ToggleReverseAsync(window);
@@ -41,7 +48,9 @@ internal static partial class SelfTestRun
             await ColorAsync(window, engine);
             await MixerAsync(window);
             await ShowExportAsync(window);
+            await PreflightAsync(window);
             await PluginsAsync(window);
+            await CommunityAsync(window);
             await ModuleAsync(window);
             await RedAsync();
             await FormatAsync(window, engine);

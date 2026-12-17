@@ -395,7 +395,7 @@ public static class MaskEdits
         {
             MaskVertex mid = a[i].Lerp(b[i], t);
             if (Vector2.Distance(mid.Point, actual[i].Point) > tolerance || Vector2.Distance(mid.In, actual[i].In) > tolerance
-                || Vector2.Distance(mid.Out, actual[i].Out) > tolerance)
+                || Vector2.Distance(mid.Out, actual[i].Out) > tolerance || Math.Abs(mid.Weight - actual[i].Weight) > tolerance)
             {
                 return false;
             }

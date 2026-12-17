@@ -27,15 +27,30 @@ internal sealed partial class FakeGenerator : ITextGenerator
     /// <summary>El tope de tokens de cada llamada, en el mismo orden que <see cref="Prompts"/>.</summary>
     public List<int> Limits { get; } = [];
 
-    public string Device => "falso";
+    public string Device { get; init; } = "falso";
 
-    public Task<Generation> GenerateAsync(string prompt, int maxTokens, CancellationToken cancellationToken)
+    public int GpuLayers { get; init; }
+
+    public int Parallelism { get; init; } = 1;
+
+    public List<int> Groups { get; } = [];
+
+    public Task<Generation[]> GenerateAsync(GenerationRequest[] prompts, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        Assert.InRange(maxTokens, 1, SubtitleTranslator.MaxRetryTokens);
-        Prompts.Add(prompt);
-        Limits.Add(maxTokens);
-        return Task.FromResult(_respond(prompt, maxTokens));
+        Assert.InRange(prompts.Length, 1, Parallelism);
+        Groups.Add(prompts.Length);
+        Generation[] answers = new Generation[prompts.Length];
+        for (int i = 0; i < prompts.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            (string prompt, int maxTokens) = prompts[i];
+            Assert.InRange(maxTokens, 1, SubtitleTranslator.MaxRetryTokens);
+            Prompts.Add(prompt);
+            Limits.Add(maxTokens);
+            answers[i] = _respond(prompt, maxTokens);
+        }
+
+        return Task.FromResult(answers);
     }
 
     /// <summary>Las líneas <c>[n] texto</c> del mensaje del usuario (sin las de contexto).</summary>

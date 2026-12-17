@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services;
@@ -180,7 +181,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         if (_error is null)
         {
             bool empty = !transport.IsPlaying && !Session.IsSourceActive && Session.Sequence.Duration.Ticks == 0;
-            SetStatus(empty || _hintForSelfTest ? "Importa un video y haz doble clic en él para empezar." : "");
+            SetStatus(empty || _hintForSelfTest ? "Haz doble clic en un medio para añadirlo al montaje." : "");
         }
 
         if (transport.UsesProxy != _usesProxy)
@@ -263,6 +264,7 @@ internal sealed partial class PlayerView : UserControl, IEditorView
         SetToolTip(SafeAreasButton, SafeZonesToolTip(), PlayerActionIds.SafeAreas);
         SetToolTip(ScopesButton, "Monitores de imagen: forma de onda, desfile RGB, vectorscopio e histograma", PlayerShortcuts.Scopes);
         SetToolTip(CompareButton, "Antes y después: divide la imagen con una cortina; a la izquierda se ve sin color, LUT, ruedas ni curvas (solo vista previa)", PlayerShortcuts.Compare);
+        SetToolTip(OverlayPlayButton, "Reproducir o pausar", ActionIds.TogglePlay);
         SetToolTip(OverlayPreviousButton, "Fotograma anterior", ActionIds.PreviousFrame);
         SetToolTip(OverlayNextButton, "Fotograma siguiente", ActionIds.NextFrame);
         SetToolTip(OverlayCaptureButton, "Capturar fotograma", ActionIds.CaptureFrame);
@@ -272,6 +274,11 @@ internal sealed partial class PlayerView : UserControl, IEditorView
     private void SetToolTip(FrameworkElement element, string label, string actionId)
     {
         string keys = _shortcuts!.Registry.GetKeyText(actionId);
+        if (string.IsNullOrEmpty(AutomationProperties.GetName(element)) && element != PositionButton)
+        {
+            AutomationProperties.SetName(element, label);
+        }
+        AutomationProperties.SetAcceleratorKey(element, keys);
         ToolTipService.SetToolTip(element, keys.Length == 0 ? label : $"{label} ({keys})");
     }
 

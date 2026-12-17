@@ -214,6 +214,116 @@ public sealed class AutosaveSessionTests : IDisposable
         Assert.Empty(Find());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Clear_NeverRecoversAnOldProjectUnderTheNewName(bool newSnapshotLanded)
+    {
+        var disk = new FailingMove();
+        AutosaveSession session = Begin(fileSystem: disk);
+        string oldPath = session.Write(Named("Anterior"), "anterior.rodaje");
+        byte[] oldCopy = File.ReadAllBytes(oldPath);
+        session.Clear("Nuevo", "nuevo.rodaje");
+        // Un archivo abierto durante Clear o repuesto por sincronización puede sobrevivir al cambio de proyecto.
+        File.WriteAllBytes(oldPath, oldCopy);
+        if (newSnapshotLanded)
+        {
+            string copy = session.Write(Named("Nuevo"), "nuevo.rodaje");
+            Assert.Equal(copy, Assert.Single(session.Snapshots).Path);
+            File.WriteAllText(copy, "{ cortado");
+        }
+        else
+        {
+            disk.FailNextMove = true;
+            Assert.Throws<IOException>(() => session.Write(Named("Nuevo"), "nuevo.rodaje"));
+        }
+
+        session.Dispose();
+        if (!newSnapshotLanded)
+        {
+            Assert.Empty(Find());
+            return;
+        }
+
+        RecoverableSession offered = Assert.Single(Find());
+        Assert.Equal("nuevo.rodaje", offered.ProjectPath);
+        Assert.Equal(2, Assert.Single(offered.Snapshots).Number);
+        Assert.Throws<ProjectFormatException>(() => offered.LoadNewest());
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{")]
+    [InlineData("""{"unsavedChanges":true,"unsavedChanges":false}""")]
+    [InlineData("""{"unsavedChanges":true,"firstSnapshot":0}""")]
+    [InlineData("""{"unsavedChanges":true,"firstSnapshot":null}""")]
+    [InlineData("""{"unsavedChanges":"true"}""")]
+    public void DamagedSession_DoesNotBlockOtherRecoveries(string metadata)
+    {
+        AutosaveSession damaged = Begin();
+        string copy = damaged.Write(Named("Dañada"), null);
+        damaged.Dispose();
+        File.WriteAllText(Path.Combine(damaged.Directory, AutosaveSession.InfoFileName), metadata);
+        AutosaveSession intact = Begin();
+        intact.Write(Named("Intacta"), null);
+        intact.Dispose();
+
+        Assert.Equal("Intacta", Assert.Single(Find()).LoadNewest().Project.Name);
+        Assert.True(File.Exists(copy));
+    }
+
+    [Fact]
+    public void ListSnapshots_IgnoresInvalidNumbersAndMissingFolders()
+    {
+        AutosaveSession session = Begin();
+        foreach (string suffix in new[] { "", "-2", "0", "dos", "1.1", "2147483648" })
+        {
+            File.WriteAllText(Path.Combine(session.Directory, $"copia-{suffix}.rodaje"), "{}");
+        }
+
+        string copy = session.Write(Named("Real"), null);
+        Assert.Equal(copy, Assert.Single(session.Snapshots).Path);
+        Assert.Empty(AutosaveRecovery.ListSnapshots(Path.Combine(_root, "inexistente")));
+    }
+
+    [Fact]
+    public void Recover_LegacySessionWithoutFirstSnapshot()
+    {
+        AutosaveSession session = Begin();
+        string copy = session.Write(Named("Anterior"), null);
+        session.Dispose();
+        File.WriteAllText(Path.Combine(session.Directory, AutosaveSession.InfoFileName), """{"unsavedChanges":true}""");
+        RecoverableSession offered = Assert.Single(Find());
+        Assert.Equal("Proyecto", offered.ProjectName);
+        Assert.Null(offered.ProjectPath);
+        Assert.Equal(copy, offered.Latest.Path);
+        Assert.Equal("Anterior", offered.LoadNewest().Project.Name);
+    }
+
+    [Fact]
+    public void Complete_LeavesAUsersProjectFolderAlone()
+    {
+        AutosaveSession session = Begin();
+        session.Write(Named("Proyecto"), null);
+        string subfolder = Directory.CreateDirectory(Path.Combine(session.Directory, "Guardado")).FullName;
+        string personal = Path.Combine(subfolder, "montaje.rodaje");
+        File.WriteAllText(personal, "personal");
+        session.Complete();
+        Assert.Equal("personal", File.ReadAllText(personal));
+        Assert.Empty(Find());
+    }
+
+    [Fact]
+    public void Complete_DeletesKnownInterruptedWrites()
+    {
+        AutosaveSession session = Begin();
+        session.Write(Named("Proyecto"), null);
+        File.WriteAllText(AutosaveSession.SnapshotPath(session.Directory, 2) + ProjectSerializer.TempSuffix, "{");
+        File.WriteAllText(Path.Combine(session.Directory, AutosaveSession.InfoFileName + ProjectSerializer.TempSuffix), "{");
+        session.Complete();
+        Assert.False(Directory.Exists(session.Directory));
+    }
+
     [Fact]
     public void OfferedSession_IsNotOfferedTwiceUntilReleased()
     {
@@ -307,6 +417,44 @@ public sealed class AutosaveSessionTests : IDisposable
 
         Assert.Equal(0, AutosaveRecovery.Prune(_root, AutosaveRecovery.DefaultMaxAge));
         Assert.True(Directory.Exists(empty.Directory));
+    }
+
+    [Fact]
+    public void Prune_LeavesUnrelatedFilesAndFoldersAlone()
+    {
+        string other = Directory.CreateDirectory(Path.Combine(_root, "Otra aplicación")).FullName;
+        string otherInfo = Path.Combine(other, AutosaveSession.InfoFileName);
+        File.WriteAllText(otherInfo, "{}");
+        string directory = Directory.CreateDirectory(Path.Combine(_root, "Mis proyectos")).FullName;
+        string personal = Path.Combine(directory, "Mi respaldo.rodaje");
+        File.WriteAllText(personal, "guardado aparte");
+        AutosaveSession session = Begin();
+        string exported = Path.Combine(session.Directory, "Montaje final.rodaje");
+        File.WriteAllText(exported, "guardado en la carpeta del historial");
+        session.Dispose();
+
+        Assert.Equal(0, AutosaveRecovery.Prune(_root, AutosaveRecovery.DefaultMaxAge, DateTimeOffset.UtcNow.AddDays(8)));
+        Assert.Equal("guardado aparte", File.ReadAllText(personal));
+        Assert.Equal("guardado en la carpeta del historial", File.ReadAllText(exported));
+        Assert.True(File.Exists(otherInfo));
+    }
+
+    [Fact]
+    public void Prune_UsesTheLatestFileAndHonorsAClaimedRecovery()
+    {
+        AutosaveSession session = Begin();
+        string snapshot = session.Write(Named("Recuperable"), null);
+        session.Dispose();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Directory.SetLastWriteTimeUtc(session.Directory, now.AddDays(-9).UtcDateTime);
+        File.SetLastWriteTimeUtc(snapshot, now.UtcDateTime);
+        Assert.Equal(0, AutosaveRecovery.Prune(_root, AutosaveRecovery.DefaultMaxAge, now.AddDays(1)));
+
+        RecoverableSession offered = Assert.Single(Find());
+        Assert.Equal(0, AutosaveRecovery.Prune(_root, AutosaveRecovery.DefaultMaxAge, now.AddDays(8)));
+        Assert.Equal("Recuperable", offered.LoadNewest().Project.Name);
+        offered.Dispose();
+        Assert.Equal(1, AutosaveRecovery.Prune(_root, AutosaveRecovery.DefaultMaxAge, now.AddDays(8)));
     }
 
     [Fact]

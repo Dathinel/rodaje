@@ -27,6 +27,9 @@ internal static partial class VoiceCommands
     /// <summary>Abre «Grabar voz en off» con la pista elegida (nula: pista nueva).</summary>
     public static void RecordVoiceOver(EditorServices services, string? trackId) => UiTask.Run(RecordVoiceOverAsync(services, trackId));
 
+    public static void DubTrack(EditorServices services) =>
+        UiTask.Run(services.LongActions.RunAsync(TextToSpeech, "Doblar pista de subtítulos", scope => DubbingDialog.ShowAsync(services, scope)));
+
     private static async Task RecordVoiceOverAsync(EditorServices services, string? trackId)
     {
         ArgumentNullException.ThrowIfNull(services);

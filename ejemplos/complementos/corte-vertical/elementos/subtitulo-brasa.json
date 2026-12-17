@@ -1,0 +1,30 @@
+{
+  "format": "rodaje.textstyle",
+  "version": 2,
+  "id": "subtitulo-brasa",
+  "name": "Subtítulo · Brasa",
+  "font": {
+    "family": "Segoe UI",
+    "weight": 700,
+    "fallback": ["Arial"]
+  },
+  "size": 62,
+  "reference": {
+    "width": 1080,
+    "height": 1080
+  },
+  "lineHeight": 1.16,
+  "align": "center",
+  "fill": {
+    "color": "#FFF9F2"
+  },
+  "background": {
+    "color": "#151820",
+    "padding": [24, 12],
+    "radius": 16
+  },
+  "highlight": {
+    "color": "#FF9F59",
+    "mode": "sweep"
+  }
+}

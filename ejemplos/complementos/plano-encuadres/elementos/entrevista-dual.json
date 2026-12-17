@@ -1,0 +1,37 @@
+{
+  "format": "rodaje.safezones",
+  "version": 1,
+  "id": "entrevista-dual",
+  "name": "Entrevista a dos en 16:9",
+  "aspect": {
+    "width": 16,
+    "height": 9
+  },
+  "zones": [
+    {
+      "label": "Primera voz",
+      "kind": "safe",
+      "rect": [0.05, 0.08, 0.414, 0.49]
+    },
+    {
+      "label": "Segunda voz",
+      "kind": "safe",
+      "rect": [0.536, 0.08, 0.414, 0.49]
+    },
+    {
+      "label": "Primer nombre",
+      "kind": "safe",
+      "rect": [0.05, 0.61, 0.414, 0.14]
+    },
+    {
+      "label": "Segundo nombre",
+      "kind": "safe",
+      "rect": [0.536, 0.61, 0.414, 0.14]
+    },
+    {
+      "label": "Subtítulos comunes",
+      "kind": "safe",
+      "rect": [0.1, 0.795, 0.8, 0.155]
+    }
+  ]
+}

@@ -12,6 +12,10 @@ public sealed class PortablePathTests
     [InlineData(@"//servidor/recurso/a.mp4", StoredPathKind.WindowsAbsolute)]
     [InlineData("/", StoredPathKind.PosixAbsolute)]
     [InlineData("//srv/x", StoredPathKind.WindowsAbsolute)]
+    [InlineData("//equipo", StoredPathKind.Relative)]
+    [InlineData("//equipo/", StoredPathKind.Relative)]
+    [InlineData("///montaje/x", StoredPathKind.PosixAbsolute)]
+    [InlineData(@"\\equipo\\x", StoredPathKind.Relative)]
     [InlineData("", StoredPathKind.Relative)]
     [InlineData(@"C:\Material\a.mp4", StoredPathKind.WindowsAbsolute)]
     [InlineData("c:/Material/a.mp4", StoredPathKind.WindowsAbsolute)]
@@ -142,6 +146,82 @@ public sealed class PortablePathTests
 
         string mapped = media.ResolvePath(@"C:\Proyecto", mappings);
         Assert.Equal(@"E:\NuevoMaterial\toma.mp4", mapped);
+    }
+
+    [Fact]
+    public void MapeoDeRaicesEIncompletos_NoInventaUnaRutaAbsoluta()
+    {
+        Assert.Equal("/sub/toma.mov", PortablePath.ApplyMappings(@"D:\sub\toma.mov", [new(@"D:\", "/")]));
+        Assert.Equal(@"D:\sub\toma.mov", PortablePath.ApplyMappings("/sub/toma.mov", [new("/", @"D:\")]));
+        Assert.Equal(@"C:\material\a.mp4", PortablePath.ApplyMappings(@"C:\material\a.mp4", [new(@"C:\material", "")]));
+        Assert.Equal("local/toma.mov", PortablePath.ApplyMappings("/medios/toma.mov", [new("/medios", "local")]));
+        Assert.Equal("a", PortablePath.ApplyMappings("a", [new("ab", "/material")]));
+        Assert.Equal("D:otro", PortablePath.ApplyMappings("D:otro", [new(@"D:\", "/material")]));
+        Assert.Equal("", PortablePath.ApplyMappings("", [new("/", "/material")]));
+    }
+
+    [Theory]
+    [InlineData(@"sub\.\toma.mov", "/proyecto", "/proyecto/sub/toma.mov")]
+    [InlineData("../../toma.mov", "/proyecto", "/toma.mov")]
+    [InlineData("../../../toma.mov", "proyecto", "../../toma.mov")]
+    [InlineData(".", "", ".")]
+    [InlineData("", "", "")]
+    [InlineData("", "/proyecto", "/proyecto")]
+    [InlineData(@"\medios\uno.mov", "/proyecto", "/medios/uno.mov")]
+    public void ResolvePosix_NormalizaSegmentosSinSalirDeLaRaiz(string stored, string root, string expected) =>
+        Assert.Equal(expected, PortablePath.Resolve(stored, root, null, hostIsWindows: false));
+
+    [Theory]
+    [InlineData(@"D:\película\edición", @"..\.\toma.mov", @"D:\película\toma.mov")]
+    [InlineData(@"D:\película\edición", @"d:toma.mov", @"D:\película\edición\toma.mov")]
+    [InlineData(@"D:\película", @"E:toma.mov", @"E:\toma.mov")]
+    [InlineData(@"D:\película", "/tomas/../clip.mov", @"D:\clip.mov")]
+    [InlineData(@"\\red\rodaje\edición", @"\tomas\clip.mov", @"\\red\rodaje\tomas\clip.mov")]
+    [InlineData(@"\\red\rodaje\edición", @"..\..\clip.mov", @"\\red\rodaje\clip.mov")]
+    [InlineData(@"\\red\rodaje\", "clip.mov", @"\\red\rodaje\clip.mov")]
+    [InlineData(@"D:\película", @"\\red\rodaje\toma.mov", @"\\red\rodaje\toma.mov")]
+    [InlineData(@"C:\película", @"C:", @"C:\película")]
+    public void ResolveWindows_LaEmulacionRespetaLaUnidadYElRecursoCompartido(string folder, string stored, string expected)
+    {
+        Assert.Equal(expected, PortablePath.ResolveWindowsEmulated(stored, folder));
+        Assert.Equal(expected, PortablePath.Resolve(stored, folder, null, hostIsWindows: true));
+    }
+
+    [Theory]
+    [InlineData(@"D:\tomas\clip.mov", @"D:\", @"D:\Tomas", @"D:\Tomas\Clip.MOV")]
+    [InlineData("D:/tomas/clip.mov", "D:/", "D:/Tomas", "D:/Tomas/Clip.MOV")]
+    [InlineData(@"\\red\video\tomas\clip.mov", @"\\red\video\", @"\\red\video\Tomas", @"\\red\video\Tomas\Clip.MOV")]
+    [InlineData("//red/video/tomas/clip.mov", "//red/video/", "//red/video/Tomas", "//red/video/Tomas/Clip.MOV")]
+    [InlineData("tomas/clip.mov", ".", "Tomas", "Tomas/Clip.MOV")]
+    public void FindIgnoringCase_ConservaLaRaizDeUnidadRedORelativa(string original, string root, string folder, string full)
+    {
+        string? found = PortablePath.FindIgnoringCase(original, path => path == full,
+            dir => dir == root ? [folder] : dir == folder ? [full] : []);
+        Assert.Equal(full, found);
+    }
+
+    [Fact]
+    public void FindIgnoringCase_CompruebaQueElDestinoSigueSiendoUnArchivo()
+    {
+        Assert.Null(PortablePath.FindIgnoringCase("/toma.mov", _ => false, _ => ["/Toma.MOV"]));
+        Assert.Null(PortablePath.FindIgnoringCase("/toma.mov/", _ => false, _ => ["/Toma.MOV"]));
+        Assert.Null(PortablePath.FindIgnoringCase(@"\\red\video", _ => false, _ => []));
+        Assert.Null(PortablePath.FindIgnoringCase("", _ => false, _ => []));
+        Assert.Null(PortablePath.FindIgnoringCase("/clip", _ => false, _ => null!));
+        Assert.Null(PortablePath.FindIgnoringCase("/clip", _ => false, _ => throw new UnauthorizedAccessException()));
+    }
+
+    [Fact]
+    public void FindIgnoringCase_SeDetieneEnLaSegundaCoincidencia()
+    {
+        static IEnumerable<string> Entries(string directory)
+        {
+            yield return directory + "Clip.mov";
+            yield return directory + "Clip.MOV";
+            throw new InvalidOperationException("Siguió enumerando después de identificar la ambigüedad.");
+        }
+
+        Assert.Null(PortablePath.FindIgnoringCase("/clip.mov", _ => false, Entries));
     }
 
     [Fact]

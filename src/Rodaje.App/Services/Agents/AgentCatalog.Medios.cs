@@ -12,7 +12,9 @@ internal static partial class AgentCatalog
         {
             CheckArguments(args, "rutas");
             string[] paths = [.. Texts(args, "rutas").Select(ctx.Paths.Authorize)];
-            ImportResult imported = await ctx.Session.ImportMediaAsync(paths, ct);
+            ImportResult imported = await ctx.Session.ImportMediaAsync(paths, () => ctx.Session.CollabHistory is null, ct, ctx.OwnStep);
+            if (ReferenceEquals(imported, ImportResult.Empty) && ctx.Session.CollabHistory is not null)
+                throw new AgentException(AgentErrorCodes.InRoom, "Se abrió una sala durante la importación. No se añadieron medios.");
             Completed(imported.MediaIds.Count > 0 || imported.Skipped.Count > 0, "No se importó ningún medio: se canceló la importación o cambió el proyecto.");
             var media = new JsonArray();
             foreach (string id in imported.MediaIds)
@@ -45,7 +47,9 @@ internal static partial class AgentCatalog
             }
 
             ct.ThrowIfCancellationRequested();
-            Completed(ctx.Session.ExecuteForResult(new RemoveMediaCommand(media.Id)));
+            var step = new RemoveMediaCommand(media.Id);
+            Completed(ctx.Session.ExecuteForResult(step));
+            ctx.OwnStep?.Invoke(step);
             return Task.FromResult(new JsonObject());
         },
     };

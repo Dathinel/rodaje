@@ -25,13 +25,14 @@ public sealed record LibraryQuery(
     MediaMark? Mark = null,
     string? Tag = null,
     bool HideRejected = false,
-    string? CollectionId = null)
+    string? CollectionId = null,
+    bool AllFolders = false)
 {
     /// <summary>
     /// Buscar, filtrar por marca, valoración o etiqueta, o abrir una colección mira toda la biblioteca, no solo la carpeta
     /// abierta (como CapCut): lo que se busca aparece aunque esté en otra carpeta.
     /// </summary>
-    public bool IsGlobal => !string.IsNullOrWhiteSpace(Text) || FavoritesOnly || MinRating > 0 || Mark is not null || !string.IsNullOrEmpty(Tag) || CollectionId is not null;
+    public bool IsGlobal => AllFolders || !string.IsNullOrWhiteSpace(Text) || FavoritesOnly || MinRating > 0 || Mark is not null || !string.IsNullOrEmpty(Tag) || CollectionId is not null;
 
     /// <summary>Hay algún filtro además de la carpeta y el texto (para el punto del botón de filtros).</summary>
     public bool HasFilters => Kind != LibraryKind.All || MinRating > 0 || Mark is not null || !string.IsNullOrEmpty(Tag) || HideRejected;
@@ -43,7 +44,8 @@ public sealed record LibraryQuery(
 /// </summary>
 public sealed class MediaFacts
 {
-    public MediaFacts(MediaRef media, LibraryOrganization organization, string? codecs = null, string? camera = null, DateTimeOffset? date = null, bool offline = false, bool used = false)
+    public MediaFacts(MediaRef media, LibraryOrganization organization, string? codecs = null, string? camera = null, DateTimeOffset? date = null,
+        bool offline = false, bool used = false, SubclipsByMedia? subclips = null)
     {
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(organization);
@@ -55,7 +57,21 @@ public sealed class MediaFacts
         Offline = offline;
         Used = used;
         var parts = new List<string> { media.Name, System.IO.Path.GetFileName(media.Path) };
+        string displayName = organization.DisplayName(media);
+        if (displayName != media.Name)
+        {
+            parts.Add(displayName);
+        }
+
         parts.AddRange(organization.TagsOf(media.Id));
+        if (subclips is not null)
+        {
+            foreach (Subclip subclip in subclips.Of(media.Id))
+            {
+                parts.Add(subclip.Name);
+            }
+        }
+
         if (codecs is { Length: > 0 })
         {
             parts.Add(codecs);
@@ -144,7 +160,16 @@ public static class LibraryFilter
     {
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(organization);
-        return [.. Apply([.. media.Select(m => new MediaFacts(m, organization))], organization, query, DateTimeOffset.Now).Select(f => f.Media)];
+        ArgumentNullException.ThrowIfNull(query);
+        if (!query.HasFilters && !query.FavoritesOnly && query.CollectionId is null && string.IsNullOrWhiteSpace(query.Text))
+        {
+            // Al navegar por carpetas sin filtros no hace falta preparar el texto de búsqueda de todo el proyecto.
+            string? folder = organization.FindFolder(query.FolderId)?.Id;
+            return [.. media.Where(m => query.AllFolders || organization.FolderOf(m.Id) == folder)];
+        }
+
+        var subclips = new SubclipsByMedia(organization.Subclips);
+        return [.. Apply([.. media.Select(m => new MediaFacts(m, organization, subclips: subclips))], organization, query, DateTimeOffset.Now).Select(f => f.Media)];
     }
 
     /// <summary>
@@ -212,6 +237,41 @@ public static class LibraryFilter
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(organization);
         return media.Count(m => organization.FolderOf(m.Id) == folderId);
+    }
+
+    /// <summary>Una sola pasada por los medios y las carpetas para contar lo que tiene cada ficha visible.</summary>
+    public static IReadOnlyDictionary<string, string> FolderSummaries(
+        IEnumerable<MediaRef> media, LibraryOrganization organization, IReadOnlyList<LibraryFolder> visible)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(visible);
+        var counts = new Dictionary<string, (int Media, int Folders)>(StringComparer.Ordinal);
+        foreach (LibraryFolder folder in visible)
+        {
+            counts[folder.Id] = default;
+        }
+
+        if (counts.Count > 0)
+        {
+            foreach (LibraryFolder folder in organization.Folders)
+            {
+                if (folder.ParentId is { } parent && counts.TryGetValue(parent, out var count))
+                {
+                    counts[parent] = (count.Media, count.Folders + 1);
+                }
+            }
+
+            foreach (MediaRef source in media)
+            {
+                if (organization.FolderOf(source.Id) is { } id && counts.TryGetValue(id, out var count))
+                {
+                    counts[id] = (count.Media + 1, count.Folders);
+                }
+            }
+        }
+
+        return counts.ToDictionary(p => p.Key, p => FolderSummary(p.Value.Media, p.Value.Folders), StringComparer.Ordinal);
     }
 
     public static string? DeleteFolderNotice(IReadOnlyCollection<MediaRef> media, LibraryOrganization organization, string folderId)

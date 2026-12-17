@@ -1,6 +1,6 @@
 # Guion de la prueba de colaboración entre dos países
 
-Este documento explica, paso a paso y de manera sencilla, cómo probar la función de colaboración de Rodaje 1.0.4 entre dos personas ubicadas en países distintos conectadas a través de internet.
+Este guion sirve para probar una sala de Rodaje entre dos personas conectadas por internet. En el apartado 5c se añade una tercera persona para comprobar los permisos, las pistas y la recuperación de cambios.
 
 ## 1. Antes de empezar
 
@@ -12,10 +12,9 @@ Este documento explica, paso a paso y de manera sencilla, cómo probar la funci�
 
 ## 2. Qué instalar
 
-1. Versión requerida: Rodaje 1.0.4 en los dos ordenadores. Es obligatorio que ambos equipos tengan exactamente la misma versión. Si no coinciden, Rodaje avisará indicando quién debe actualizar.
-2. De dónde descargar: desde la página de lanzamientos de GitHub `https://github.com/Dathinel/rodaje/releases`, eligiendo el instalador `Rodaje-1.0.4-instalador.exe` o la versión portátil en archivo zip.
-3. [Daniel: confirma el enlace antes de enviar este guion] (si la versión 1.0.4 aún no está publicada en GitHub, Daniel enviará el archivo directamente por otro medio).
-4. Cómo verificar la versión: abre Rodaje y entra en el menú **Ayuda › Acerca de Rodaje...** para comprobar que ambos leen la versión 1.0.4.
+1. Usen la misma versión en todos los ordenadores. Para probar una mejora sin publicar, usen la misma compilación de prueba.
+2. La versión publicada está disponible como instalador o como zip portátil en [los lanzamientos de Rodaje](https://github.com/Dathinel/rodaje/releases).
+3. Comprueben en **Ayuda › Acerca de Rodaje...** que la versión coincide.
 
 ## 3. El cortafuegos de Windows
 
@@ -49,7 +48,7 @@ La primera vez que alguien hospeda una sala o se une a una, Windows puede mostra
 | 11. Conexión solo por relé | Ambos marcan **Solo por relé** en **Archivo › Preferencias › Colaboración**, salen de la sala y vuelven a entrar (el ajuste vale desde la sala siguiente; la que estuviera abierta sigue como estaba) y repiten la revisión del paso 5. | La sala sigue activa y el panel indica camino **por servidor intermediario (relé)** aunque hubiera camino directo. Anotar la latencia frente a la del paso 10 y, al terminar, desmarcar la casilla si no se quiere dejar puesta. |
 | 12. Proxies compartidos (copia ligera) | El invitado sin los archivos originales pide «la copia ligera» al anfitrión para editar y reproducir en su línea de tiempo. Luego intenta exportar desde su equipo. | El invitado puede editar y oír con la copia ligera recibida. Al intentar exportar, la interfaz avisa «Exporta en el anfitrión». Comprobar que a través del relé público de pruebas no se envían proxies. |
 | 13. Pedir el original a quien hospeda | El invitado, en su biblioteca, abre el menú de un medio «sin conexión» o con copia ligera y elige **«Pedir el original a quien hospeda (tamaño)»**. Daniel ve el aviso «[nombre] pide el original de [medio]» y pulsa **Enviar** (probar también **No enviar** una vez). El invitado ve la barra con fase, porcentaje, último avance, tiempo restante y **Cancelar**. Si va solo por el relé público, se niega: solo sale por conexión directa o relé propio. | El original viaja por trozos, se comprueba entero (si llega distinto se borra) y el medio queda enlazado con el archivo completo: **ya se puede exportar desde el invitado**. Daniel puede marcar «Enviar todos los que pida en esta sala» para no contestar cada vez. Si el disco del invitado no tiene sitio (tamaño + 5 %), el pedido se niega antes de empezar y lo dice. Si no contesta en diez minutos, se da por negado. Anotar el tamaño y cuánto tardó. |
-| 14. Salida del anfitrión (sin pantalla todavía) | No se prueba con el ratón: el traspaso, el suplente y la lista «Cambios que no entraron» solo tienen motor y pruebas automáticas; las pantallas llegan después. | Anotar solo si Rodaje se cierra o se congela al cerrar el anfitrión a mitad de una edición. |
+| 14. Pasar el mando | Daniel abre **Sala**, pulsa **…** junto al invitado que puede editar y elige **Pasar anfitrión a…**. Tras confirmar, el nuevo anfitrión añade un marcador y devuelve el mando a Daniel. | La sala sigue abierta. Ambos ven el marcador, el mismo montaje y a la misma persona identificada como anfitrión. |
 | 15. Cierre y reapertura | El invitado sale de la sala colaborativa; Daniel cierra la sala en el anfitrión. Daniel guarda el proyecto, cierra Rodaje y vuelve a abrir el archivo en su equipo. | El proyecto se abre con total normalidad y conserva tanto los cambios hechos por Daniel como los realizados por el invitado. |
 
 ### 5b. Comprobaciones de seguridad (sin ser técnico)
@@ -65,6 +64,24 @@ Se hacen en la misma sesión, antes del paso 15. Detalle y más casos en `docs/p
 | S5. Sin rutas ajenas | El invitado mira medios, avisos y mensajes. | No aparece ninguna ruta de carpetas del PC de Daniel, solo nombres de medios. |
 | S6. Altas simultáneas de medios | Ambos participantes añaden un medio a la biblioteca al mismo tiempo. | Los dos extremos convergen exactamente al mismo estado del proyecto. |
 | S7. Invitado sin archivo de medio | Un invitado no tiene el archivo de un medio del anfitrión. | El medio sale sin conexión, pero esto no impide ni bloquea que entren más invitados a la sala. |
+
+### 5c. Una tercera persona
+
+1. Una persona entra para editar y la otra para mirar. Usen el mismo nombre en ambas solicitudes y comprueben por voz las cuatro palabras de cada persona. El panel debe distinguirlas, incluso al ofrecer pasar el mando o expulsar a alguien. Cancelen esos diálogos tras comprobar el nombre y las palabras.
+2. Quien edita mueve un clip de V1 a un espacio libre de V2. Las tres copias deben mostrarlo en V2. Al pulsar **Ctrl+Z** en el equipo que lo movió, las tres deben volver a mostrarlo en V1.
+3. Quien hospeda cambia el permiso de esa persona a **Solo mirar**. Comprueben que **Deshacer** y **Rehacer** están desactivados. Al devolverle el permiso de edición, **Rehacer** debe mover el clip otra vez.
+4. Si aparecen **Cambios que no entraron**, comprueben que **Conservar como nuevo** solo está disponible con permiso para editar. Si el registro falla, el cambio debe seguir en la lista. Al volver a intentarlo debe aparecer una sola copia.
+
+Para repetir estas comprobaciones desde el código en Windows, ejecuta estos comandos en la raíz del repositorio. La última suite abre participantes locales con identidades temporales. Comprueba que no haya pruebas omitidas por falta de `dathinel-red`.
+
+```powershell
+git submodule update --init externo/sala
+.\build\red.ps1 -Destino (Join-Path $env:TEMP 'rodaje-sala-prueba')
+.\build\dotnet-local.cmd test tests\Rodaje.Core.Tests -c Release --filter "FullyQualifiedName~Collab"
+.\build\dotnet-local.cmd test tests\Rodaje.App.Tests -c Release --filter "FullyQualifiedName~Collab"
+```
+
+Las pruebas locales cubren las ediciones, los permisos, la entrega y la recuperación del registro. La conexión entre redes distintas se comprueba con el guion de dos equipos.
 
 ## 6. Qué anotar siempre
 
@@ -105,7 +122,7 @@ Cuando quieras comunicar a la otra persona el estado de tu enlace durante la lla
 Camino: por relé (relé de n0)    ← o: directo
 Ida y vuelta: 118 ms
 Pérdida: 0,4 %
-Versión: tuya 1.0.4 · de Luis 1.0.4 (iguales)
+Versión: tuya 1.0.6 · de Luis 1.0.6 (iguales)
 Actividad: hace 2 s
 Última caída: ninguna            ← o: «Se cortó la conexión de red», hace 3 min
 ```

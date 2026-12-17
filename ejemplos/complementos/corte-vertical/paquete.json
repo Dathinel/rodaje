@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "id": "corte-vertical",
+  "version": "1.0.0",
+  "kind": "content",
+  "name": "Corte · Vertical",
+  "description": "Cuatro estilos de texto para reels y dos guías 9:16. Combina un titular naranja, subtítulos con palabra activa y dos voces con encuadres de gameplay o entrevista.",
+  "author": "Ejemplos de Rodaje",
+  "license": "CC0-1.0",
+  "apps": [
+    "rodaje"
+  ],
+  "items": [
+    {
+      "id": "apertura-mandarina",
+      "kind": "text-style",
+      "name": "Reel · Mandarina",
+      "file": "elementos/apertura-mandarina.json",
+      "description": "Titular breve en mayúsculas sobre una placa naranja para abrir un vídeo o anunciar el resultado de la partida."
+    },
+    {
+      "id": "subtitulo-brasa",
+      "kind": "text-style",
+      "name": "Subtítulo · Brasa",
+      "file": "elementos/subtitulo-brasa.json",
+      "description": "Texto centrado sobre grafito. Con tiempos por palabra, un barrido naranja sigue la locución."
+    },
+    {
+      "id": "voz-cielo",
+      "kind": "text-style",
+      "name": "Voz A · Cielo",
+      "file": "elementos/voz-cielo.json",
+      "description": "Primera voz de la entrevista, alineada a la izquierda sobre una placa clara. La palabra activa cambia a violeta."
+    },
+    {
+      "id": "voz-ciruela",
+      "kind": "text-style",
+      "name": "Voz B · Ciruela",
+      "file": "elementos/voz-ciruela.json",
+      "description": "Segunda voz, alineada a la derecha sobre una placa oscura. La palabra activa cambia a naranja."
+    },
+    {
+      "id": "partida-vertical",
+      "kind": "safe-zones",
+      "name": "Gameplay y reacción en 9:16",
+      "file": "elementos/partida-vertical.json",
+      "description": "Cámara cuadrada, marcador, partida 16:9 y subtítulos. Reserva el lateral derecho y el pie para controles y descripción."
+    },
+    {
+      "id": "dialogo-vertical",
+      "kind": "safe-zones",
+      "name": "Entrevista a dos en 9:16",
+      "file": "elementos/dialogo-vertical.json",
+      "description": "Dos cámaras 16:9 apiladas, cada una con un espacio independiente para las palabras de su hablante."
+    }
+  ]
+}

@@ -15,6 +15,23 @@ public sealed class PackageServiceTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     [Fact]
+    public void ElTransporteIncluidoDeSalaNoSeConfundeConUnPaqueteRoto()
+    {
+        string root = Path.Combine(_folder.Path, "modulos");
+        string red = Directory.CreateDirectory(Path.Combine(root, "red")).FullName;
+        var locations = PackageLocations.Under(Path.Combine(_folder.Path, "local"), [root]);
+        Assert.Single(PackageLibrary.Scan(locations, "rodaje").Problems);
+        File.WriteAllText(Path.Combine(red, "dathinel-red.exe"), "");
+        Assert.Empty(PackageLibrary.Scan(locations, "rodaje").Problems);
+        Assert.Single(PackageLibrary.Scan(locations, "otra").Problems);
+        File.WriteAllText(Path.Combine(red, PackageManifest.FileName), "incompleto");
+        Assert.Single(PackageLibrary.Scan(locations, "rodaje").Problems);
+        string local = Directory.CreateDirectory(Path.Combine(locations.Modules, "red")).FullName;
+        File.WriteAllText(Path.Combine(local, "dathinel-red.exe"), "");
+        Assert.Equal(2, PackageLibrary.Scan(locations, "rodaje").Problems.Count);
+    }
+
+    [Fact]
     public void The_bundled_catalog_lists_the_approved_repositories()
     {
         var problems = new List<string>();

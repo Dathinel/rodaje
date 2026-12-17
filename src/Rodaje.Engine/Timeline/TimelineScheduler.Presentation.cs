@@ -42,15 +42,17 @@ internal sealed partial class TimelineScheduler
         }
 
         layer.Resync = false;
-        if (layer.CurrentClip?.ClipId == clip.ClipId && layer.CurrentMedia == media)
+        bool alreadyShown = layer.IsShowing(media, due);
+        if (alreadyShown || (layer.CurrentMedia == media && layer.CurrentClip?.ClipId == clip.ClipId))
         {
-            // Tras una edición el plan es otro objeto: la transformación del cuadro en pantalla sale del nuevo.
+            // Al cortar o cambiar una transición, dos clips pueden pedir el mismo cuadro del origen.
+            // Reutilizamos la imagen con los efectos y la transición del clip que ahora cubre el cursor.
             layer.CurrentClip = clip;
         }
 
         // Si el medio cambió de archivo (llegó su proxy), el cuadro en pantalla se reemplaza aunque sea el debido.
         bool outdated = layer.CurrentMedia == media && layer.CurrentVariant != media.Variant;
-        if (layer.IsShowing(media, due) && !outdated)
+        if (alreadyShown && !outdated)
         {
             return;
         }

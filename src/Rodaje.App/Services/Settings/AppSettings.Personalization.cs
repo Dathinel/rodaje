@@ -14,6 +14,9 @@ public sealed partial class AppSettings
     /// <summary>Acento propio en <c>#RRGGBB</c>; nulo, el del tema.</summary>
     public string? AccentColor { get; set; }
 
+    /// <summary>Relieve suave de los controles, independiente del tema elegido.</summary>
+    public bool ControlDepth { get; set; } = Personalization.DefaultControlDepth;
+
     /// <summary>Escala de la interfaz en por ciento (<see cref="Personalization.Scales"/>).</summary>
     public int UiScale { get; set; } = Personalization.DefaultScale;
 

@@ -23,7 +23,7 @@ internal readonly record struct DetectedBox(double X, double Y, double Width, do
 internal readonly record struct ReframeKey(double Seconds, double X, double Y, double Zoom);
 
 /// <summary>Lo que propone el reencuadre: los keyframes y en qué fracción de los cuadros el sujeto queda dentro.</summary>
-internal sealed record ReframePlan(IReadOnlyList<ReframeKey> Keys, double Inside, int Frames);
+internal sealed record ReframePlan(IReadOnlyList<ReframeKey> Keys, double Inside, int Frames, int DetectedFrames = 0);
 
 /// <summary>
 /// «Quitar fondo» y «Reencuadre automático» sin interfaz (modulo-vision). El editor decodifica los cuadros y el módulo
@@ -78,7 +78,12 @@ internal static class VisionTools
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(clip);
-        int count = Math.Clamp((int)Math.Ceiling(Math.Max(clip.SourceDuration.ToSeconds(), 1e-3) * ReframeRate), 1, 20_000);
+        return EstimateReframe(modules, [clip]);
+    }
+
+    public static AiEstimate? EstimateReframe(ModuleManager modules, IEnumerable<Clip> clips)
+    {
+        int count = clips.Sum(clip => Math.Clamp((int)Math.Ceiling(Math.Max(clip.SourceDuration.ToSeconds(), 1e-3) * ReframeRate), 1, 20_000));
         return modules.Ai is { } ai ? AiEstimator.ForDetect(ai.Plan(), count, ai.Rates) : null;
     }
 
@@ -253,7 +258,8 @@ internal static class VisionTools
     /// con la forma <paramref name="aspect"/> (ancho / alto). Es un trabajo de Trabajos.
     /// </summary>
     public static Task<ReframePlan> ReframeAsync(ModuleManager modules, ModuleDescriptor module, string mediaPath, Clip clip, double aspect,
-        bool faces, double smoothing, string title, CancellationToken cancellationToken, Action<ModuleJob>? started = null)
+        bool faces, double smoothing, string title, CancellationToken cancellationToken, Action<ModuleJob>? started = null,
+        ShotContinuity? continuity = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(module);
@@ -271,6 +277,7 @@ internal static class VisionTools
             using ThumbnailDecoder decoder = await Task.Run(() => ThumbnailDecoder.Open(mediaPath), token).ConfigureAwait(false);
             SharedMemoryRegion region = call.CreateRegion(DetectBatch * ModuleMedia.FrameBytes(ReframeSide));
             var frames = new List<(double Seconds, IReadOnlyList<DetectedBox> Boxes)>(count);
+            continuity?.StartShot();
             int sourceWidth = 0, sourceHeight = 0;
             using JsonDocument detect = plan is not null ? AiParameters.Detect(plan, faces)
                 : JsonDocument.Parse(faces ? """{"objetivo":"rostros"}""" : """{"objetivo":"personas"}""");
@@ -306,7 +313,9 @@ internal static class VisionTools
                 IReadOnlyList<IReadOnlyList<DetectedBox>> boxes = ReadDetections(result.Value, buffers.Count);
                 for (int i = 0; i < buffers.Count; i++)
                 {
-                    frames.Add((times[i], boxes[i]));
+                    VideoLayout layout = buffers[i].Video!;
+                    frames.Add((times[i], continuity is null ? boxes[i]
+                        : continuity.Choose(call.Map(buffers[i]), layout.Width, layout.Height, faces, boxes[i])));
                 }
             }
 
@@ -323,7 +332,7 @@ internal static class VisionTools
                 modules.Ai?.Rates.Record(AiEstimator.ForDetect(plan, count).Key, count, watch.Elapsed.TotalSeconds);
             }
 
-            return ReadPlan(planned.Value, frames.Count);
+            return ReadPlan(planned.Value, frames.Count) with { DetectedFrames = frames.Count(frame => frame.Boxes.Count != 0) };
         }, cancellationToken);
     }
 

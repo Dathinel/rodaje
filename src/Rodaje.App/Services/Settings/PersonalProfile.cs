@@ -18,6 +18,8 @@ internal sealed class PersonalProfileFile
 
     public string? AccentColor { get; set; }
 
+    public bool? ControlDepth { get; set; }
+
     public int UiScale { get; set; } = Personalization.DefaultScale;
 
     public TimelineFontSize TimelineFontSize { get; set; }
@@ -40,6 +42,8 @@ internal sealed class PersonalProfileFile
 
     public ShortcutPreset ShortcutPreset { get; set; }
 
+    public List<string>? PinnedActions { get; set; }
+
     public ShortcutFile? Shortcuts { get; set; }
 }
 
@@ -56,12 +60,14 @@ public static class PersonalProfile
         var file = new PersonalProfileFile
         {
             Theme = settings.Theme, ActiveTheme = activeOwnTheme is { } own && !Themes.IsBuiltIn(own.Name) ? own : null,
-            AccentColor = settings.AccentColor, UiScale = settings.UiScale, TimelineFontSize = settings.TimelineFontSize,
+            AccentColor = settings.AccentColor, ControlDepth = settings.ControlDepth,
+            UiScale = settings.UiScale, TimelineFontSize = settings.TimelineFontSize,
             Workspace = settings.Workspace, Workspaces = [.. settings.Workspaces],
             DefaultVideoTracks = settings.DefaultVideoTracks, DefaultAudioTracks = settings.DefaultAudioTracks,
             DefaultProjectAspect = settings.DefaultProjectAspect, DefaultProjectShortSide = settings.DefaultProjectShortSide,
             DefaultProjectFrameRate = settings.DefaultProjectFrameRate, DefaultProjectFolder = settings.DefaultProjectFolder,
             ShortcutPreset = settings.ShortcutPreset, Shortcuts = ShortcutStore.Build(registry),
+            PinnedActions = ActionFinder.NormalizePins(settings.PinnedActions),
         };
         return JsonSerializer.Serialize(file, ProfileJsonContext.Default.PersonalProfileFile);
     }
@@ -104,6 +110,8 @@ public static class PersonalProfile
 
         settings.Theme = file.Theme == Personalization.FollowWindowsTheme ? file.Theme : Themes.CleanName(file.Theme) ?? Themes.GraphiteName;
         settings.AccentColor = file.AccentColor;
+        // Un perfil anterior al relieve conserva la elección local.
+        if (file.ControlDepth is { } depth) settings.ControlDepth = depth;
         settings.UiScale = file.UiScale;
         settings.TimelineFontSize = file.TimelineFontSize;
         foreach (WorkspaceProfile workspace in file.Workspaces ?? [])
@@ -123,6 +131,8 @@ public static class PersonalProfile
         settings.DefaultProjectFrameRate = file.DefaultProjectFrameRate;
         settings.DefaultProjectFolder = file.DefaultProjectFolder;
         settings.ShortcutPreset = Enum.IsDefined(file.ShortcutPreset) ? file.ShortcutPreset : ShortcutPreset.Rodaje;
+        // Un perfil anterior al buscador no debe borrar las acciones que ya se habían fijado.
+        if (file.PinnedActions is { } pinned) settings.PinnedActions = pinned;
         settings.Normalize();
         if (WorkspaceProfiles.Find(settings, settings.Workspace) is { } profile)
         {

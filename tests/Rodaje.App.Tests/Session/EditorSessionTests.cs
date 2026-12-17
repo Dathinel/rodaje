@@ -223,6 +223,30 @@ public class EditorSessionTests
     });
 
     [Fact]
+    public void CortarDespuesDeBuscar_UsaElDestinoAunqueElVisorPubliquePrimeroUnaPosicionAnterior() => UiThread.Run(async () =>
+    {
+        var h = new Harness();
+        await h.ImportAndAppend("toma.mp4");
+        h.Playback.ConfirmSeeks = true;
+        h.At(1);
+        h.Session.Seek(Time.FromSeconds(2));
+        long first = h.Playback.SeekVersion;
+        h.Session.Seek(Time.FromSeconds(4));
+        h.Session.UpdateTransport(h.Session.Transport with { Position = Time.FromSeconds(2), SeekVersion = first });
+
+        Assert.Equal(Time.FromSeconds(2), h.Session.Position);
+        Assert.True(h.Session.SplitAtPlayhead());
+        Assert.Equal(Time.FromSeconds(4), h.Session.MainTrack!.Clips[0].End);
+        h.Session.UpdateTransport(h.Session.Transport with { Position = Time.FromSeconds(5), SeekVersion = h.Playback.SeekVersion });
+        Assert.Equal(Time.FromSeconds(5), h.Session.EditPosition);
+
+        h.Session.Seek(Time.FromSeconds(6));
+        h.Dialogs.Choice = UnsavedChangesChoice.Discard;
+        Assert.True(await h.Session.NewProjectAsync());
+        Assert.Equal(h.Session.Position, h.Session.EditPosition);
+    });
+
+    [Fact]
     public void GuardarComo_EscribeRutasRelativasYAbrirLasVuelveAbsolutas() => UiThread.Run(async () =>
     {
         using var dir = new TempDirectory();
@@ -261,6 +285,32 @@ public class EditorSessionTests
         h.Session.Execute(new RenameProjectCommand("X"));
         Assert.False(await h.Session.SaveAsync());
         Assert.True(h.Session.IsDirty);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Abrir_ConservaUnaEdicionOUnGestoIniciadosDuranteLaLectura(bool gesture) => UiThread.Run(async () =>
+    {
+        using var dir = new TempDirectory();
+        var h = new Harness();
+        Project current = h.Session.Project;
+        string path = dir.File("destino.rodaje");
+        Rodaje.Core.Serialization.ProjectSerializer.Save(current, path);
+        h.Session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(EditorSession.IsBusy) || h.Session.IsBusy) return;
+            if (gesture) h.Session.BeginGesture("Recorte");
+            else h.Session.Execute(new RenameProjectCommand("Cambio durante la lectura"));
+        };
+
+        Assert.False(await h.Session.OpenProjectAsync(path));
+        Assert.Same(current, h.Session.Project);
+        Assert.Null(h.Session.FilePath);
+        Assert.Equal(NotificationSeverity.Warning, Assert.Single(h.Notifications).Severity);
+        Assert.Equal(gesture, h.Session.IsInGesture);
+        if (gesture) h.Session.CancelGesture();
+        else Assert.Equal("Cambio durante la lectura", h.Session.ProjectName);
     });
 
     [Fact]

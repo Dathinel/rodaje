@@ -260,7 +260,9 @@ public static class MaskGeometry
         List<Vector2> simple = Simplify(local, tolerance);
         while (simple.Count > MaxPathPoints)
         {
-            tolerance *= 1.5;
+            // Con tolerancia cero se respetan todos los detalles hasta agotar el cupo. Multiplicar
+            // el cero (o una tolerancia negativa) nunca reducía el contorno y bloqueaba la edición.
+            tolerance = Math.Max(0.0001, tolerance * 1.5);
             simple = Simplify(local, tolerance);
         }
 
@@ -276,11 +278,13 @@ public static class MaskGeometry
     {
         ArgumentNullException.ThrowIfNull(stroke);
         var scale = new Vector2(Math.Max(imageWidth, 1), Math.Max(imageHeight, 1));
-        List<Vector2> pixels = Simplify([.. stroke.Select(p => p * scale)], tolerancePixels);
+        Vector2[] scaled = [.. stroke.Select(p => p * scale)];
+        List<Vector2> pixels = Simplify(scaled, tolerancePixels);
         while (pixels.Count > MaskPath.MaxVertices)
         {
-            tolerancePixels *= 1.5;
-            pixels = Simplify([.. stroke.Select(p => p * scale)], tolerancePixels);
+            // Solo se impone un mínimo si ya se superó el límite de vértices.
+            tolerancePixels = Math.Max(0.1, tolerancePixels * 1.5);
+            pixels = Simplify(scaled, tolerancePixels);
         }
 
         if (closed && pixels.Count > 3 && Vector2.Distance(pixels[0], pixels[^1]) < tolerancePixels * 2)

@@ -205,6 +205,50 @@ public sealed class AgentCliTests : IDisposable
         AssertError(await Run(data.Path, ["--cli", "estado", "--simular"]), 1, "no-simulable");
     });
 
+    [Fact]
+    public void El_id_de_proyecto_llega_a_la_puerta_en_orden_y_lote() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        await using AgentGate gate = Open(data.Path);
+        var state = await Run(data.Path, ["--cli", "estado"]);
+        string id = (string)state.Lines[0]["resultado"]!["proyecto"]!["id"]!;
+        Assert.Equal(0, (await Run(data.Path, ["--cli", "secuencia", "--proyecto-id", id])).Code);
+        AssertError(await Run(data.Path, ["--cli", "secuencia", "--proyecto-id", "otro"]), 1, "proyecto-cambiado");
+        AssertError(await Run(data.Path, ["--cli", "--lote"], """{"orden":"proyecto.nuevo","proyectoId":"otro"}"""), 1, "proyecto-cambiado");
+    });
+
+    [Fact]
+    public void Mcp_por_la_puerta_real_simula_edita_y_deshace_sin_exponer_el_token() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        await using AgentGate gate = Open(data.Path);
+        string stream = """
+            {"jsonrpc":"2.0","id":"inicio","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"proyecto_nuevo","arguments":{"nombre":"TOKEN"}}}
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"titulo_insertar","arguments":{"texto":"áéñ","t":0,"duracion":2,"simular":true}}}
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"estado"}}
+            {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"titulo_insertar","arguments":{"texto":"áéñ","t":0,"duracion":2}}}
+            {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"estado"}}
+            {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"deshacer"}}
+            {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"estado"}}
+            {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"proyecto_guardar","arguments":{"ruta":"C:/ejemplo.rodaje"}}}
+            """.Replace("TOKEN", gate.Token, StringComparison.Ordinal);
+        var result = await Run(data.Path, ["--mcp", "--instancia", _identity.Id.ToString(CultureInfo.InvariantCulture)], stream, gate.Token);
+        Assert.Equal(0, result.Code);
+        Assert.Equal(9, result.Lines.Length);
+        Assert.Equal("inicio", (string?)result.Lines[0]["id"]);
+        JsonNode Data(int id) => result.Lines[id]["result"]!["structuredContent"]!;
+        Assert.Equal("[token oculto]", (string?)Data(1)["proyecto"]?["nombre"]);
+        Assert.True((bool)Data(2)["simulado"]!);
+        Assert.Equal(0, (double)Data(3)["secuencia"]!["duracion"]!);
+        Assert.Single(Data(4)["creados"]!.AsArray());
+        Assert.Equal(2, (double)Data(5)["secuencia"]!["duracion"]!);
+        Assert.Equal(0, (double)Data(7)["secuencia"]!["duracion"]!);
+        Assert.True((bool)result.Lines[8]["result"]!["isError"]!);
+        Assert.Equal("fuera-de-carpeta", (string?)Data(8)["codigo"]);
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

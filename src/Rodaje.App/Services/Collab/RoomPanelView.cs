@@ -43,6 +43,12 @@ public static class RoomPanelView
     }
 
     // Los nombres accesibles llevan a quién o a qué se refieren: con varias tarjetas, un lector de pantalla las distingue.
+    public static string RequestName(RoomRequest request, RoomState state) =>
+        CollabNames.AliasTaken(request.Alias, request.Key, state.Members)
+        || state.Requests.Any(r => r.Key != request.Key && string.Equals(r.Alias, request.Alias, StringComparison.OrdinalIgnoreCase))
+            ? $"{request.Alias} ({request.Phrase})"
+            : request.Alias;
+
     public static string ApproveEditName(string alias) => $"Dejar entrar a {alias} para editar";
 
     public static string ApproveViewName(string alias) => $"Dejar entrar a {alias} solo para mirar";

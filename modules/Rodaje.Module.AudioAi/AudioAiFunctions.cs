@@ -35,9 +35,10 @@ internal sealed class AudioAiFunctions(ModelFiles models) : IDisposable
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
         DeepFilterNet3 model = Denoiser();
         long start = Stopwatch.GetTimestamp();
-        bool dualMono = channels == 2 && IsDualMono(input(), frames);
+        bool dualMono = channels == 2 && IsDualMono(input(), frames, cancellationToken);
         int processed = dualMono ? 1 : channels;
         using RunOptions run = new();
         using CancellationTokenRegistration stop = cancellationToken.Register(() => run.Terminate = true);
@@ -49,22 +50,25 @@ internal sealed class AudioAiFunctions(ModelFiles models) : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    channel.Step(input(), output(), run);
+                    channel.Step(input(), output(), run, cancellationToken);
                 }
                 catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw new OperationCanceledException(cancellationToken);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 await progress((c + channel.Progress) / processed).ConfigureAwait(false);
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (dualMono)
         {
             Span<float> data = output();
             for (long i = 0; i < frames; i++)
             {
+                if ((i & 16383) == 0) cancellationToken.ThrowIfCancellationRequested();
                 data[(int)((i * 2) + 1)] = data[(int)(i * 2)];
             }
         }
@@ -112,11 +116,12 @@ internal sealed class AudioAiFunctions(ModelFiles models) : IDisposable
         }
     }
 
-    internal static bool IsDualMono(ReadOnlySpan<float> interleaved, long frames)
+    internal static bool IsDualMono(ReadOnlySpan<float> interleaved, long frames, CancellationToken cancellationToken = default)
     {
         float peak = 0, difference = 0;
         for (long i = 0; i < frames; i++)
         {
+            if ((i & 16383) == 0) cancellationToken.ThrowIfCancellationRequested();
             float l = interleaved[(int)(i * 2)], r = interleaved[(int)((i * 2) + 1)];
             peak = Math.Max(peak, Math.Max(Math.Abs(l), Math.Abs(r)));
             difference = Math.Max(difference, Math.Abs(l - r));

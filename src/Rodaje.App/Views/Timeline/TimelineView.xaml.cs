@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -99,6 +100,8 @@ internal sealed partial class TimelineView : UserControl, IEditorView
     }
 
     internal TimelineRenderer? Renderer => _renderer;
+
+    internal void SelectHeader(string? trackId) => _headers!.Select(trackId);
 
     private Collab.PeerLayer? _peerLayer;
 
@@ -1001,8 +1004,8 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         CrossfadeMenuItem.IsChecked = state.AutoCrossfade;
         LockEnvelopesMenuItem.IsChecked = state.LockEnvelopes;
         IgnoreGroupsMenuItem.IsChecked = state.IgnoreGroups;
-        GapBehaviorBox.SelectedIndex = (int)state.GapBehavior;
-        RippleModeBox.SelectedIndex = (int)state.RippleMode;
+        GapBehaviorBox.SelectedIndex = Math.Clamp((int)state.GapBehavior, 0, 2);
+        RippleModeBox.SelectedIndex = Math.Clamp((int)state.RippleMode, 0, 2);
         RadioMenuFlyoutItem[] gapItems = [GapSettingsMenu0, GapSettingsMenu1, GapSettingsMenu2];
         RadioMenuFlyoutItem[] rippleItems = [RippleSettingsMenu0, RippleSettingsMenu1, RippleSettingsMenu2];
         for (int i = 0; i < gapItems.Length; i++)
@@ -1011,9 +1014,9 @@ internal sealed partial class TimelineView : UserControl, IEditorView
             rippleItems[i].IsChecked = i == (int)state.RippleMode;
         }
 
-        // Con la barra plegada el texto elegido se corta: la ayuda lo dice entero.
-        ToolTipService.SetToolTip(GapBehaviorBox, $"{(GapBehaviorBox.SelectedItem as ComboBoxItem)?.Content as string}. Qué hacen Supr, el recorte y el arrastre si queda un hueco");
-        ToolTipService.SetToolTip(RippleModeBox, $"{(RippleModeBox.SelectedItem as ComboBoxItem)?.Content as string}. Qué pistas, marcadores y regiones se desplazan cuando el modo activo usa ripple");
+        // La barra usa nombres cortos y la ayuda conserva el nombre completo del menú.
+        ToolTipService.SetToolTip(GapBehaviorBox, $"{gapItems[GapBehaviorBox.SelectedIndex].Text}. Qué hacen Supr, el recorte y el arrastre si queda un hueco");
+        ToolTipService.SetToolTip(RippleModeBox, $"{rippleItems[RippleModeBox.SelectedIndex].Text}. Qué pistas, marcadores y regiones se desplazan cuando el modo activo usa ripple");
     }
 
     private void UpdateTooltips()
@@ -1021,12 +1024,12 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         ShortcutRegistry registry = _services!.ShortcutRegistry;
         foreach ((ToggleButton button, string id) in ToolButtons().Concat(ToggleButtons()))
         {
-            ToolTipService.SetToolTip(button, Tip(registry, id));
+            SetActionHint(button, registry, id);
         }
 
         foreach ((Button button, string id) in ActionButtons())
         {
-            ToolTipService.SetToolTip(button, Tip(registry, id));
+            SetActionHint(button, registry, id);
         }
 
         foreach ((MenuFlyoutItem item, string id) in FlyoutItems())
@@ -1067,10 +1070,12 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         IgnoreGroupsMenuItem.Visibility = layout.ShowFlyoutSecondaryToggles ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static string Tip(ShortcutRegistry registry, string actionId)
+    private static void SetActionHint(FrameworkElement button, ShortcutRegistry registry, string actionId)
     {
         string label = registry.Find(actionId)?.Label ?? actionId;
         string key = registry.GetKeyText(actionId);
-        return key.Length == 0 ? label : $"{label} ({key})";
+        AutomationProperties.SetName(button, label);
+        AutomationProperties.SetAcceleratorKey(button, key);
+        ToolTipService.SetToolTip(button, key.Length == 0 ? label : $"{label} ({key})");
     }
 }

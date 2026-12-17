@@ -20,6 +20,18 @@ public sealed class Marker
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Note { get; set; }
 
+    /// <summary>Solo un comentario de revisión lleva autor. El texto vive en la nota del marcador.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReviewAuthor { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReviewResolved { get; set; }
+
+    public const int MaxAuthorLength = 60;
+
+    internal static bool ValidAuthor(string? name) => !string.IsNullOrWhiteSpace(name)
+        && name.Length <= MaxAuthorLength && !name.Any(char.IsControl);
+
     public Marker Clone() => (Marker)MemberwiseClone();
 }
 

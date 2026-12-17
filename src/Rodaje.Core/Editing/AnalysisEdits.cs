@@ -20,7 +20,11 @@ public static class AnalysisEdits
         string clipId,
         IEnumerable<(Time Start, Time End)> spans,
         bool ripple,
-        RippleScope scope)
+        RippleScope scope) => RemoveOrCollectSpans(ctx, clipId, spans, ripple, scope, batch: null);
+
+    // El borrado de texto puede reunir las piezas de varios clips para cerrar todos los huecos a la vez.
+    internal static IReadOnlyList<(Time Start, Time End)> RemoveOrCollectSpans(
+        EditContext ctx, string clipId, IEnumerable<(Time Start, Time End)> spans, bool ripple, RippleScope scope, List<string>? batch)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(spans);
@@ -60,16 +64,20 @@ public static class AnalysisEdits
             Clip current = FindClip(ctx, clipId);
             if (e < current.End)
             {
-                SplitWithFreshLink(ctx, clipId, e);
+                SplitWithFreshLink(ctx, clipId, e, batching: batch is not null);
             }
 
             string middle = clipId;
             if (s > current.Start)
             {
-                middle = SplitWithFreshLink(ctx, clipId, s)[0];
+                middle = SplitWithFreshLink(ctx, clipId, s, batching: batch is not null)[0];
             }
 
-            if (ripple)
+            if (batch is not null)
+            {
+                batch.Add(middle);
+            }
+            else if (ripple)
             {
                 TimelineEdits.RippleDelete(ctx, [middle], scope);
             }
@@ -393,9 +401,11 @@ public static class AnalysisEdits
     /// Corta y da a las piezas derechas un enlace propio: el contexto reutiliza el enlace derivado dentro de una misma
     /// operación, y cortar dos veces el mismo grupo dejaría dos piezas con el mismo enlace en una pista.
     /// </summary>
-    private static IReadOnlyList<string> SplitWithFreshLink(EditContext ctx, string clipId, Time at)
+    private static IReadOnlyList<string> SplitWithFreshLink(EditContext ctx, string clipId, Time at, bool batching = false)
     {
-        IReadOnlyList<string> created = TimelineEdits.Split(ctx, clipId, at);
+        IReadOnlyList<string> created = batching
+            ? TimelineEdits.SplitPieces(ctx, clipId, at)
+            : TimelineEdits.Split(ctx, clipId, at);
         string? fresh = null;
         foreach (string id in created)
         {

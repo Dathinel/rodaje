@@ -140,7 +140,15 @@ public static class PackageLibrary
                 continue;
             }
 
-            ManifestResult result = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: options);
+            string manifestPath = Path.Combine(directory, PackageManifest.FileName);
+            // El transporte incluido de Sala comparte la carpeta modulos, pero no es un complemento.
+            if (origin == PackageOrigin.Bundled && appId == "rodaje" && name == "red"
+                && Path.GetFileName(Path.TrimEndingDirectorySeparator(root)) == "modulos"
+                && !File.Exists(manifestPath) && File.Exists(Path.Combine(directory, "dathinel-red.exe")))
+            {
+                continue;
+            }
+            ManifestResult result = ManifestReader.ReadFile(manifestPath, options: options);
             if (result.Manifest is not { } manifest)
             {
                 problems.Add(new PackageProblem(directory, string.Join(" ", result.Errors)));

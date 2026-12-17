@@ -135,7 +135,7 @@ internal static partial class Prompt
         + "Answer only with the translated subtitles, one per line, each starting with the same [number] as its original. "
         + "Never merge or skip subtitles: if a sentence continues in the next subtitle, translate each part in its own line.";
 
-    private static string Chat(string system, string user) =>
+    internal static string Chat(string system, string user) =>
         $"<|im_start|>system\n{system}{EndOfTurn}\n<|im_start|>user\n{user}{EndOfTurn}\n<|im_start|>assistant\n";
 
     /// <summary>Qwen3 con razonamiento escribe <c>&lt;think&gt;…&lt;/think&gt;</c> antes de responder; la variante Instruct-2507 no, pero por si acaso.</summary>

@@ -1,9 +1,13 @@
+using Rodaje.Audio.Metering;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
 using Rodaje.Engine.Timeline;
 using Rodaje.Media.Export;
 
 namespace Rodaje.Engine.Offline;
+
+/// <summary>Pico verdadero de la mezcla antes de la protección final y el tramo en que se midió.</summary>
+public readonly record struct MixPeakMeasurement(double TruePeakDbtp, Time Start, Time End);
 
 /// <summary>
 /// La mezcla de la secuencia sin dispositivo ni margen de recarga: el <c>MixRenderer</c> de la vista previa leído de
@@ -34,7 +38,7 @@ public sealed class OfflineAudio : IDisposable
     private readonly float[] _mix = new float[Block * Channels];
     private bool _disposed;
 
-    internal OfflineAudio(Project project, string sequenceId, string projectDirectory, IClipBackend backend)
+    internal OfflineAudio(Project project, string sequenceId, string projectDirectory, IClipBackend backend, bool limit = true)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentException.ThrowIfNullOrWhiteSpace(sequenceId);
@@ -42,7 +46,7 @@ public sealed class OfflineAudio : IDisposable
         _plan = TimelinePlan.Build(project, sequenceId, projectDirectory);
         _backend = backend;
         Duration = _plan.Duration;
-        _mixer = new MixRenderer(_plan.Audio, backend.OpenAudio, TimeSpan.FromSeconds(5), TimeProvider.System);
+        _mixer = new MixRenderer(_plan.Audio, backend.OpenAudio, TimeSpan.FromSeconds(5), TimeProvider.System, limit: limit);
     }
 
     /// <exception cref="KeyNotFoundException">La secuencia no existe en el proyecto.</exception>
@@ -72,6 +76,56 @@ public sealed class OfflineAudio : IDisposable
         _mixer.Seek(position);
     }
 
+    /// <summary>
+    /// Revisión previa, sin dispositivo ni archivo temporal. Incluye ganancia maestra, efectos y buses.
+    /// Se omite únicamente la protección suave de la salida, antes de normalizar y codificar.
+    /// </summary>
+    public static MixPeakMeasurement MeasureMixPeak(Project project, string sequenceId, string? projectDirectory, Time start, Time end,
+        IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using OfflineAudio audio = new(project, sequenceId, projectDirectory ?? Environment.CurrentDirectory, MediaClipBackend.Instance, limit: false);
+        return audio.MeasurePeak(start, end, progress, cancellationToken);
+    }
+
+    internal MixPeakMeasurement MeasurePeak(Time start, Time end, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        CheckRange(start, end);
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckSources(start, end, cancellationToken);
+        long first = start.ToSamples(SampleRate);
+        long total = end.ToSamples(SampleRate) - first;
+        var report = new ProgressReporter(progress, total);
+        var left = new TruePeakDetector();
+        var right = new TruePeakDetector();
+        float peak = 0;
+        Time from = start, to = end;
+        _mixer.Seek(Time.FromSamples(first, SampleRate));
+        long errors = _mixer.Errors;
+        for (long done = 0; done < total;)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int frames = (int)Math.Min(Block, total - done);
+            Span<float> block = _mix.AsSpan(0, frames * Channels);
+            _mixer.Read(block);
+            CheckErrors(errors);
+            float value = Math.Max(left.Process(block, 0, Channels, frames), right.Process(block, 1, Channels, frames));
+            if (value > peak)
+            {
+                peak = value;
+                from = Time.Max(start, Time.FromSamples(first + done, SampleRate));
+                to = Time.Min(end, Time.FromSamples(first + done + frames, SampleRate));
+            }
+
+            done += frames;
+            report.Report(done);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return new MixPeakMeasurement(peak > 0 ? 20 * Math.Log10(peak) : double.NegativeInfinity, from, to);
+    }
+
     /// <summary>Mide la sonoridad de la mezcla de <c>[start, end)</c> según EBU R128 / ITU-R BS.1770 (pasada previa a normalizar).</summary>
     /// <exception cref="ExportException">Un medio falló.</exception>
     public LoudnessMeasurement MeasureLoudness(Time start, Time end, IProgress<double>? progress, CancellationToken cancellationToken)
@@ -79,7 +133,7 @@ public sealed class OfflineAudio : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         CheckRange(start, end);
         cancellationToken.ThrowIfCancellationRequested();
-        CheckSources(start, end);
+        CheckSources(start, end, cancellationToken);
         var meter = new LoudnessMeter();
         long first = start.ToSamples(SampleRate);
         long total = end.ToSamples(SampleRate) - first;
@@ -166,7 +220,7 @@ public sealed class OfflineAudio : IDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CheckSources(start, end);
+        CheckSources(start, end, cancellationToken);
         float gain = (float)Math.Pow(10, gainDb / 20);
         long first = start.ToSamples(format.SampleRate);
         long total = end.ToSamples(format.SampleRate) - first;
@@ -282,7 +336,7 @@ public sealed class OfflineAudio : IDisposable
     private static bool IsDiskFull(IOException ex) => (ex.HResult & 0xFFFF) is 0x70 or 0x27;
 
     /// <summary>Antes de mezclar: cada medio de audio del rango tiene que abrir (en la vista previa uno roto sonaría como silencio).</summary>
-    private void CheckSources(Time start, Time end)
+    private void CheckSources(Time start, Time end, CancellationToken cancellationToken)
     {
         long from = start.ToSamples(SampleRate);
         long to = end.ToSamples(SampleRate);
@@ -291,6 +345,7 @@ public sealed class OfflineAudio : IDisposable
         {
             foreach (AudioClipPlan clip in track.Clips)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (clip.Bus is not null || clip.EndSample <= from || clip.StartSample >= to || !seen.Add(clip.Source))
                 {
                     continue;

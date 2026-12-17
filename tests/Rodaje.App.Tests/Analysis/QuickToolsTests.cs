@@ -138,7 +138,7 @@ public class QuickToolsTests
         Assert.Contains("módulo", State(QuickTools.AutoSubtitles, ["cam"], module: false).Reason, StringComparison.Ordinal);
         Assert.True(State(QuickTools.TextToSpeech, []).Available);
         Assert.True(State(QuickTools.VoiceOver, []).Available);
-        Assert.Equal(15, QuickTools.All.Count);
+        Assert.Equal(17, QuickTools.All.Count);
     }
 
     [Fact]

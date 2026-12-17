@@ -64,7 +64,7 @@ public static class PortablePath
 
         foreach (PathMapping mapping in mappings)
         {
-            if (string.IsNullOrEmpty(mapping.From))
+            if (string.IsNullOrWhiteSpace(mapping.From) || string.IsNullOrWhiteSpace(mapping.To))
             {
                 continue;
             }
@@ -77,7 +77,7 @@ public static class PortablePath
                 continue;
             }
 
-            string to = mapping.To ?? "";
+            string to = mapping.To;
             char targetSep;
             StoredPathKind toKind = Classify(to);
             if (toKind == StoredPathKind.PosixAbsolute)
@@ -192,11 +192,18 @@ public static class PortablePath
             return null;
         }
 
-        if (fileExists(path))
+        try
         {
-            return path;
+            return fileExists(path) ? path : FindBySegments(path, fileExists, listDirectory);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
+    private static string? FindBySegments(string path, Func<string, bool> fileExists, Func<string, IEnumerable<string>> listDirectory)
+    {
         char sep = path.Contains('\\') ? '\\' : '/';
         string root;
         string remaining;
@@ -210,32 +217,18 @@ public static class PortablePath
         }
         else if (kind == StoredPathKind.WindowsAbsolute)
         {
-            if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+            if (path[1] == ':')
             {
                 root = path.Substring(0, 3);
                 sep = path[2];
                 remaining = path.Substring(3);
             }
-            else if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
-            {
-                int sep1 = path.IndexOfAny(['\\', '/'], 2);
-                int sep2 = sep1 >= 0 ? path.IndexOfAny(['\\', '/'], sep1 + 1) : -1;
-                if (sep2 >= 0)
-                {
-                    root = path.Substring(0, sep2 + 1);
-                    sep = path[0];
-                    remaining = path.Substring(sep2 + 1);
-                }
-                else
-                {
-                    root = path;
-                    remaining = "";
-                }
-            }
             else
             {
-                root = "";
-                remaining = path;
+                int length = UncRootLength(path);
+                root = path[..length];
+                sep = path[0];
+                remaining = path[length..];
             }
         }
         else
@@ -247,55 +240,41 @@ public static class PortablePath
         string[] segments = remaining.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length == 0)
         {
-            return fileExists(root) ? root : null;
+            return null;
         }
 
         string current = root;
         foreach (string segment in segments)
         {
-            IEnumerable<string>? entries = listDirectory(current);
-            if (entries is null && current.Length == 0)
-            {
-                entries = listDirectory(".");
-            }
-
+            IEnumerable<string>? entries = listDirectory(current.Length == 0 ? "." : current);
             if (entries is null)
             {
                 return null;
             }
 
-            List<string> matches = [];
+            string? matchedName = null;
             foreach (string entry in entries)
             {
                 string entryName = GetEntryName(entry);
                 if (string.Equals(entryName, segment, StringComparison.OrdinalIgnoreCase))
                 {
-                    matches.Add(entryName);
+                    if (matchedName is not null)
+                    {
+                        return null;
+                    }
+
+                    matchedName = entryName;
                 }
             }
 
-            if (matches.Count != 1)
+            if (matchedName is null)
             {
                 return null;
             }
 
-            string matchedName = matches[0];
-            if (current == "/")
-            {
-                current = "/" + matchedName;
-            }
-            else if (current.Length == 0)
-            {
-                current = matchedName;
-            }
-            else if (current.EndsWith('/') || current.EndsWith('\\'))
-            {
-                current += matchedName;
-            }
-            else
-            {
-                current = current + sep + matchedName;
-            }
+            current = current.Length == 0 || current.EndsWith('/') || current.EndsWith('\\')
+                ? current + matchedName
+                : current + sep + matchedName;
         }
 
         if ((path.EndsWith('/') || path.EndsWith('\\')) && !current.EndsWith(sep))
@@ -303,7 +282,16 @@ public static class PortablePath
             current += sep;
         }
 
-        return current;
+        // Enumerar también devuelve carpetas y un archivo puede haberse movido durante la búsqueda.
+        return fileExists(current) ? current : null;
+    }
+
+    // Solo para rutas que ya pasaron IsUnc. Conserva el recurso compartido como parte de la raíz.
+    private static int UncRootLength(string path)
+    {
+        int serverEnd = path.IndexOfAny(['\\', '/'], 2);
+        int shareEnd = path.IndexOfAny(['\\', '/'], serverEnd + 1);
+        return shareEnd < 0 ? path.Length : shareEnd + 1;
     }
 
     private static bool IsUnc(string stored)
@@ -466,25 +454,33 @@ public static class PortablePath
         return trimmedDir + relative;
     }
 
-    private static string ResolveWindowsEmulated(string stored, string projectDirectory)
+    internal static string ResolveWindowsEmulated(string stored, string projectDirectory)
     {
         if (Classify(stored) == StoredPathKind.WindowsAbsolute)
         {
             return stored;
         }
 
-        string drive = (projectDirectory.Length >= 2 && char.IsAsciiLetter(projectDirectory[0]) && projectDirectory[1] == ':')
-            ? projectDirectory.Substring(0, 2)
-            : "C:";
-
-        if (stored.StartsWith('/') || stored.StartsWith('\\'))
-        {
-            string norm = stored.Replace('/', '\\');
-            return drive + (norm.StartsWith('\\') ? norm : "\\" + norm);
-        }
-
         string winProj = projectDirectory.Replace('/', '\\');
         string winRel = stored.Replace('/', '\\');
+        if (winRel.StartsWith('\\'))
+        {
+            string root = IsUnc(winProj) ? winProj[..UncRootLength(winProj)]
+                : winProj.Length >= 2 && winProj[1] == ':' ? winProj[..2] : "C:";
+            return NormalizeWindowsPath(root + winRel);
+        }
+
+        // D:clip usa la carpeta del proyecto solo si está en D:. En otra unidad parte de D:\.
+        if (winRel.Length >= 2 && char.IsAsciiLetter(winRel[0]) && winRel[1] == ':')
+        {
+            if (!winProj.StartsWith(winRel[..2], StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeWindowsPath(winRel);
+            }
+
+            winRel = winRel[2..];
+        }
+
         string combined = winProj.EndsWith('\\') ? winProj + winRel : winProj + "\\" + winRel;
         return NormalizeWindowsPath(combined);
     }
@@ -498,22 +494,11 @@ public static class PortablePath
             prefix = string.Concat(toNormalize.AsSpan(0, 2), "\\");
             toNormalize = toNormalize.Substring(2).TrimStart('\\', '/');
         }
-        else if (toNormalize.StartsWith(@"\\", StringComparison.Ordinal) || toNormalize.StartsWith("//", StringComparison.Ordinal))
+        else if (IsUnc(path))
         {
-            int secondSep = toNormalize.IndexOfAny(['\\', '/'], 2);
-            if (secondSep >= 0)
-            {
-                int thirdSep = toNormalize.IndexOfAny(['\\', '/'], secondSep + 1);
-                if (thirdSep >= 0)
-                {
-                    prefix = toNormalize.Substring(0, thirdSep).Replace('/', '\\') + "\\";
-                    toNormalize = toNormalize.Substring(thirdSep).TrimStart('\\', '/');
-                }
-                else
-                {
-                    return toNormalize.Replace('/', '\\');
-                }
-            }
+            int length = UncRootLength(path);
+            prefix = path[..length];
+            toNormalize = path[length..];
         }
 
         string[] segments = toNormalize.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);

@@ -61,13 +61,14 @@ public static partial class ModelValidator
             }
         }
 
+        Dictionary<string, MediaRef> mediaById = project.IndexMedia();
         foreach (Sequence sequence in project.Sequences)
         {
             checkId(sequence.Id, "una secuencia");
-            ValidateSequence(project, sequence, errors, checkId);
+            ValidateSequence(project, sequence, mediaById, errors, checkId);
         }
 
-        ValidateTranscripts(project, errors, checkId);
+        ValidateTranscripts(project, mediaById, errors, checkId);
 
         long text = project.Sequences.SelectMany(s => s.AllTracks).SelectMany(t => t.Clips).Sum(c => (long)(c.Generator?.Text?.Length ?? 0) + WordsLength(c) + TemplateTextLength(c))
             + TranscriptsLength(project);
@@ -94,7 +95,7 @@ public static partial class ModelValidator
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(sequence);
         var errors = new List<string>();
-        ValidateSequence(project, sequence, errors, IdChecker(errors));
+        ValidateSequence(project, sequence, project.IndexMedia(), errors, IdChecker(errors));
         return errors;
     }
 
@@ -119,7 +120,8 @@ public static partial class ModelValidator
         };
     }
 
-    private static void ValidateSequence(Project project, Sequence sequence, List<string> errors, Action<string, string> checkId)
+    private static void ValidateSequence(Project project, Sequence sequence, Dictionary<string, MediaRef> mediaById,
+        List<string> errors, Action<string, string> checkId)
     {
         if (sequence.Width <= 0 || sequence.Height <= 0 || sequence.SampleRate <= 0)
         {
@@ -172,14 +174,15 @@ public static partial class ModelValidator
                 checkId(clip.Id, "un clip");
                 string where = $"El clip «{clip.Id}» de la pista «{track.Name}»";
 
-                MediaRef? media = clip.Generator is null && !clip.IsCompound ? project.FindMedia(clip.MediaId) : null;
+                MediaRef? media = clip.Generator is null && !clip.IsCompound && clip.MediaId is not null
+                    ? mediaById.GetValueOrDefault(clip.MediaId) : null;
                 if (clip.IsCompound)
                 {
                     ValidateCompound(project, sequence, clip, where, errors);
                 }
                 else if (clip.Generator is not null)
                 {
-                    if (clip.MediaId.Length > 0)
+                    if (clip.MediaId is { Length: > 0 })
                     {
                         errors.Add($"{where} tiene a la vez un medio y un generador.");
                     }
@@ -306,6 +309,11 @@ public static partial class ModelValidator
             }
 
             ValidateMarkerStyle("El marcador", marker.Id, marker.Color, marker.Note, errors);
+            if (marker.ReviewAuthor is null ? marker.ReviewResolved
+                : !Marker.ValidAuthor(marker.ReviewAuthor) || string.IsNullOrWhiteSpace(marker.Note))
+            {
+                errors.Add($"El comentario «{marker.Id}» necesita texto y un autor válido.");
+            }
         }
 
         foreach (Region region in sequence.Regions)
@@ -458,13 +466,37 @@ public static partial class ModelValidator
     /// <summary>Cada transición une dos clips contiguos de su pista, en un solo corte y con duración positiva.</summary>
     private static void ValidateTransitions(Track track, List<string> errors, Action<string, string> checkId)
     {
-        var cuts = new HashSet<string>(StringComparer.Ordinal);
+        if (track.Transitions.Count == 0)
+        {
+            return;
+        }
+
+        var positions = new Dictionary<string, int>(track.Clips.Count, StringComparer.Ordinal);
+        for (int i = 0; i < track.Clips.Count; i++)
+        {
+            if (track.Clips[i].Id is { } id)
+            {
+                positions.TryAdd(id, i);
+            }
+        }
+
+        // No se presupone que el archivo venga ordenado ni que sus identificadores sean únicos.
+        var incoming = new Dictionary<string, TransitionInstance>(track.Transitions.Count, StringComparer.Ordinal);
+        foreach (TransitionInstance transition in track.Transitions)
+        {
+            if (transition.To is not null)
+            {
+                incoming.TryAdd(transition.To, transition);
+            }
+        }
+
+        var cuts = new HashSet<string>(track.Transitions.Count, StringComparer.Ordinal);
         foreach (TransitionInstance transition in track.Transitions)
         {
             checkId(transition.Id, "una transición");
             string where = $"La transición «{transition.Id}» de la pista «{track.Name}»";
-            int from = track.Clips.FindIndex(c => c.Id == transition.From);
-            if (from < 0 || from + 1 >= track.Clips.Count || track.Clips[from + 1].Id != transition.To
+            if (transition.From is null || !positions.TryGetValue(transition.From, out int from)
+                || from + 1 >= track.Clips.Count || track.Clips[from + 1].Id != transition.To
                 || !Touches(track.Clips[from], track.Clips[from + 1]))
             {
                 errors.Add($"{where} no une dos clips contiguos de la pista («{transition.From}» y «{transition.To}»).");
@@ -479,7 +511,7 @@ public static partial class ModelValidator
             {
                 errors.Add($"{where} dura más que uno de sus clips.");
             }
-            else if (track.TransitionTo(transition.From) is { } entering && entering != transition
+            else if (incoming.TryGetValue(transition.From, out TransitionInstance? entering) && entering != transition
                 && (Int128)entering.After.Ticks + transition.Before.Ticks > TimelineDuration(track.Clips[from]))
             {
                 errors.Add($"{where} se pisa con «{entering.Id}» en el clip «{transition.From}».");

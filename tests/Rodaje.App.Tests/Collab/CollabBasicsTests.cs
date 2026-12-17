@@ -80,6 +80,16 @@ public sealed class CollabBasicsTests
     }
 
     [Fact]
+    public void Si_la_red_tarda_en_responder_se_pide_reintentar_sin_reinstalar()
+    {
+        SalaException delayed = new("sin-red", "Fallo de red", new IOException("Módulo", new TimeoutException()));
+        string hint = CollabMessages.For(delayed);
+        Assert.Contains("vuelve a intentarlo", hint, StringComparison.Ordinal);
+        Assert.DoesNotContain("reinstala", hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Reinstala", CollabMessages.For(new SalaException("sin-red", "Componente ausente")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Cada_codigo_de_error_de_Sala_da_un_texto_que_dice_que_hacer()
     {
         foreach (string code in new[] { "rechazado", "version", "billete-invalido", "sin-conexion", "llena", "ya-abierta", "sin-red", "ocupado", "identidad", "superada", "otro-cualquiera" })

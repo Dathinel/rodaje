@@ -175,7 +175,9 @@ public sealed class AiHardwarePlanTests
         Assert.InRange(cpuSubs.Seconds, 60, 240);
 
         AiEstimate high = AiEstimator.ForRemoveBackground(AiHardwarePlan.For(Discrete(2048)), 300, high: true);
-        Assert.NotNull(high.Warning);
+        Assert.Contains("RAM", high.Warning, StringComparison.Ordinal);
+        Assert.Contains("RAM", AiEstimator.ForRemoveBackground(cpu, 15, high: true).Warning, StringComparison.Ordinal);
+        Assert.Null(AiEstimator.ForRemoveBackground(cpu, 15, high: false).Warning);
         Assert.Equal("Usar la calidad normal (MODNet)", high.Alternative);
         Assert.Null(AiEstimator.ForRemoveBackground(four, 300, high: true).Warning);
 

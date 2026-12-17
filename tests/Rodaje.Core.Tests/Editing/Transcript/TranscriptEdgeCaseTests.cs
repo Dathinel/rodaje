@@ -5,12 +5,13 @@ using Rodaje.Core.Model;
 using Rodaje.Core.Serialization;
 using Rodaje.Core.Tests.Editing.Trimming;
 using Rodaje.Core.Timing;
+using Xunit.Abstractions;
 using static Rodaje.Core.Tests.Editing.Trimming.TrimFixture;
 
 namespace Rodaje.Core.Tests.Editing.Transcript;
 
 /// <summary>Casos límite de la revisión de bloque (D-061): velocidad y reversa, mover al final, palabras largas.</summary>
-public sealed class TranscriptEdgeCaseTests
+public sealed class TranscriptEdgeCaseTests(ITestOutputHelper output)
 {
     private static TrimFixture Linked() => new TrimFixture()
         .Add("v1", "v", "m2", 0, 200, 0, link: "l")
@@ -143,6 +144,7 @@ public sealed class TranscriptEdgeCaseTests
         TranscriptEditsTests.AssertLinksInSync(f.Sequence);
         bool unoptimized = typeof(TranscriptEdits).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false)
             .OfType<DebuggableAttribute>().Any(a => a.IsJITOptimizerDisabled);
+        output.WriteLine($"Borrar 50 frases en 200 clips enlazados, mejor de tres intentos en {best:F1} ms.");
         Assert.True(best <= 150 * (unoptimized ? 3 : 1), $"Borrar 50 frases tardó {best:F1} ms");
     }
 

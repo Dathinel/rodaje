@@ -57,6 +57,19 @@ Clic derecho en un subtítulo o **Herramientas › Texto y voz › Traducir pist
 
 **Texto a voz** (**Herramientas › Texto y voz › Texto a voz…**, barra de herramientas o menú del clip) lee un texto con una de 34 voces en español, portugués o inglés y lo pone en una pista de audio; con un subtítulo seleccionado, «Usar el texto del clip seleccionado» lo toma. Detalle en [IA local](ia-local.md).
 
+## Doblar una pista de subtítulos
+
+Instala **Texto a voz** en Complementos. Si quieres doblar a otro idioma, traduce la pista primero. Kokoro lee el texto de la pista elegida en tu equipo.
+
+1. Abre **Herramientas › Texto y voz › Doblar pista de subtítulos…** y elige la pista. También puedes abrir el doblaje desde **Texto a voz…**. Si habías seleccionado un subtítulo, Rodaje propone su pista. Se omiten los clips desactivados y las entradas sin texto.
+2. Elige el idioma del texto, la voz general y la velocidad. En **Frase** puedes cambiar el texto para la locución y pulsar **Escuchar**. Los subtítulos se mantienen intactos.
+3. Si hay una transcripción con hablantes, Rodaje busca quién habla durante cada subtítulo, incluso en una pista traducida. **Voz de…** asigna una voz a todas las intervenciones de ese nombre. Cuando dos personas hablan a la vez o hay un empate, se usa la voz general. **Solo esta frase** tiene prioridad sobre las otras dos opciones.
+4. Pulsa **Generar pista**. Cada frase empieza en el inicio exacto de su subtítulo. **Ajustar frases largas** prueba una segunda lectura hasta un 35 % más rápida, con un límite de 2×, y conserva la más corta.
+5. Usa **Siguiente exceso** para revisar las frases que duran más que su subtítulo. **Escuchar** reproduce la toma generada. Puedes acortar el texto o cambiar la voz y volver a generar. Rodaje reutiliza las tomas que siguen sirviendo. Para mantener los excesos, marca **Conservar las frases completas aunque se pasen de tiempo**.
+6. Pulsa **Insertar doblaje**. Si dos voces coinciden, se crean pistas adicionales para conservar ambas completas. El audio original sigue sonando. Siléncialo o ajusta su nivel en el mezclador.
+
+**Cancelar** antes de insertar descarta el borrador. Después de insertar, **Ctrl+Z** retira el doblaje entero del montaje y de la biblioteca en un paso. Los WAV y sus archivos JSON se conservan en la carpeta de medios generados para poder rehacer. Si quieres regenerar una toma, selecciona su clip y abre **Texto a voz…**.
+
 ## Estilos y fuentes de paquetes
 
 Los paquetes pueden traer estilos de texto (categoría Texto de la biblioteca) y fuentes. Un estilo de paquete se copia al título con su origen, así que el proyecto sigue abriendo aunque desinstales el paquete. Ver [Complementos](complementos.md).

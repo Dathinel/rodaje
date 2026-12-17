@@ -1,0 +1,42 @@
+{
+  "format": "rodaje.safezones",
+  "version": 1,
+  "id": "partida-vertical",
+  "name": "Gameplay y reacción en 9:16",
+  "aspect": {
+    "width": 9,
+    "height": 16
+  },
+  "zones": [
+    {
+      "label": "Reacción",
+      "kind": "safe",
+      "rect": [0.05, 0.0875, 0.3333333333333333, 0.1875]
+    },
+    {
+      "label": "Marcador",
+      "kind": "safe",
+      "rect": [0.415, 0.125, 0.435, 0.1125]
+    },
+    {
+      "label": "Partida 16:9",
+      "kind": "safe",
+      "rect": [0.05, 0.3125, 0.8, 0.253125]
+    },
+    {
+      "label": "Subtítulos",
+      "kind": "safe",
+      "rect": [0.05, 0.6, 0.8, 0.14]
+    },
+    {
+      "label": "Controles",
+      "kind": "interface",
+      "rect": [0.875, 0.05, 0.125, 0.73]
+    },
+    {
+      "label": "Pie del vídeo",
+      "kind": "interface",
+      "rect": [0, 0.79, 1, 0.21]
+    }
+  ]
+}

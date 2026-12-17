@@ -42,6 +42,8 @@ public sealed class PackagedModuleTests(ITestOutputHelper output) : IDisposable
 
         await using ModuleProcess module = await ModuleProcess.StartAsync(entry);
         TimeSpan ping = await module.Client.PingAsync();
+        Assert.Equal(manifest.Id, module.Client.Module.Id);
+        Assert.Equal(manifest.Version.ToString(), module.Client.Module.Version);
         output.WriteLine($"{manifest.Id} {manifest.Version} para {manifest.Platform}: {new FileInfo(archive).Length / 1048576.0:0.0} MB; " +
             $"funciones {string.Join(", ", module.Client.Module.Functions.Select(f => f.Id))}; ping {ping.TotalMilliseconds:0.0} ms.");
         Assert.NotEmpty(module.Client.Module.Functions);

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,7 +8,7 @@ using Rodaje.Modules.Protocol;
 namespace Rodaje.App.Services.Agents;
 
 /// <summary>Cliente de la puerta: no inicializa la interfaz ni el motor.</summary>
-internal static class AgentCli
+internal static partial class AgentCli
 {
     internal const string PipePrefix = "Rodaje.Agentes.";
 
@@ -17,194 +16,82 @@ internal static class AgentCli
         TimeSpan? pingInterval = null, TimeSpan? silenceTimeout = null, TimeSpan? connectTimeout = null,
         Action<Options>? background = null)
     {
-        List<Instance> instances = [];
+        bool mcp = args.Contains("--mcp", StringComparer.OrdinalIgnoreCase);
+        TextWriter diagnostics = mcp ? TextWriter.Null : output;
         try
         {
             if (!OperatingSystem.IsWindows())
             {
-                return Fail(2, "uso", "--cli no disponible en este sistema.");
+                return Fail(2, "uso", "La conexión con agentes no está disponible en este sistema.");
             }
 
             Options options = Parse(args);
-            if (!options.Batch && !options.List)
-            {
-                CheckSize(options.Order!.ToJsonString());
-            }
+            if (options.Order is not null) CheckSize(options.Order.ToJsonString());
             if (options.InBackground)
             {
-                if (background is null) return InternalFailure(output, error);
+                if (background is null) return InternalFailure(output, error, mcp);
                 background(options);
                 return 0;
             }
-            instances = Discover(dataRoot ?? AppDataPaths.Root);
+            string root = dataRoot ?? AppDataPaths.Root;
             if (options.List)
             {
                 JsonArray list = [];
-                foreach (Instance instance in instances)
+                foreach (Instance instance in Discover(root))
                 {
                     list.Add((JsonNode)new JsonObject { ["pid"] = instance.Pid, ["apiVersion"] = instance.ApiVersion });
                 }
 
-                Write(new JsonObject { ["ok"] = true, ["resultado"] = new JsonObject { ["instancias"] = list } });
-                return 0;
+                return Success(output, new JsonObject { ["instancias"] = list });
             }
 
-            Instance? selected = options.Pid is { } pid ? instances.Find(i => i.Pid == pid) : instances.FirstOrDefault();
-            if ((options.Pid is not null && selected is null) || (options.Pid is null && instances.Count > 1))
-            {
-                return Fail(4, "elige-instancia", "Elige un pid de --instancias con --instancia.");
-            }
+            await using var remote = new Remote(root, options.Pid, pingInterval, silenceTimeout, connectTimeout);
+            if (mcp) return await AgentMcp.RunAsync(input, output, remote.InvokeAsync, background: false).ConfigureAwait(false);
 
-            if (selected is null)
-            {
-                return Fail(3, "sin-puerta", "No hay ningún Rodaje con la puerta activa.");
-            }
-
-            await using NamedPipeClientStream pipe = new(".", selected.Pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            using CancellationTokenSource connect = new(connectTimeout ?? TimeSpan.FromSeconds(10));
-            await pipe.ConnectAsync(connect.Token).ConfigureAwait(false);
-            await using ModuleClient client = await ModuleClient.ConnectAsync(pipe, cancellationToken: connect.Token).ConfigureAwait(false);
-            await client.InvokeAsync("autenticar", Element(new JsonObject { ["token"] = selected.Token }))
-                .WaitAsync(connect.Token).ConfigureAwait(false);
-            ModuleResult catalog = await client.InvokeAsync("ordenes").WaitAsync(connect.Token).ConfigureAwait(false);
-            HashSet<string> queries = new(StringComparer.Ordinal);
-            if (catalog.Value is not { ValueKind: JsonValueKind.Object } value ||
-                !value.TryGetProperty("ordenes", out JsonElement orders) || orders.ValueKind != JsonValueKind.Array)
-            {
-                throw new ClientException();
-            }
-
-            foreach (JsonElement order in orders.EnumerateArray())
-            {
-                if (order.ValueKind != JsonValueKind.Object ||
-                    !order.TryGetProperty("clase", out JsonElement kind) || kind.ValueKind != JsonValueKind.String ||
-                    !order.TryGetProperty("nombre", out JsonElement name) || name.ValueKind != JsonValueKind.String ||
-                    string.IsNullOrWhiteSpace(name.GetString()))
-                {
-                    throw new ClientException();
-                }
-
-                if (kind.GetString() == "consulta")
-                {
-                    queries.Add(name.GetString()!);
-                }
-            }
-
-            return await RunOrdersAsync(options, input, Execute, Fail).ConfigureAwait(false);
-
-            async Task<int> Execute(JsonObject order)
-            {
-                string name = order["orden"]!.GetValue<string>();
-                bool query = queries.Contains(name);
-                // Consultar no admite banderas; simular una consulta sigue siendo un error del contrato.
-                if (query && order["simular"]?.GetValue<bool>() == true)
-                {
-                    return Fail(1, "no-simulable", "Solo se pueden simular órdenes de edición.");
-                }
-
-                JsonObject parameters = Parameters(order, query);
-                string function = query ? "consultar" : "ejecutar";
-                if (client.Completion.IsCompleted)
-                {
-                    return Fail(3, "sin-puerta", "La puerta se cerró antes de enviar la orden.");
-                }
-
-                ModuleResult result;
-                try
-                {
-                    Task<ModuleResult> call = client.InvokeAsync(function, Element(parameters));
-                    try
-                    {
-                        result = await AwaitResponse(client, call, pingInterval ?? TimeSpan.FromSeconds(5),
-                            silenceTimeout ?? TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                    }
-                    catch (ModuleCallException)
-                    {
-                        throw;
-                    }
-                    catch
-                    {
-                        // Cerrar también desbloquea una escritura o una llamada que sigue pendiente.
-                        pipe.Dispose();
-                        try { await call.ConfigureAwait(false); } catch (Exception) { }
-                        throw;
-                    }
-                }
-                catch (ModuleCallException ex)
-                {
-                    return Fail(1, ex.Code, ex.Message);
-                }
-                catch (Exception ex) when (ex is IOException or ModuleException or OperationCanceledException or TimeoutException)
-                {
-                    return Fail(3, "conexion-perdida", "Se perdió la conexión con Rodaje; no se sabe si se aplicó la orden. Consulta estado antes de repetirla.");
-                }
-
-                Write(new JsonObject { ["ok"] = true, ["resultado"] = result.Value is { } response ? JsonNode.Parse(response.GetRawText()) : new JsonObject() });
-                return 0;
-            }
+            await remote.ConnectAsync().ConfigureAwait(false);
+            return await RunOrdersAsync(options, input, order => ExecuteAsync(order, o => remote.InvokeAsync(o, CancellationToken.None), output, error), Fail).ConfigureAwait(false);
+        }
+        catch (AgentException ex)
+        {
+            return Fail(ex.Code == "elige-instancia" ? 4 : 3, ex.Code, ex.Message);
         }
         catch (Exception ex) when (ex is JsonException or UsageException)
         {
-            return Fail(2, "uso", (ex is UsageException { Message: var why } ? why + " " : "") + "Uso: --cli <orden> [--args <objeto JSON>] [--simular] [--confirmar] [--instancia <pid>], --cli --lote [--seguir] [--instancia <pid>], o --cli --instancias; sin Rodaje abierto, añade --proyecto <archivo.rodaje> o --carpeta <dir>.");
+            if (mcp) return Fail(2, "uso", "Uso: --mcp [--instancia <pid>] o --mcp [--proyecto <archivo.rodaje>] [--carpeta <dir>]...");
+            return Fail(2, "uso", (ex is UsageException { Message: var why } ? why + " " : "") + "Uso: --cli <orden> [--args <objeto JSON>] [--simular] [--confirmar] [--instancia <pid>] [--proyecto-id <id>], --cli --lote [--seguir] [--instancia <pid>], o --cli --instancias. Sin Rodaje abierto, añade --proyecto <archivo.rodaje> o --carpeta <dir>.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ModuleException or OperationCanceledException or TimeoutException or System.ComponentModel.Win32Exception)
         {
-            // Ni los mensajes de transporte ni las rutas de descubrimiento deben revelar el token.
             return Fail(3, "sin-puerta", "No se pudo comunicar con la puerta de Rodaje.");
         }
         catch (Exception)
         {
-            return InternalFailure(output, error);
+            return InternalFailure(output, error, mcp);
         }
 
         int Fail(int code, string name, string message)
         {
-            try
-            {
-                Write(new JsonObject { ["ok"] = false, ["error"] = new JsonObject { ["codigo"] = name, ["mensaje"] = message } });
-                error.WriteLine(Redact(message));
-                return code;
-            }
-            catch (Exception)
-            {
-                return InternalFailure(output, error);
-            }
-        }
-
-        string Redact(string text)
-        {
-            foreach (Instance instance in instances)
-            {
-                text = text.Replace(instance.Token, "[token oculto]", StringComparison.Ordinal);
-            }
-
-            return text;
-        }
-
-        void Write(JsonObject value)
-        {
-            try
-            {
-                output.WriteLine(Redact(value.ToJsonString()));
-                output.Flush();
-            }
-            catch (Exception)
-            {
-                throw new ClientException();
-            }
+            try { return Failure(diagnostics, error, code, name, message); }
+            catch (Exception) { return InternalFailure(output, error, mcp); }
         }
     }
+
+    internal static Task<int> RunLocalAsync(AgentDispatcher dispatcher, BackgroundRun run) =>
+        run.Options.Mcp
+            ? AgentMcp.RunAsync(run.Input, run.Output, (order, token) => InvokeLocalAsync(dispatcher, order, token), background: true)
+            : RunOrdersAsync(run.Options, run.Input, order => ExecuteLocalAsync(dispatcher, order, run.Output, run.Error),
+                (code, name, message) => Failure(run.Output, run.Error, code, name, message));
 
     internal static async Task<int> RunOrdersAsync(Options options, TextReader input, Func<JsonObject, Task<int>> execute,
         Func<int, string, string, int> fail)
     {
         if (!options.Batch) return await Execute(options.Order!).ConfigureAwait(false);
         int exit = 0;
-        while (await input.ReadLineAsync().ConfigureAwait(false) is { } line)
+        foreach (string? line in ReadLines(input))
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (line is not null && string.IsNullOrWhiteSpace(line)) continue;
             int code;
-            try { code = await Execute(ParseOrder(line)).ConfigureAwait(false); }
+            try { code = await Execute(ParseOrder(line ?? throw new UsageException("La orden supera 1 MiB."))).ConfigureAwait(false); }
             catch (Exception ex) when (ex is JsonException or UsageException)
             {
                 code = fail(2, "uso", "La línea del lote no es una orden JSON válida." + (ex is UsageException { Message: var why } ? " " + why : ""));
@@ -221,9 +108,43 @@ internal static class AgentCli
         }
     }
 
+    // ReadLineAsync sin límite permitiría agotar la memoria antes de comprobar el tamaño.
+    // null representa una sola línea descartada, por larga que sea. La siguiente se lee igual.
+    internal static IEnumerable<string?> ReadLines(TextReader input)
+    {
+        const int limit = ProtocolVersion.MaxFrameBytes;
+        // StreamReader ya tiene búfer. Solicitarle un bloque completo podría esperar la petición
+        // siguiente si el salto de línea coincide con el último byte del búfer de la tubería.
+        var line = new StringBuilder();
+        bool overflow = false;
+        int next;
+        while ((next = input.Read()) >= 0)
+        {
+            if (next == '\n')
+            {
+                yield return Finish();
+                line.Clear();
+                overflow = false;
+            }
+            else if (line.Length > limit) overflow = true;
+            else line.Append((char)next);
+        }
+
+        if (overflow || line.Length > 0) yield return Finish();
+
+        string? Finish()
+        {
+            if (overflow) return null;
+            if (line.Length > 0 && line[^1] == '\r') line.Length--;
+            string value = line.ToString();
+            return Encoding.UTF8.GetByteCount(value) <= limit ? value : null;
+        }
+    }
+
     private static JsonObject Parameters(JsonObject order, bool query)
     {
         JsonObject parameters = new() { [query ? "que" : "orden"] = order["orden"]!.DeepClone(), ["args"] = order["args"]?.DeepClone() ?? new JsonObject() };
+        if (order["proyectoId"] is { } projectId) parameters["proyecto"] = projectId.DeepClone();
         if (!query)
         {
             parameters["simular"] = order["simular"]?.DeepClone();
@@ -235,20 +156,34 @@ internal static class AgentCli
         return parameters;
     }
 
-    internal static async Task<int> ExecuteLocalAsync(AgentDispatcher dispatcher, JsonObject order, TextWriter output, TextWriter error)
+    internal static Task<int> ExecuteLocalAsync(AgentDispatcher dispatcher, JsonObject order, TextWriter output, TextWriter error) =>
+        ExecuteAsync(order, o => InvokeLocalAsync(dispatcher, o), output, error);
+
+    private static Task<JsonObject> InvokeLocalAsync(AgentDispatcher dispatcher, JsonObject order, CancellationToken cancellationToken = default)
     {
         string name = order["orden"]!.GetValue<string>();
         bool query = dispatcher.Orders.Any(o => o.Name == name && o.Kind == AgentOrderKind.Query);
         JsonObject parameters = Parameters(order, query);
-        try
+        return dispatcher.ExecuteAsync(name, Element(parameters["args"]!.AsObject()),
+            order["simular"]?.GetValue<bool>() == true, order["confirmar"]?.GetValue<bool>() == true,
+            (string?)parameters["proyecto"], cancellationToken);
+    }
+
+    private static async Task<int> ExecuteAsync(JsonObject order, Func<JsonObject, Task<JsonObject>> invoke, TextWriter output, TextWriter error)
+    {
+        try { return Success(output, await invoke(order).ConfigureAwait(false)); }
+        catch (AgentException ex)
         {
-            JsonObject result = await dispatcher.ExecuteAsync(name, Element(parameters["args"]!.AsObject()),
-                order["simular"]?.GetValue<bool>() == true, order["confirmar"]?.GetValue<bool>() == true).ConfigureAwait(false);
-            output.WriteLine(new JsonObject { ["ok"] = true, ["resultado"] = result }.ToJsonString());
-            output.Flush();
-            return 0;
+            int code = ex.Code is "sin-puerta" or "conexion-perdida" ? 3 : 1;
+            return Failure(output, error, code, ex.Code, ex.Message);
         }
-        catch (AgentException ex) { return Failure(output, error, 1, ex.Code, ex.Message); }
+    }
+
+    private static int Success(TextWriter output, JsonObject result)
+    {
+        output.WriteLine(new JsonObject { ["ok"] = true, ["resultado"] = result }.ToJsonString());
+        output.Flush();
+        return 0;
     }
 
     internal static int Failure(TextWriter output, TextWriter error, int code, string name, string message)
@@ -259,8 +194,14 @@ internal static class AgentCli
         return code;
     }
 
-    internal static int InternalFailure(TextWriter output, TextWriter error)
+    internal static int InternalFailure(TextWriter output, TextWriter error, bool mcp = false)
     {
+        if (mcp)
+        {
+            try { error.WriteLine("Fallo inesperado del servidor MCP."); } catch (Exception) { }
+            return 3;
+        }
+
         const string message = "Fallo inesperado del cliente --cli.";
         try
         {
@@ -337,7 +278,7 @@ internal static class AgentCli
 
     private static Options Parse(string[] args)
     {
-        bool cli = false, batch = false, list = false, keepGoing = false;
+        bool cli = false, mcp = false, batch = false, list = false, keepGoing = false;
         int? pid = null;
         string? project = null;
         List<string> folders = [];
@@ -354,11 +295,17 @@ internal static class AgentCli
             switch (arg.ToLowerInvariant())
             {
                 case "--cli": cli = true; break;
+                case "--mcp": mcp = true; break;
                 case "--lote": batch = true; break;
                 case "--instancias": list = true; break;
                 case "--seguir": keepGoing = true; break;
                 case "--simular": order["simular"] = true; break;
                 case "--confirmar": order["confirmar"] = true; break;
+                case "--proyecto-id":
+                    if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-'))
+                        throw new UsageException("Falta el identificador de proyecto que devuelve estado.");
+                    order["proyectoId"] = args[i];
+                    break;
                 case "--proyecto":
                 case "--carpeta":
                     if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-')) throw new UsageException($"Falta la ruta de {arg}.");
@@ -405,14 +352,15 @@ internal static class AgentCli
             }
         }
 
-        if (!cli || (list && (batch || keepGoing || pid is not null || order.Count != 0)) ||
+        if (mcp ? cli || list || batch || keepGoing || order.Count != 0 :
+            !cli || (list && (batch || keepGoing || pid is not null || order.Count != 0)) ||
             (batch && order.Count != 0) || (!batch && keepGoing) || (!batch && !list && !order.ContainsKey("orden")))
         {
             throw new UsageException(!cli || batch || list || keepGoing ? "Esas opciones no van juntas." : "Falta la orden.");
         }
 
         if ((project is not null || folders.Count > 0) && (pid is not null || list)) throw new UsageException("--proyecto y --carpeta trabajan sin Rodaje abierto: no van con --instancia ni --instancias.");
-        return new(batch, list, keepGoing, pid, order, project, folders);
+        return new(batch, list, keepGoing, pid, order.Count == 0 ? null : order, project, folders, mcp);
     }
 
     private static JsonObject ParseOrder(string text)
@@ -429,7 +377,7 @@ internal static class AgentCli
         {
             bool valid = property.Name switch
             {
-                "orden" => property.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.Value.GetString()),
+                "orden" or "proyectoId" => property.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.Value.GetString()),
                 "args" => property.Value.ValueKind == JsonValueKind.Object,
                 "simular" or "confirmar" => property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 _ => false,
@@ -487,11 +435,11 @@ internal static class AgentCli
     }
 
     private sealed record Instance(int Pid, int ApiVersion, string Pipe, string Token);
-    internal sealed record Options(bool Batch, bool List, bool Continue, int? Pid, JsonObject? Order, string? Project, IReadOnlyList<string> Folders)
+    internal sealed record Options(bool Batch, bool List, bool Continue, int? Pid, JsonObject? Order, string? Project, IReadOnlyList<string> Folders, bool Mcp = false)
     {
         public bool InBackground => Project is not null || Folders.Count > 0;
     }
     internal sealed record BackgroundRun(Options Options, TextReader Input, TextWriter Output, TextWriter Error);
-    private sealed class UsageException(string message = "") : Exception(message);
+    internal sealed class UsageException(string message = "") : Exception(message);
     private sealed class ClientException : Exception;
 }

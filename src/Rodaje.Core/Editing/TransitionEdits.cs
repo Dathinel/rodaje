@@ -45,8 +45,8 @@ public static class TransitionEdits
             To = next.Id,
             Duration = length,
         };
-        int at = track.Transitions.FindIndex(t => track.Clips.FindIndex(c => c.Id == t.From) > index);
-        track.Transitions.Insert(at < 0 ? track.Transitions.Count : at, transition);
+        // EnsureValid reconcilia y ordena todas las transiciones por corte.
+        track.Transitions.Add(transition);
         ctx.EnsureValid();
         return transition.Id;
     }
@@ -71,20 +71,53 @@ public static class TransitionEdits
     /// </summary>
     public static void SetDurations(EditContext ctx, IReadOnlyCollection<string> transitionIds, Time duration)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(transitionIds);
         EnsurePositive(duration);
-        var chosen = transitionIds.Select(id => Editable(ctx, id)).ToList();
-        foreach (Track track in chosen.Select(c => c.Track).Distinct())
+
+        // Primero comprobar el lote completo, incluso las pistas bloqueadas. Ningún cambio hasta que todo sea editable.
+        var owners = new Dictionary<string, Track>(StringComparer.Ordinal);
+        foreach (Track track in ctx.Sequence.AllTracks)
         {
+            foreach (TransitionInstance transition in track.Transitions)
+            {
+                owners.TryAdd(transition.Id, track);
+            }
+        }
+
+        var affected = new HashSet<Track>();
+        var chosen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in transitionIds)
+        {
+            ArgumentNullException.ThrowIfNull(id);
+            if (!owners.TryGetValue(id, out Track? track))
+            {
+                throw new EditException($"La transición «{id}» ya no está en la secuencia.");
+            }
+
+            EditContext.EnsureUnlocked(track);
+            affected.Add(track);
+            chosen.Add(id);
+        }
+
+        foreach (Track track in affected)
+        {
+            var clips = track.Clips.ToDictionary(c => c.Id, StringComparer.Ordinal);
+            var entering = track.Transitions.ToDictionary(t => t.To, StringComparer.Ordinal);
+            var leaving = track.Transitions.ToDictionary(t => t.From, StringComparer.Ordinal);
+            List<TransitionInstance> selected = track.Transitions.FindAll(t => chosen.Contains(t.Id));
+
             // Primero se achican todas, así cada una ve a sus vecinas ya con la duración nueva si es menor.
-            foreach (TransitionInstance transition in track.Transitions.Where(t => chosen.Exists(c => c.Transition == t)))
+            foreach (TransitionInstance transition in selected)
             {
                 transition.Duration = Time.Min(transition.Duration, duration);
             }
 
-            foreach (TransitionInstance transition in track.Transitions.Where(t => chosen.Exists(c => c.Transition == t)))
+            foreach (TransitionInstance transition in selected)
             {
-                transition.Duration = Time.Max(Time.FromTicks(1), Time.Min(duration, TransitionOps.MaxDuration(track, transition)));
+                Time max = TransitionOps.MaxDuration(transition, clips.GetValueOrDefault(transition.From), clips.GetValueOrDefault(transition.To),
+                    entering.GetValueOrDefault(transition.From), leaving.GetValueOrDefault(transition.To));
+                transition.Duration = Time.Max(Time.FromTicks(1), Time.Min(duration, max));
             }
         }
 

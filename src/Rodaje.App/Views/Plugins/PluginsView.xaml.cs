@@ -9,8 +9,10 @@ using Rodaje.App.Services.Crashes;
 using Rodaje.App.Services.Packages;
 using Rodaje.App.Services.Settings;
 using Rodaje.App.Shell;
+using Rodaje.App.Views.Inspector;
 using Rodaje.App.Views.Plugins.Logic;
 using Rodaje.Packages;
+using Rodaje.Packages.Download;
 
 namespace Rodaje.App.Views.Plugins;
 
@@ -33,6 +35,11 @@ internal sealed partial class PluginsView : UserControl, IEditorView
     public PluginsView()
     {
         InitializeComponent();
+        PluginQuery.TextChanged += (_, _) => ApplyFilters(true);
+        StatusFilter.SelectionChanged += (_, _) => DispatcherQueue.RunAfterEvent(() => ApplyFilters(true));
+        CommunityQuery.TextChanged += (_, _) => FilterCommunity();
+        CommunityList.SelectionChanged += (_, _) => ShowCommunityDetails();
+        CommunityItems.SelectionChanged += (_, _) => ShowCommunitySample();
     }
 
     public ObservableCollection<PluginRow> ContentPackages { get; } = [];
@@ -150,9 +157,81 @@ internal sealed partial class PluginsView : UserControl, IEditorView
             Problems.Add(new ProblemRow(problem));
         }
 
-        ContentEmptyState.Visibility = ContentPackages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ModulesEmptyState.Visibility = Modules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyFilters(false);
+        if (CommunityPanel.Visibility == Visibility.Visible) FilterCommunity();
         ProblemsPanel.Visibility = Problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyFilters(bool resetScroll)
+    {
+        var filter = (PluginFilter)Math.Max(0, StatusFilter.SelectedIndex);
+        string[] words = PluginGuide.Words(PluginQuery.Text);
+        bool active = words.Length > 0 || filter != PluginFilter.All;
+        int content = ContentPackages.Count(row => row.ApplyFilter(filter, words));
+        int modules = Modules.Count(row => row.ApplyFilter(filter, words));
+        ResultCount.Text = $"{content + modules} de {ContentPackages.Count + Modules.Count}";
+        ClearFilter.IsEnabled = active || PluginQuery.Text.Length > 0;
+        NoResults.Visibility = active && content + modules == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ContentHeader.Visibility = !active || content > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ModuleIntro.Visibility = ModuleHeader.Visibility = !active || modules > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ContentEmptyState.Visibility = ContentPackages.Count == 0 && !active ? Visibility.Visible : Visibility.Collapsed;
+        ModulesEmptyState.Visibility = Modules.Count == 0 && !active ? Visibility.Visible : Visibility.Collapsed;
+        if (resetScroll) PluginScroll.ChangeView(null, 0, null, true);
+    }
+
+    private void OnClearFilter(object sender, RoutedEventArgs e)
+    {
+        PluginQuery.Text = "";
+        StatusFilter.SelectedIndex = 0;
+        PluginQuery.Focus(FocusState.Programmatic);
+    }
+
+    private void OnDetailsClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is PluginRow row)
+            UiTask.Run(ShowDetailsAsync(row));
+    }
+
+    internal async Task ShowDetailsAsync(PluginRow row)
+    {
+        if (row.Entry.Installed is not { } installed || XamlRoot is null || DialogGate.IsOpen) return;
+        PackageManifest manifest = installed.Manifest;
+        IReadOnlyList<ModuleModel> models = manifest.Module is not null && installed.Origin == PackageOrigin.Installed
+            ? await Task.Run(() => ModuleModels.Read(Path.Combine(installed.Directory, PackageManifest.FileName)))
+            : [];
+        if (XamlRoot is null || DialogGate.IsOpen || _services is null) return;
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(new TextBlock { Text = $"{manifest.Author} · {manifest.License} · v{manifest.Version}", TextWrapping = TextWrapping.Wrap });
+        if (row.Guide.Location.Length > 0)
+            content.Children.Add(new TextBlock { Text = row.Guide.Location, TextWrapping = TextWrapping.Wrap });
+        string lines = manifest.Module is { } module
+            ? string.Join("\n", module.Functions)
+            : string.Join("\n", manifest.Items.Select(item => item.Name));
+        if (models.Count > 0)
+        {
+            lines += "\n\nModelos\n" + string.Join("\n", models.Select(m => $"{m.Id} · {PackageService.FormatSize(m.Size)}"));
+            lines += "\n\nSe comprobará la huella SHA-256 de cada modelo. Si falta alguno o está dañado, se buscará otra copia local antes de descargarlo.";
+            if (!row.CanUninstallNow) lines += "\nCierra las otras ventanas de Rodaje para reparar modelos.";
+        }
+        content.Children.Add(new ScrollViewer
+        {
+            MaxHeight = Math.Clamp(XamlRoot.Size.Height - 340, 90, 360),
+            Content = new TextBlock { Text = lines, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap },
+        });
+        var dialog = new ContentDialog { Title = row.Name, XamlRoot = XamlRoot, Content = content, CloseButtonText = "Cerrar" };
+        if (models.Count > 0 && !row.Download.IsActive && row.CanUninstallNow)
+            dialog.PrimaryButtonText = "Verificar y reparar";
+        if (await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary && !row.Download.IsActive
+            && _services is { } services && models.Count > 0)
+        {
+            if (services.Packages.ActiveInstances() > 1)
+            {
+                services.Session.Notify(NotificationSeverity.Informational, "Modelos en uso", "Cierra las otras ventanas de Rodaje para reparar modelos.");
+                return;
+            }
+            if (services.Packages.Installed.Find(installed.Id)?.Manifest.Version == manifest.Version)
+                await DownloadModelsAsync(row);
+        }
     }
 
     private void UpdateInstancesNote()
@@ -199,7 +278,8 @@ internal sealed partial class PluginsView : UserControl, IEditorView
 
         if (row.NeedsModels)
         {
-            await DownloadModelsAsync(row);
+            if (row.Entry.IsBundledTranslator) await OnInstallFileClickAsync(sender, e);
+            else await DownloadModelsAsync(row);
             return;
         }
 
@@ -247,11 +327,11 @@ internal sealed partial class PluginsView : UserControl, IEditorView
         }
         catch (OperationCanceledException)
         {
-            _services!.Session.Notify(NotificationSeverity.Informational, $"Descarga de los modelos de «{row.Name}» en pausa", "Lo descargado se guardó; «Bajar modelos» sigue desde ahí.");
+            _services!.Session.Notify(NotificationSeverity.Informational, $"Proceso de modelos de «{row.Name}» en pausa", "Puedes reanudarlo desde «Ver funciones».");
         }
         catch (Exception ex)
         {
-            _services!.Session.Notify(NotificationSeverity.Error, $"No se bajaron los modelos de «{row.Name}»", ex.Message);
+            _services!.Session.Notify(NotificationSeverity.Error, $"No se pudieron preparar los modelos de «{row.Name}»", ex.Message);
         }
         finally
         {

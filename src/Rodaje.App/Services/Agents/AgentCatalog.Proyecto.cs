@@ -30,7 +30,9 @@ internal static partial class AgentCatalog
             Completed(await ctx.Session.NewProjectAsync(), "No se pudo crear el proyecto.");
             if (name is not null)
             {
-                Completed(ctx.Session.ExecuteForResult(new RenameProjectCommand(name)));
+                var step = new RenameProjectCommand(name);
+                Completed(ctx.Session.ExecuteForResult(step));
+                ctx.OwnStep?.Invoke(step);
             }
 
             return new JsonObject { ["proyecto"] = ProjectInfo(ctx) };
@@ -45,7 +47,18 @@ internal static partial class AgentCatalog
             string path = ctx.Paths.Authorize(Text(args, "ruta"));
             ct.ThrowIfCancellationRequested();
             CanReplaceProject(ctx.Session);
-            Completed(await ctx.Session.OpenProjectAsync(path, project => AuthorizeProjectPaths(project, ctx.Paths)), "No se pudo abrir el proyecto.");
+            var original = ctx.Session.Project;
+            Completed(await ctx.Session.OpenProjectAsync(path, project =>
+            {
+                // Durante la lectura se puede editar, abrir una sala o cancelar la orden.
+                ct.ThrowIfCancellationRequested();
+                AgentDispatcher.EnsureWritable(ctx.Session);
+                if (!ReferenceEquals(original, ctx.Session.Project))
+                    throw new AgentException(AgentErrorCodes.ProjectChanged, "El proyecto abierto cambió durante la lectura.");
+                CanReplaceProject(ctx.Session);
+                AuthorizeProjectPaths(project, ctx.Paths);
+                ct.ThrowIfCancellationRequested();
+            }), "No se pudo abrir el proyecto.");
             return new JsonObject { ["proyecto"] = ProjectInfo(ctx) };
         },
     };

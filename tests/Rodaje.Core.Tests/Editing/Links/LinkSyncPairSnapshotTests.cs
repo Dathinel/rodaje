@@ -33,6 +33,19 @@ public sealed class LinkSyncPairSnapshotTests
     }
 
     [Fact]
+    public void El_desfase_solo_compara_parejas_del_mismo_medio_aun_en_enlaces_multiples()
+    {
+        Clip video = Plain("video", 10, 0), audio = Plain("audio", 15, 0);
+        Clip extra = Plain("extra", 12, 0), other = Plain("otro", 11, 0);
+        extra.MediaId = other.MediaId = "externo";
+        Assert.Empty(LinkSync.Find(Of(video)));
+        Assert.Empty(LinkSync.Find(Of(video, extra)));
+        var pair = new SyncOffset(audio.Id, video.Id, F(5));
+        Assert.Equal(pair, Assert.Single(LinkSync.Find(Of(video, audio))));
+        Assert.Equal([pair, new SyncOffset(other.Id, extra.Id, -F(1))], LinkSync.Find(Of(video, extra, other, audio)));
+    }
+
+    [Fact]
     public void Un_desfase_nuevo_del_tamano_de_otro_par_se_rechaza()
     {
         // B y C van 5 cuadros por delante de A (y en sincronía entre ellos). C pasa a 5 por detrás: contra A sigue

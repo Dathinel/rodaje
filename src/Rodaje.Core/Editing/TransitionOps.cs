@@ -32,13 +32,20 @@ public static class TransitionOps
         ArgumentNullException.ThrowIfNull(transition);
         Clip? from = track.Clips.Find(c => c.Id == transition.From);
         Clip? to = track.Clips.Find(c => c.Id == transition.To);
+        return MaxDuration(transition, from, to, track.TransitionTo(transition.From), track.TransitionFrom(transition.To), alignment);
+    }
+
+    /// <summary>La misma regla con los vecinos ya encontrados, para cambiar varias duraciones de una vez.</summary>
+    internal static Time MaxDuration(TransitionInstance transition, Clip? from, Clip? to, TransitionInstance? entering,
+        TransitionInstance? leaving, TransitionAlignment? alignment = null)
+    {
         if (from is null || to is null)
         {
             return transition.Duration;
         }
 
-        Time roomBefore = from.Duration - (track.TransitionTo(from.Id) is { } entering && entering != transition ? entering.After : Time.Zero);
-        Time roomAfter = to.Duration - (track.TransitionFrom(to.Id) is { } leaving && leaving != transition ? leaving.Before : Time.Zero);
+        Time roomBefore = from.Duration - (entering is not null && entering != transition ? entering.After : Time.Zero);
+        Time roomAfter = to.Duration - (leaving is not null && leaving != transition ? leaving.Before : Time.Zero);
         return Limit(alignment ?? transition.Alignment, from, to, roomBefore, roomAfter);
     }
 

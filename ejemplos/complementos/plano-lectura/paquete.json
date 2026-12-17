@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "id": "plano-lectura",
+  "version": "1.0.0",
+  "kind": "content",
+  "name": "Plano · Lectura",
+  "description": "Seis estilos de alto contraste para subtítulos, voces, aperturas y rótulos, con fondos opacos y sin animaciones de entrada o salida.",
+  "author": "Ejemplos de Rodaje",
+  "license": "CC0-1.0",
+  "apps": [
+    "rodaje"
+  ],
+  "items": [
+    {
+      "id": "subtitulo-noche",
+      "kind": "text-style",
+      "name": "Subtítulo · Noche",
+      "file": "elementos/subtitulo-noche.json",
+      "description": "Texto claro sobre azul tinta para entrevistas en exteriores y escenas de luz cambiante."
+    },
+    {
+      "id": "subtitulo-dia",
+      "kind": "text-style",
+      "name": "Subtítulo · Día",
+      "file": "elementos/subtitulo-dia.json",
+      "description": "Texto azul oscuro sobre papel para escenas nocturnas o grabaciones de pantalla."
+    },
+    {
+      "id": "voz-menta",
+      "kind": "text-style",
+      "name": "Voz · Menta",
+      "file": "elementos/voz-menta.json",
+      "description": "Para la primera voz de una entrevista. Con tiempos por palabra, resalta la palabra activa en menta."
+    },
+    {
+      "id": "voz-ambar",
+      "kind": "text-style",
+      "name": "Voz · Ámbar",
+      "file": "elementos/voz-ambar.json",
+      "description": "Para la segunda voz. Con tiempos por palabra, marca la palabra activa en ámbar."
+    },
+    {
+      "id": "apertura-lima",
+      "kind": "text-style",
+      "name": "Apertura · Lima",
+      "file": "elementos/apertura-lima.json",
+      "description": "Titular corto en dos líneas para una portada vertical o cuadrada."
+    },
+    {
+      "id": "rotulo-tinta",
+      "kind": "text-style",
+      "name": "Rótulo · Tinta",
+      "file": "elementos/rotulo-tinta.json",
+      "description": "Nombre y oficio a la izquierda sobre una placa azul. Reserva dos líneas en la franja del rótulo."
+    }
+  ]
+}
