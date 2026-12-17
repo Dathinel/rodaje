@@ -107,6 +107,39 @@ public sealed class MontagePlannerTests
     }
 
     [Fact]
+    public void SiLaPuntuacionSeRetrasaUnPocoElResumenCortaAntesDeLaVozSiguiente()
+    {
+        var signal = Signals(18) with
+        {
+            Speech = [new(0, 9.45), new(9.84, 14)],
+            Transcript = [new(S(0), S(14), "Uno. Dos.", [new(S(0), S(10), "Uno."), new(S(10), S(14), "Dos.")])],
+        };
+        var cuts = new List<MontageCut> { new(signal, 0, 10, 1, "Voz") { PeakTime = 5 } };
+        MontageDialogue.AlignHighlights(cuts, 10);
+        Assert.InRange(cuts[0].End, 9.46, 9.83);
+        Assert.Equal("Uno.", MontagePlanner.Excerpt(cuts[0]));
+    }
+
+    [Fact]
+    public void ViajesPermiteRellenarYSuavizaElMotorSinAmplificarElViento()
+    {
+        var input = Signals(8) with { Sound = [.. Enumerable.Repeat(-44d, 16), .. Enumerable.Repeat(-19d, 16)] };
+        var project = Build(input.Source.Media);
+        var original = project.Sequences[0];
+        (original.Width, original.Height) = (1080, 1920);
+        Sequence Draft(bool fill) => MontageBuilder.Build(project, original, new(Preset(MontageStyle.Travel), 15, 1, false, fill, false),
+            [new(input, 0, 4, 1, "Valle"), new(input, 4, 8, 1, "Lancha")], [], CancellationToken.None);
+        var result = Draft(true);
+        Assert.Empty(ModelValidator.Validate(new Project { Id = "viaje", Media = project.Media, Sequences = [result] }));
+        Assert.All(result.VideoTracks[0].Clips, c => Assert.True(Assert.Single(c.Effects).Parameters[BuiltInEffects.TransformParameters.Scale].Value > 3));
+        Assert.All(Draft(false).VideoTracks[0].Clips, c => Assert.Empty(c.Effects));
+        var sound = result.AudioTracks[0].Clips;
+        Assert.Equal(0, sound[0].Effects[0].Parameters[BuiltInEffects.AudioParameters.GainDb].Value);
+        Assert.Equal(-7, sound[1].Effects[0].Parameters[BuiltInEffects.AudioParameters.GainDb].Value);
+        Assert.Equal(0.14, sound[1].Effects[0].Parameters[BuiltInEffects.AudioParameters.FadeIn].Value);
+    }
+
+    [Fact]
     public void UnaJugadaConUnaInterrupcionMuyCortaSeVeSeguida()
     {
         var signal = Signals() with { Speech = [] };

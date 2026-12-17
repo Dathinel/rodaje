@@ -27,6 +27,8 @@ El **ritmo** modifica el margen de las pausas o la longitud de los planos. La du
 
 En vertical puedes **seguir rostros**, **rellenar desde el centro** o **encajar sin recortar**. Si quieres conservar toda la interfaz de un juego, usa la última opción. Con Visión, los planos sin rostro claro conservan el recorte central. Para volver a seguir al mismo sujeto en varios clips, usa el [reencuadre entre planos](seguimiento.md).
 
+En **Viajes y recuerdos** y en los apoyos de **Voz en off**, puedes desactivar **Rellenar el cuadro al mezclar formatos** si prefieres conservar los bordes originales. El recorte se puede modificar en cada plano. Viajes añade fundidos breves al sonido y reduce los ambientes demasiado fuertes. Puedes ajustar la ganancia y los fundidos de cada clip.
+
 ## Cómo conservar el contexto
 
 En **Humor** o **TikTok · Reels · Shorts**, con una sola toma transcrita y un objetivo de 15 a 60 segundos, Rodaje intenta conservar un pasaje con principio y final. En humor deja margen para escuchar al público. Si faltan frases completas o hay poca voz, se guía por los cambios de actividad. Al probar otro estilo se mantienen el material compatible y las preferencias que elegiste para duración y subtítulos.

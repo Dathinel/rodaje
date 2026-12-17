@@ -77,6 +77,8 @@ internal static class MontageDialog
         AutomationProperties.SetAutomationId(raise, "MontageRaiseCaptions");
         captions.Checked += (_, _) => raise.Visibility = Visibility.Visible;
         captions.Unchecked += (_, _) => raise.Visibility = Visibility.Collapsed;
+        var fill = new CheckBox { Content = "Rellenar el cuadro al mezclar formatos · recorte central", IsChecked = true };
+        config.Children.Add(fill);
         config.Children.Add(captions);
         config.Children.Add(raise);
         config.Children.Add(languageModel);
@@ -151,6 +153,7 @@ internal static class MontageDialog
             length.Visibility = preset.TargetSeconds == 0 ? Visibility.Collapsed : Visibility.Visible;
             review.Visibility = voice ? Visibility.Collapsed : Visibility.Visible;
             framing.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+            fill.Visibility = voice || preset.Style == MontageStyle.Travel ? Visibility.Visible : Visibility.Collapsed;
             languageModel.Visibility = preset.Ranked && canRank && canTranscribe ? Visibility.Visible : Visibility.Collapsed;
             captions.IsChecked = canTranscribe && preset.Style != MontageStyle.Travel
                 && (preferredCaptions ?? (vertical || preset.Style == MontageStyle.Comedy));
@@ -230,7 +233,8 @@ internal static class MontageDialog
                 {
                     options = new MontageOptions(Preset(), lengths[Math.Max(0, length.SelectedIndex)],
                         pace.SelectedIndex switch { 0 => 0.75, 2 => 1.35, _ => 1 },
-                        captions.IsChecked == true, framing.SelectedIndex != 1, languageModel.IsChecked == true)
+                        captions.IsChecked == true, Preset().Style == MontageStyle.Short ? framing.SelectedIndex != 1 : fill.IsChecked == true,
+                        languageModel.IsChecked == true)
                     {
                         RaiseCaptions = raise.IsChecked == true,
                     };

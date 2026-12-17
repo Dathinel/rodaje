@@ -60,21 +60,15 @@ internal static class MontageBuilder
             {
                 Clip clip = MakeClip();
                 video.Clips.Add(clip);
-                if (vertical && options.Fill && media.Width > 0 && media.Height > 0)
-                {
-                    double ratio = (double)media.Width * sequence.Height / (media.Height * (double)sequence.Width);
-                    double scale = Math.Min(100, Math.Max(ratio, 1 / ratio));
-                    clip.Effects.Add(new EffectInstance
-                    {
-                        Id = ids.NewId("effect"), Type = BuiltInEffects.Transform,
-                        Parameters = { [BuiltInEffects.TransformParameters.Scale] = new Parameter { Value = scale } },
-                    });
-                }
+                if (options.Fill && (vertical || options.Preset.Style == MontageStyle.Travel))
+                    FillFrame(clip, media, sequence);
             }
 
             if (media.HasAudio)
             {
-                audio.Clips.Add(MakeClip());
+                var sound = MakeClip();
+                if (options.Preset.Style == MontageStyle.Travel) SoftenAmbience(sound, cut);
+                audio.Clips.Add(sound);
             }
 
             if (options.Captions)
@@ -96,6 +90,11 @@ internal static class MontageBuilder
         if (narration)
         {
             Cover(video, cuts[0].Input, support, windows, options.Pace, sequence.FrameRate, cursor, token);
+            if (options.Fill)
+            {
+                var byId = support.DistinctBy(s => s.Media.Id).ToDictionary(s => s.Media.Id, s => s.Media);
+                foreach (Clip shot in video.Clips) FillFrame(shot, byId[shot.MediaId], sequence);
+            }
         }
 
         if (captions.Count > 0)
@@ -127,6 +126,46 @@ internal static class MontageBuilder
         }
 
         return sequence;
+    }
+
+    private static void FillFrame(Clip clip, MediaRef media, Sequence sequence)
+    {
+        if (media.Width <= 0 || media.Height <= 0) return;
+        double ratio = (double)media.Width * sequence.Height / (media.Height * (double)sequence.Width);
+        double scale = Math.Min(100, Math.Max(ratio, 1 / ratio));
+        if (scale <= 1.001) return;
+        clip.Effects.Add(new EffectInstance
+        {
+            Id = GuidIdGenerator.Instance.NewId("effect"), Type = BuiltInEffects.Transform,
+            Parameters = { [BuiltInEffects.TransformParameters.Scale] = new Parameter { Value = scale } },
+        });
+    }
+
+    // Los sonidos de ambiente de tomas independientes pueden tener niveles muy distintos.
+    // Atenuar ambientes fuertes sin amplificar el ruido de otros planos ni tocar la voz en off.
+    private static void SoftenAmbience(Clip clip, MontageCut cut)
+    {
+        var sound = cut.Input.Sound;
+        int start = Math.Max(0, (int)(cut.Start / MontagePlanner.SoundStep));
+        int end = Math.Min(sound.Count, (int)Math.Ceiling(cut.End / MontagePlanner.SoundStep));
+        double gain = 0;
+        if (end > start)
+        {
+            var levels = sound.Skip(start).Take(end - start).Order().ToArray();
+            gain = Math.Clamp(-26 - levels[levels.Length / 2], -10, 0);
+        }
+
+        double fade = Math.Min(0.14, clip.Duration.ToSeconds() / 4);
+        clip.Effects.Add(new EffectInstance
+        {
+            Id = GuidIdGenerator.Instance.NewId("effect"), Type = BuiltInEffects.Audio,
+            Parameters =
+            {
+                [BuiltInEffects.AudioParameters.GainDb] = new Parameter { Value = gain },
+                [BuiltInEffects.AudioParameters.FadeIn] = new Parameter { Value = fade },
+                [BuiltInEffects.AudioParameters.FadeOut] = new Parameter { Value = fade },
+            },
+        });
     }
 
     // El orden de un Short puede saltar hacia atrás. Un índice por lista permite buscar el primer

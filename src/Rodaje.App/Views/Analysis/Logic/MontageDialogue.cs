@@ -134,6 +134,20 @@ internal static class MontageDialogue
                 start = inside;
             if (end - start > allowed && earlierEnd is double stop) end = stop;
             if (end - start < cut.Length * 0.55 || end - start > allowed + 1e-6) continue;
+            // Whisper puede colocar el punto tras el comienzo audible de la frase siguiente.
+            // Aprovechar una pausa comprobada sin tocar el cuerpo de la última palabra.
+            if (end < cut.Input.Source.Seconds && (i + 1 == sorted.Count || max - end > 0.5))
+            {
+                var speech = cut.Input.Speech;
+                for (int k = 1; k < speech.Count && speech[k].Start <= end; k++)
+                {
+                    double next = speech[k].Start, priorEnd = speech[k - 1].End;
+                    if (end - next > 0.28 || next - priorEnd < 0.22 || next - 0.1 <= peak) continue;
+                    end = next - 0.1;
+                    break;
+                }
+            }
+
             double change = end - start - cut.Length;
             sorted[i] = cut with { Start = start, End = end };
             total += change;
