@@ -110,7 +110,11 @@ internal sealed partial class TitleBar
             ContentDialogResult? result = await DialogGate.ShowAsync(dialog);
             generation++;
             ready = false;
-            if (result == ContentDialogResult.Primary && source.SelectedIndex >= 0 && StillOpen())
+            if (result == ContentDialogResult.Primary && source.SelectedIndex >= 0 && !StillOpen())
+            {
+                session.Notify(NotificationSeverity.Warning, "Versiones del montaje", "El proyecto cambió o está ocupado. No se restauró la copia; vuelve a intentarlo.");
+            }
+            else if (result == ContentDialogResult.Primary && source.SelectedIndex >= 0)
             {
                 ProjectVersion selected = versions[source.SelectedIndex];
                 string copy = await Task.Run(() => store.RestoreCopy(selected));

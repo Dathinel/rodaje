@@ -63,7 +63,8 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
             {
                 lock (_sync)
                 {
-                    if (_pending.TryGetValue(cancelled.ToJsonString(), out var source)) source.Cancel();
+                    // Se quita ya: una llamada cancelada en cola no debe ocupar sitio hasta que acabe la anterior.
+                    if (_pending.Remove(cancelled.ToJsonString(), out var source)) source.Cancel();
                 }
             }
             return;
@@ -195,6 +196,8 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
 
                 lock (_sync)
                 {
+                    // Antes de responder: el cliente puede reutilizar el id en cuanto lea la respuesta.
+                    Forget();
                     if (stop.IsCancellationRequested) return;
                     if (result is null) Error(id, -32603, "Fallo interno. Consulta estado antes de repetir la orden.");
                     else Result(id, result, modern);
@@ -202,8 +205,14 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
             }
             finally
             {
-                lock (_sync) _pending.Remove(key);
+                lock (_sync) Forget();
                 stop.Dispose();
+            }
+
+            // Solo la entrada propia: con el id ya libre, otra llamada pudo ocuparlo.
+            void Forget()
+            {
+                if (_pending.TryGetValue(key, out var current) && current == stop) _pending.Remove(key);
             }
         }
     }

@@ -8,6 +8,11 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+### Corregido
+
+- MCP: una llamada cancelada mientras espera turno ya no ocupa sitio en la cola, y el id de una llamada se puede reutilizar en cuanto llega su respuesta.
+- Versiones del montaje: si el proyecto cambia mientras el diálogo está abierto, «Restaurar como copia» avisa en vez de cerrarse sin hacer nada.
+
 ## [1.0.7] - 2026-12-17
 
 ### Añadido
