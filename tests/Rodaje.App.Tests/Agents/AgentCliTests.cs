@@ -221,6 +221,8 @@ public sealed class AgentCliTests : IDisposable
     public void Mcp_por_la_puerta_real_simula_edita_y_deshace_sin_exponer_el_token() => UiThread.Run(async () =>
     {
         using TempDirectory data = new();
+        // Fuera de las carpetas autorizadas, pero en una temporal: si la autorización fallara, no quedaría nada en C:\.
+        using TempDirectory outside = new();
         await using AgentGate gate = Open(data.Path);
         string stream = """
             {"jsonrpc":"2.0","id":"inicio","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}
@@ -232,8 +234,8 @@ public sealed class AgentCliTests : IDisposable
             {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"estado"}}
             {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"deshacer"}}
             {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"estado"}}
-            {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"proyecto_guardar","arguments":{"ruta":"C:/ejemplo.rodaje"}}}
-            """.Replace("TOKEN", gate.Token, StringComparison.Ordinal);
+            {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"proyecto_guardar","arguments":{"ruta":"FUERA"}}}
+            """.Replace("TOKEN", gate.Token, StringComparison.Ordinal).Replace("FUERA", outside.Path.Replace('\\', '/') + "/ejemplo.rodaje", StringComparison.Ordinal);
         var result = await Run(data.Path, ["--mcp", "--instancia", _identity.Id.ToString(CultureInfo.InvariantCulture)], stream, gate.Token);
         Assert.Equal(0, result.Code);
         Assert.Equal(9, result.Lines.Length);

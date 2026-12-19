@@ -256,4 +256,27 @@ public sealed class AgentMcpTests
         Assert.Equal(2, lines.Length);
         Assert.Equal("eco", (string?)JsonNode.Parse(lines[1])?["id"]);
     }
+
+    [Fact]
+    public async Task Las_llamadas_canceladas_en_cola_no_ocupan_sitio()
+    {
+        static string Cancel(int id) => """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":""" + id + "}}";
+        // La 1 se queda corriendo; las 2 a 16 llenan la cola y se cancelan antes de que llegue la 17.
+        string[] stream = [Init, .. Enumerable.Range(1, 16).Select(i => Call(i, "estado")), .. Enumerable.Range(2, 15).Select(Cancel), Call(17, "estado"), Cancel(1)];
+        using StringWriter output = new();
+        using StringReader input = new(string.Join('\n', stream));
+        int count = 0;
+        int code = await AgentMcp.RunAsync(input, output, async (_, ct) =>
+        {
+            if (Interlocked.Increment(ref count) == 1) await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return new JsonObject();
+        }, false).WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(0, code);
+        Assert.Equal(2, count);
+        string[] lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        JsonNode last = JsonNode.Parse(lines[1])!;
+        Assert.Equal(17, (int)last["id"]!);
+        Assert.Null(last["error"]);
+    }
 }
