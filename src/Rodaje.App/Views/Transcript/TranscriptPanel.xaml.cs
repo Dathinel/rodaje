@@ -357,7 +357,12 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
         UpdateSummary();
     }
 
-    private void UpdateSummary() => SummaryText.Text = $"{Model.Document.Words.Count} palabras · {Model.SelectionCount} seleccionadas · {Model.Matches.Count} resultados";
+    private void UpdateSummary()
+    {
+        int words = Model.Document.Words.Count, selected = Model.SelectionCount, matches = Model.Matches.Count;
+        SummaryText.Text = $"{words} palabra{S(words)} · {selected} seleccionada{S(selected)} · {matches} resultado{S(matches)}";
+        static string S(int count) => count == 1 ? "" : "s";
+    }
 
     private void FollowCursor()
     {

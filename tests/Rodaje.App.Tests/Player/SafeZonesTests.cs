@@ -9,6 +9,24 @@ namespace Rodaje.App.Tests.Player;
 public class SafeZonesTests
 {
     [Fact]
+    public void LasEtiquetasDeEsquinaNoSeEncimanNiSalenDeSuZona()
+    {
+        var taken = new List<(double Left, double Top, double Width, double Height)>();
+        // «Acción 93 %» y «Títulos 90 %»: esquinas a 3 px de distancia, la segunda baja bajo la primera.
+        Assert.Equal(20, SafeZoneLabels.Place(taken, 24, 20, 80, 16, 500));
+        Assert.Equal(36, SafeZoneLabels.Place(taken, 27, 23, 80, 16, 500));
+        // Una tercera pisa las dos (aunque la lista no esté en orden de altura) y queda debajo de ambas.
+        taken.Reverse();
+        Assert.Equal(52, SafeZoneLabels.Place(taken, 30, 26, 80, 16, 500));
+        // Lejos de las demás no se mueve; si al bajar no cabe en su zona, no se pone.
+        Assert.Equal(20, SafeZoneLabels.Place(taken, 300, 20, 80, 16, 500));
+        Assert.Null(SafeZoneLabels.Place(taken, 24, 20, 80, 16, 60));
+        // En su sitio va siempre, aunque la zona sea más baja que el texto.
+        Assert.Equal(20, SafeZoneLabels.Place(taken, 600, 20, 80, 16, 30));
+        Assert.Equal(5, taken.Count);
+    }
+
+    [Fact]
     public void LasDeFabricaSonDatosValidosConLosClasicosPrimero()
     {
         IReadOnlyList<SafeZoneChoice> builtIn = SafeZoneCatalog.BuiltIn;

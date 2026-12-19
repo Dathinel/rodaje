@@ -10,6 +10,7 @@ namespace Rodaje.App.Views.Inspector;
 internal sealed partial class InspectorView : UserControl, IEditorView
 {
     private bool _compactTabs;
+    private Services.EditorSession? _session;
 
     public InspectorView()
     {
@@ -41,6 +42,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             AppEffectContent.AttachSession(content, services.Session);
         }
 
+        _session = services.Session;
         PropertiesPanel.Attach(services);
         GraphPanel.Attach(services);
         TransitionPanel.ActiveChanged += (_, _) => OnTransitionActiveChanged();
@@ -63,16 +65,23 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ApplyTabs(services.Settings.Current.HiddenInspectorTabs, null);
     }
 
-    /// <summary>Muestra una pestaña (por ejemplo, desde el menú Ver).</summary>
     /// <summary>La pestaña Propiedades, para la autoprueba.</summary>
     internal Properties.PropertiesPanel Properties => PropertiesPanel;
 
+    /// <summary>Muestra una pestaña (por ejemplo, desde el menú Ver).</summary>
     public void Show(Tab tab)
     {
         if (tab is Tab.History or Tab.Jobs)
         {
             GlobalPanelRequested?.Invoke(this, tab);
             return;
+        }
+
+        // Sin transición elegida su pestaña está oculta: marcarla dejaba el panel en blanco y sin pestaña visible.
+        if (tab == Tab.Transition && !TransitionPanel.IsActive)
+        {
+            _session?.Notify(Services.NotificationSeverity.Informational, "Transición", "Elige una transición en la línea de tiempo para editarla aquí.");
+            tab = Tab.Properties;
         }
 
         if (TransitionPanel.IsActive && tab is not (Tab.Transition or Tab.History or Tab.Jobs))

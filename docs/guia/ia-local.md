@@ -36,9 +36,9 @@ Rodaje mira la GPU (VRAM propia y compartida, si es integrada), la RAM libre y l
 
 ## Dónde están
 
-- **Menú Herramientas:** Todo el conjunto de funciones de inteligencia artificial y automatización se encuentra organizado en submenús (*Audio*, *Imagen*, *Texto y voz* y *Calidad de la IA*): *Subtítulos automáticos...*, *Traducir pista...*, *Texto a voz...*, *Reducir ruido...*, *Bajar música bajo la voz...*, *Quitar silencios...*, *Detectar ritmo...*, *Quitar fondo...*, *Reencuadre automático...*, *Estabilizar...* y *Color automático*.
+- **Menú Herramientas:** Todo el conjunto de funciones de inteligencia artificial y automatización se encuentra organizado en submenús (*Audio*, *Imagen*, *Texto y voz* y *Calidad de la IA*): *Subtítulos automáticos…*, *Traducir pista…*, *Texto a voz…*, *Reducir ruido…*, *Bajar música bajo la voz…*, *Quitar silencios…*, *Detectar ritmo…*, *Quitar fondo…*, *Reencuadre automático…*, *Estabilizar…* y *Color automático*.
 - **Barra Herramientas rápida**, encima de la línea de tiempo: Botones de acceso directo con icono y estado (habilitado/atenuado según selección). Al ejecutarse, muestra el spinner animado de progreso (`LongActions`).
-- **Menú contextual del clip (clic derecho):** Acceso inmediato a las funciones aplicables al clip específico (por ejemplo, *Reducir ruido...* en clips de audio, o *Quitar fondo...* en video).
+- **Menú contextual del clip (clic derecho):** Acceso inmediato a las funciones aplicables al clip específico (por ejemplo, *Reducir ruido…* en clips de audio, o *Quitar fondo…* en video).
 - **Categoría Módulos de IA en la Biblioteca (riel izquierdo):** Muestra el estado de cada módulo, si está descargado, y permite administrarlos directamente.
 - **Preferencias (`Ctrl+,`):** En la pestaña *Rendimiento* puedes configurar proxies y calidad de la vista previa, mientras que la calidad de procesamiento de los modelos se gestiona desde **Herramientas › Calidad de la IA** (*Automática*, *Rápida* o *Máxima*).
 
@@ -78,7 +78,7 @@ Rodaje recuerda entre sesiones el idioma usado para transcribir, el destino de t
 
 **Reencuadre automático.** Formato «9:16 · vertical», «1:1 · cuadrado» o «4:5 · retrato»; «Seguir» rostros (YuNet) o personas de cuerpo entero (RT-DETRv2); «Suavidad». «Analizar» deja keyframes de posición y escala que siguen al sujeto y, si hace falta, cambia el formato de la secuencia.
 
-**Importar CinemaDNG.** Archivo › Importar CinemaDNG...: elige un `.dng` de la secuencia, «Balance de blancos» (el de la toma o luz de día), «Exposición» (±3 EV) y «Calidad del revelado» (alta o rápida). Se guarda una copia ProRes 422 HQ en medios generados y entra en la biblioteca; los DNG no cambian.
+**Importar CinemaDNG.** Archivo › Importar CinemaDNG…: elige un `.dng` de la secuencia, «Balance de blancos» (el de la toma o luz de día), «Exposición» (±3 EV) y «Calidad del revelado» (alta o rápida). Se guarda una copia ProRes 422 HQ en medios generados y entra en la biblioteca; los DNG no cambian.
 
 ## Si un módulo falla
 

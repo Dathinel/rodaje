@@ -149,7 +149,7 @@ En **Propiedades › Opacidad y mezcla**: Normal, Sumar, Multiplicar, Trama, Sup
 
 ## Estabilizar y funciones de IA (Acciones largas)
 
-- **Estabilizar:** Menú contextual del clip › **Estabilizar...** o **Herramientas › Imagen › Estabilizar...**. Analiza el movimiento y muestra el resultado («Temblor: A → B px por cuadro² (N % menos). Acercamiento: N %»). Ajusta la intensidad y decide si recorta el borde automáticamente. Pone el filtro Estabilizar al principio de la pila.
+- **Estabilizar:** Menú contextual del clip › **Estabilizar…** o **Herramientas › Imagen › Estabilizar…**. Analiza el movimiento y muestra el resultado («Temblor: A → B px por cuadro² (N % menos). Acercamiento: N %»). Ajusta la intensidad y decide si recorta el borde automáticamente. Pone el filtro Estabilizar al principio de la pila.
 - **Quitar fondo y Reencuadre automático:** Disponibles en **Herramientas › Imagen** y en el menú contextual de clips con video. Ambas operaciones se ejecutan mediante el sistema de **Acciones largas** (`LongActions`): muestran progreso continuo con indicador animado y botón de cancelación inmediata limpia, sin congelar la interfaz. El diálogo de **Reencuadre automático** muestra con anticipación las dimensiones de proyecto que resultarán del formato seleccionado antes de aplicar.
 
 ## Zonas seguras
@@ -160,4 +160,4 @@ Botón del visor: **Ninguno**, **Clásicos (acción y títulos)** (acción 93 %,
 
 ## Calidad de la vista previa
 
-En el botón del visor o en **Archivo › Preferencias...** (pestaña **Rendimiento**), **Calidad de la vista previa**: Automática, Completa, Mitad o Cuarto. En Automática, si la GPU no llega al reproducir, baja un escalón (la cabecera dice «Auto · ½») y vuelve a completa en pausa. En Preferencias se configura además **Proxies en la vista previa**: Automático, Siempre que haya o Nunca (originales), y «Generar proxies al importar videos pesados». Nada de esto afecta a la exportación.
+En el botón del visor o en **Archivo › Preferencias…** (pestaña **Rendimiento**), **Calidad de la vista previa**: Automática, Completa, Mitad o Cuarto. En Automática, si la GPU no llega al reproducir, baja un escalón (la cabecera dice «Auto · ½») y vuelve a completa en pausa. En Preferencias se configura además **Proxies en la vista previa**: Automático, Siempre que haya o Nunca (originales), y «Generar proxies al importar videos pesados». Nada de esto afecta a la exportación.

@@ -507,6 +507,7 @@ internal sealed partial class PreferencesView : UserControl
         fromTheme.Click += (_, _) => SetAccent(null);
         AccentPanel.Children.Add(fromTheme);
         UpdateAccentNote();
+        UpdateDepthAvailability();
 
         ScaleBox.SelectedIndex = Math.Max(0, Personalization.Scales.ToList().IndexOf(s.UiScale));
         TimelineFontBox.SelectedIndex = (int)s.TimelineFontSize;
@@ -559,6 +560,14 @@ internal sealed partial class PreferencesView : UserControl
         if (!_loading) ThemeResources.SetControlDepth(ControlDepthBox.IsChecked == true);
     }
 
+    // Con alto contraste el relieve no se pinta: la casilla activa no hacía nada al marcarla.
+    private void UpdateDepthAvailability()
+    {
+        bool applies = ControlLighting.Active(true, PreviewTheme(), ThemeResources.IsHighContrast);
+        ControlDepthBox.IsEnabled = applies;
+        ControlDepthBox.Content = applies ? "Relieve suave en los controles" : "Relieve suave en los controles (con alto contraste van planos)";
+    }
+
     private void SetAccent(uint? accent)
     {
         _accent = accent;
@@ -594,6 +603,7 @@ internal sealed partial class PreferencesView : UserControl
         }
 
         UpdateAccentNote();
+        UpdateDepthAvailability();
         Preview(PreviewTheme());
     }
 
