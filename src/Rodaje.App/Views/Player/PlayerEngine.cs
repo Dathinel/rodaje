@@ -125,6 +125,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     private long _editMarkTaken;
     private long _editAppliedAt;
     private double _lastWaitMs;
+    private bool _firstFrameReported;
 
     private readonly Lock _meterLock = new();
     private TimelineSession? _meterSession;
@@ -1101,12 +1102,20 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         PresentViewer();
         PresentExternal();
         long presented = Stopwatch.GetTimestamp();
-        _metrics.Presented(_session.IsPlaying && !_session.IsSeekPending, Stopwatch.GetElapsedTime(start, presented).TotalMilliseconds);
-        _metrics.SlowRefresh(_lastWaitMs, Stopwatch.GetElapsedTime(start, ticked).TotalMilliseconds,
-            Stopwatch.GetElapsedTime(ticked, presented).TotalMilliseconds);
+        if (_metrics.RecordSamples)
+        {
+            _metrics.Presented(_session.IsPlaying && !_session.IsSeekPending, presented, _lastWaitMs,
+                Stopwatch.GetElapsedTime(start, ticked).TotalMilliseconds, Stopwatch.GetElapsedTime(ticked, presented).TotalMilliseconds);
+        }
+
         if (result.LayersDrawn > 0)
         {
-            _metrics.Milestone("primer_cuadro");
+            if (!_firstFrameReported)
+            {
+                _metrics.Milestone("primer_cuadro");
+                _firstFrameReported = true;
+            }
+
             if (CompleteFramePresented is { } observe && !frame.IsHeld && result.LayersSkipped == 0 && result.TitlesPending == 0 && !_session.IsSeekPending)
             {
                 observe(frame, presented);
