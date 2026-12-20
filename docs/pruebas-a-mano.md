@@ -295,6 +295,7 @@ Para probar el visor en Windows sin instalar un paquete, usa un perfil de prueba
 
 - `RODAJE_MEDIR_PLANTILLAS=1` mide por separado 15 ediciones con nombres diferentes hasta la presentación del cuadro completo. Para comparar con el objetivo de 33 ms usa video de 1920 × 1080 a 30 fps. El tiempo de dos cambios más la lectura de la GPU se registra aparte. Abre `Rotulo.rodaje` desde las capturas para repetir los cambios.
 - `RODAJE_MEDIR_PLANTILLAS=4` necesita un video de al menos 12 segundos a 1920 × 1080 y 60 fps. Espera a tener imagen y cuatro capas visibles antes de reproducir diez segundos. Comprueba los cuadros perdidos, las llegadas tardías y el avance en `autoprueba.txt` dentro del perfil.
+- `RODAJE_MEDIR_PLANTILLAS=50` usa un perfil de pruebas con 50 plantillas de títulos en `complementos/propios`. Prepara sus tiras y vuelve a abrir tres veces la categoría. Mide el primer render de XAML con la primera ficha visible y su miniatura, y cuándo se asignan las 50 miniaturas. Comprueba que se pueda alcanzar la última ficha y volver a la primera. Revisa también que el botón para conseguir más complementos quede accesible.
 
 Quita la variable de medición para volver al recorrido completo. Para la comprobación manual hace falta al menos un paquete con plantillas instalado (el `.paquete` de `Complementos\rodaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso 7.
 

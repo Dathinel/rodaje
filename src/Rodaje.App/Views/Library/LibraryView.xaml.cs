@@ -313,6 +313,10 @@ internal sealed partial class LibraryView : UserControl, IEditorView
             }
         }
 
+        // Una altura finita deja desplazar y virtualizar las dos cuadrículas. Si solo hay un
+        // grupo, ocupa el panel completo y el acceso a Complementos siempre queda debajo.
+        ElementsPanel.RowDefinitions[0].Height = new GridLength(Elements.Count == 0 ? 0 : 1, GridUnitType.Star);
+        ElementsPanel.RowDefinitions[1].Height = new GridLength(OwnElements.Count == 0 ? 0 : 1, GridUnitType.Star);
         OwnTitle.Text = LibraryElements.OwnTitle(_category);
         LoadTransitionPreviews();
         LoadTemplatePreviews();

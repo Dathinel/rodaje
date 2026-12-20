@@ -187,7 +187,7 @@
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Audio" Checked="OnCategoryChecked" ToolTipService.ToolTip="Audio" AutomationProperties.Name="Audio" Content="&#xE8D6;" />
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Text" Checked="OnCategoryChecked" ToolTipService.ToolTip="Texto" AutomationProperties.Name="Texto" Content="&#xE8D2;" />
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Effects" Checked="OnCategoryChecked" ToolTipService.ToolTip="Efectos" AutomationProperties.Name="Efectos" Content="&#xE790;" />
-                    <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="MotionTemplates" Checked="OnCategoryChecked" ToolTipService.ToolTip="Plantillas" AutomationProperties.Name="Plantillas" Content="&#xE8B2;" />
+                    <RadioButton x:Name="TemplatesTab" Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="MotionTemplates" Checked="OnCategoryChecked" ToolTipService.ToolTip="Plantillas" AutomationProperties.Name="Plantillas" Content="&#xE8B2;" />
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Transitions" Checked="OnCategoryChecked" ToolTipService.ToolTip="Transiciones" AutomationProperties.Name="Transiciones" Content="&#xE8AB;" />
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Filters" Checked="OnCategoryChecked" ToolTipService.ToolTip="Filtros" AutomationProperties.Name="Filtros" Content="&#xE71C;" />
                     <RadioButton Style="{StaticResource RailButtonStyle}" GroupName="LibraryRail" Tag="Ai" Checked="OnCategoryChecked" ToolTipService.ToolTip="Módulos de IA" AutomationProperties.Name="Módulos de IA" Content="&#xE945;" />
@@ -345,12 +345,16 @@
                                  ToolTipService.ToolTip="Instala paquetes de transiciones, filtros y efectos desde Complementos">
                     <TextBlock x:Name="MoreText" Text="Conseguir más en Complementos" Style="{StaticResource CaptionTextStyle}" />
                 </HyperlinkButton>
-                <StackPanel x:Name="OwnPanel" Grid.Row="1" Padding="8,0,8,8" Spacing="4" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,0">
+                <Grid x:Name="OwnPanel" Grid.Row="1" Padding="8,0,8,8" RowSpacing="4" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <TextBlock x:Name="OwnTitle" Text="Mis transiciones" Style="{StaticResource PanelTitleTextStyle}" Margin="0,8,0,0" />
-                    <GridView SelectionMode="None" CanDragItems="True" DragItemsStarting="OnElementDragStarting"
+                    <GridView x:Name="OwnElementsGrid" Grid.Row="1" SelectionMode="None" CanDragItems="True" DragItemsStarting="OnElementDragStarting"
                               IsDoubleTapEnabled="True" DoubleTapped="OnElementDoubleTapped" ContextRequested="OnElementContextRequested"
                               ItemsSource="{x:Bind OwnElements}" ItemTemplate="{StaticResource ElementTileTemplate}" />
-                </StackPanel>
+                </Grid>
             </Grid>
 
             <Grid x:Name="AiPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="8" Padding="12,8">
