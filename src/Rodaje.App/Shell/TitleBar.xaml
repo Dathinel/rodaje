@@ -111,8 +111,8 @@
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSubItem Text="Imagen">
                     <MenuFlyoutItem Text="Estabilizar…" Tag="analysis.stabilize" Click="OnActionClick" />
-                    <MenuFlyoutItem Text="Color automático…" Tag="analysis.autocolor" Click="OnActionClick" />
-                    <MenuFlyoutItem Text="Balance de blancos automático…" Tag="analysis.whitebalance" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Color automático" Tag="analysis.autocolor" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Balance de blancos automático" Tag="analysis.whitebalance" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Quitar fondo…" Tag="vision.removeBackground" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Reencuadre automático…" Tag="vision.reframe" Click="OnActionClick" />
                 </MenuFlyoutSubItem>

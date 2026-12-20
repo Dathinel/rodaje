@@ -641,6 +641,7 @@ internal sealed partial class PreferencesView : UserControl
         }
 
         UpdateAccentNote();
+        UpdateDepthAvailability();
         Preview(PreviewTheme());
     }
 
