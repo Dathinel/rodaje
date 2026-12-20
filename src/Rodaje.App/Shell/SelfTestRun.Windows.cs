@@ -15,7 +15,13 @@ internal static partial class SelfTestRun
         {
             await CaptureAsync(window, "inicio");
             SelectFirstClip(window);
-            if (Environment.GetEnvironmentVariable("RODAJE_MEDIR_PLANTILLAS") == "1")
+            string? templateTest = Environment.GetEnvironmentVariable("RODAJE_MEDIR_PLANTILLAS");
+            if (templateTest == "4")
+            {
+                metrics.Note("autoprueba parcial de reproducción con cuatro capas de texto");
+                await FourLayerPlaybackAsync(window, engine);
+            }
+            else if (templateTest == "1")
             {
                 metrics.Note("autoprueba parcial de plantillas");
                 await TemplatesAsync(window, engine, measure: true);

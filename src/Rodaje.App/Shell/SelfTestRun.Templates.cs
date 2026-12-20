@@ -11,6 +11,8 @@ using Rodaje.App.Services.MotionTemplates;
 using Rodaje.App.Views.Inspector;
 using Rodaje.App.Views.Player;
 using Rodaje.Core.Model;
+using Rodaje.Core.Serialization;
+using Rodaje.Core.Timing;
 using Rodaje.Engine.Timeline;
 using Rodaje.Packages;
 using Rodaje.Packages.Content;
@@ -143,6 +145,7 @@ internal static partial class SelfTestRun
 
         if (measure)
         {
+            CheckTemplateFile(session, id, template);
             await MeasureTemplateAsync(session, engine, id);
         }
 
@@ -172,6 +175,11 @@ internal static partial class SelfTestRun
         Program.Metrics.Note(string.Create(CultureInfo.InvariantCulture, $"autoprueba: plantilla, miniatura de 12 cuadros (con abrir la GPU y los shaders): {watch.Elapsed.TotalMilliseconds:0} ms"));
 
         await CheckTemplateResetAsync(window, id);
+        if (!measure)
+        {
+            await CheckTemplateFontAsync(window, id);
+        }
+
         while (session.History.Count > steps)
         {
             session.Undo();
@@ -184,6 +192,124 @@ internal static partial class SelfTestRun
 
         SelectFirstClip(window);
         await Task.Delay(250);
+    }
+
+    // El archivo editable junto a las capturas permite repetir el cambio sin depender del paquete.
+    private static void CheckTemplateFile(EditorSession session, string id, GeneratorTemplate expected)
+    {
+        if (Environment.GetEnvironmentVariable(CapturesVariable) is not { Length: > 0 } folder)
+        {
+            return;
+        }
+
+        string file = Path.Combine(folder, "Rotulo.rodaje");
+        Project copy = ProjectPaths.ForSaving(session.Project, folder);
+        copy.Name = "Rótulo de dos capas";
+        ProjectSerializer.Save(copy, file);
+        Project read = ProjectSerializer.Load(file);
+        if (read.GetSequence(session.Sequence.Id).GetClip(id).Clip.Generator?.Template is not { } saved
+            || !expected.ContentEquals(saved))
+        {
+            throw new InvalidOperationException("Guardar y abrir el rótulo cambió sus capas o los valores editables.");
+        }
+    }
+
+    // Medición de D-064. Se reproduce desde el cuadro ya preparado para aislar el coste sostenido
+    // de las capas. La prueba de dos capas conserva el arranque inmediato al saltar al inicio.
+    private static async Task FourLayerPlaybackAsync(MainWindow window, PlayerEngine engine)
+    {
+        EditorSession session = window.Session;
+        Sequence sequence = session.Sequence;
+        if (session.IsSourceActive || sequence.Width != 1920 || sequence.Height != 1080
+            || sequence.FrameRate != Rational.Fps60 || sequence.Duration < Time.FromSeconds(12))
+        {
+            throw new InvalidOperationException("La prueba de cuatro capas necesita un clip de al menos 12 s a 1920 × 1080 y 60 fps.");
+        }
+
+        JsonObject root = JsonNode.Parse(SelfTestTemplate)!.AsObject();
+        root["durationSeconds"] = 12;
+        JsonArray layers = root["body"]!["layers"]!.AsArray();
+        for (int i = 0; i < 2; i++)
+        {
+            JsonNode layer = layers[i]!.DeepClone();
+            layer["id"] = i == 0 ? "lugar" : "fecha";
+            layer["text"] = i == 0 ? "Bogotá" : "Viernes";
+            layer["x"] = 480;
+            layer["y"] = i == 0 ? -400 : -300;
+            layers.Add(layer);
+        }
+
+        string json = root.ToJsonString();
+        var entry = new MotionTemplateEntry("propios@0.0.0/cuatro", "Cuatro capas", "", "Mío", PackageOrigin.Own,
+            ContentReaders.ReadTemplate(json), json);
+        int steps = session.History.Count;
+        if (!session.AddTemplate(entry, at: Time.Zero) || session.SelectedTemplate is not { } clip)
+        {
+            throw new InvalidOperationException("No se pudo poner el rótulo de cuatro capas.");
+        }
+
+        FrameCapture? initial = null;
+        for (int i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            FrameCapture frame = await engine.CaptureFrameAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            if (!frame.IsSeekPending && frame.Composition.LayersDrawn >= 5 && frame.Composition.LayersSkipped == 0
+                && engine.TitleBoxes.Count(b => b.ClipId == clip.Id && b.Width > 0 && b.Height > 0) == 4)
+            {
+                initial = frame;
+                break;
+            }
+        }
+
+        if (initial is null) throw new InvalidOperationException("No llegaron las cuatro capas de texto y el video al visor.");
+        await SaveFrameAsync(initial, "plantilla-cuatro-capas");
+        TimelineStats before = await NextStatsAsync(engine);
+        long first = engine.Snapshot.Frame;
+        session.Play();
+        await Task.Delay(TimeSpan.FromSeconds(10));
+        session.Pause();
+        for (int i = 0; i < 100 && engine.Snapshot.IsPlaying; i++) await Task.Delay(25);
+        TimelineStats after = await NextStatsAsync(engine);
+        long advanced = engine.Snapshot.Frame - first;
+        if (engine.Snapshot.IsPlaying || advanced < 590 || after.FramesShown <= before.FramesShown)
+        {
+            throw new InvalidOperationException($"El recorrido de diez segundos avanzó solo {advanced} cuadros.");
+        }
+
+        Program.Metrics.Note(string.Create(CultureInfo.InvariantCulture, $"autoprueba: plantilla, 4 capas sobre 1080p60 en 10 s, avance {advanced}, mostrados {after.FramesShown - before.FramesShown}, perdidos {after.FramesDropped - before.FramesDropped}, títulos tarde {after.LateTitles - before.LateTitles}, refrescos tarde {after.LateRefreshes - before.LateRefreshes}"));
+        if (!session.Undo() || session.History.Count != steps || session.Sequence.FindClip(clip.Id) is not null)
+        {
+            throw new InvalidOperationException("No se pudo deshacer el rótulo de cuatro capas.");
+        }
+    }
+
+    private static async Task CheckTemplateFontAsync(MainWindow window, string originalId)
+    {
+        const string missing = "Rodaje Fuente Ausente 38419";
+        string json = SelfTestTemplate.Replace("Segoe UI", missing, StringComparison.Ordinal);
+        var entry = new MotionTemplateEntry("propios@0.0.0/fuente-ausente", "Prueba de una fuente ausente", "", "Mío", PackageOrigin.Own,
+            ContentReaders.ReadTemplate(json), json);
+        EditorSession session = window.Session;
+        if (!session.AddTemplate(entry, at: Time.Zero)
+            || window.InspectorPane.FindName("TemplatePanel") is not FrameworkElement panel
+            || panel.FindName("FontWarning") is not TextBlock warning)
+        {
+            throw new InvalidOperationException("No se pudo probar el aviso de fuentes en el inspector.");
+        }
+
+        for (int i = 0; i < 100 && warning.Visibility != Visibility.Visible; i++) await Task.Delay(50);
+        if (!warning.Text.Contains(missing, StringComparison.Ordinal) || warning.Text.Contains(Environment.NewLine, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("El inspector debe mostrar un solo aviso para las dos capas con la misma fuente ausente.");
+        }
+
+        await CaptureAsync(window, "plantilla-fuente-ausente");
+        session.Undo();
+        session.Select([originalId]);
+        if (warning.Visibility != Visibility.Collapsed)
+        {
+            throw new InvalidOperationException("El aviso de una fuente ausente quedó visible al cambiar de clip.");
+        }
     }
 
     private static async Task CheckTemplateResetAsync(MainWindow window, string id)

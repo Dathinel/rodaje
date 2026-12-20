@@ -554,6 +554,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     private void Loop()
     {
+        TimelineSession? reserved = null;
         while (!_stop)
         {
             // Un TDR o un controlador que se actualiza no siempre lanza: a veces solo deja de dibujar.
@@ -577,6 +578,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
             if (_session is null || !HasViewer)
             {
+                reserved = null;
                 PublishSnapshot();
                 _wake.WaitOne(IdleWaitMs);
                 continue;
@@ -586,9 +588,14 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             if (active)
             {
                 // Uno por refresco: la cadena tiene latencia máxima 1, así que esto marca el ritmo del vsync.
-                long waitStart = Stopwatch.GetTimestamp();
-                WaitForRefresh();
-                _lastWaitMs = Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+                if (!ReferenceEquals(reserved, _session))
+                {
+                    long waitStart = Stopwatch.GetTimestamp();
+                    WaitForRefresh();
+                    _lastWaitMs = Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+                }
+
+                reserved = null;
 
                 // Una edición que llegó durante la espera entra en este mismo cuadro y no en el siguiente.
                 ApplyProject();
@@ -597,7 +604,13 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                     continue;
                 }
 
-                RenderFrame();
+                if (!TryRenderFrame())
+                {
+                    // Present no consumió el turno. El rótulo, una tecla o la reproducción despiertan
+                    // al motor. El plazo corto permite comprobar también el tope de la espera.
+                    reserved = _session;
+                    _wake.WaitOne(ScopeWaitMs);
+                }
             }
             else
             {
@@ -1033,7 +1046,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     /// <summary>Solo para medidas. El receptor observa el cuadro en el hilo de render sin retenerlo ni copiar la GPU.</summary>
     internal event Action<CompositionFrame, long>? CompleteFramePresented;
 
-    private void RenderFrame()
+    private bool TryRenderFrame()
     {
         // Consumir el aviso antes de componer. Si llega una captura, un cambio de
         // máscara o una comparación durante Present, queda pendiente otro cuadro.
@@ -1042,6 +1055,14 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         CollectGpuSample();
         AdvanceScrub();
         using CompositionFrame frame = _session!.Tick();
+        if (frame.IsHeld && !_session.IsSeekPending)
+        {
+            // En pausa ya está en pantalla la última composición. Volver a enviarla ocuparía
+            // un refresco entero y entregaría el texto anterior a una captura pendiente.
+            _dirty = true;
+            return false;
+        }
+
         long ticked = Stopwatch.GetTimestamp();
         CompositeResult result = default;
         if (_compositor is not null)
@@ -1058,13 +1079,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             ApplyViewOptions(_compositor, capture);
             result = _compositor.Render(frame, Geometry);
             PublishTitleBoxes(frame);
-            if (frame.IsHeld && !_session.IsSeekPending)
-            {
-                // La composición anterior mantiene el texto visible. Una captura de la edición
-                // debe esperar al rótulo nuevo o al límite de espera del planificador.
-                _dirty = true;
-            }
-            else if (capture is not null)
+            if (capture is not null)
             {
                 CompleteCapture(frame, result, capture);
             }
@@ -1121,6 +1136,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                 Stopwatch.GetElapsedTime(_editAppliedAt, presented).TotalMilliseconds);
             _editMarkTaken = 0;
         }
+
+        return true;
     }
 
     private void CollectGpuSample()
