@@ -17,6 +17,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - Transcripción: el contador concuerda en singular («1 seleccionada», «1 resultado»).
 - Preferencias: con alto contraste, la casilla del relieve queda desactivada y explica que los controles van planos.
 - Menús: los nombres de Editar coinciden con los del atajo («Borrar a la izquierda/derecha del cursor»), los puntos suspensivos son iguales en toda la app y el buscador agrupa en Archivo las secciones de Preferencias y los atajos de teclado.
+- Render en caché: un trozo que no se puede guardar cuenta como fallido y ya no deja un informe de fallo «recuperado» con la app sana.
 
 ## [1.0.7] - 2026-12-17
 
