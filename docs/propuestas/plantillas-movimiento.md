@@ -128,9 +128,16 @@ Sin `rodaje.textstyle` v3 ni campos nuevos en los estilos: lo nuevo es solo el s
 | Componer un cuadro con un rótulo de 4 capas | sin medir (`TemplateRenderTests` no se escribió) | ≤ 1,5 ms más | Pendiente |
 | Biblioteca con 50 plantillas, primer dibujo | sin medir | ≤ 100 ms | Pendiente |
 
-Autoprueba completa con el paso «plantilla»: 52,9 s, código 0 (sobre el #560). Tras el #563 el exe AOT se publica sin advertencias y el paso «plantilla» pasa; esa corrida se lanzó solo con `--autoprueba` y sin el módulo eco publicado, así que su paso de IA no cuenta y la autoprueba completa por `buildpp.ps1 -Autoprueba` queda por repetir.
+Autoprueba completa con el paso «plantilla»: 52,9 s, código 0 (sobre el #560). Tras el #563 el exe AOT se publica sin advertencias y el paso «plantilla» pasa; esa corrida se lanzó solo con `--autoprueba` y sin el módulo eco publicado, así que su paso de IA no cuenta y la autoprueba completa por `build/app.ps1 -Autoprueba` queda por repetir.
 
 La textura de cada título ya se rasteriza una vez y se reutiliza (`TitleTexture`); cambiar un valor solo vuelve a rasterizar las capas cuyo texto o estilo cambió.
+
+**Revisión local del 20 de diciembre de 2026.** Ventanas de Windows con perfiles de prueba, salida de audio desactivada y vídeos sintéticos. Los modos de [autoprueba](../pruebas-a-mano.md) usan `RODAJE_MEDIR_PLANTILLAS` con los valores `1`, `4` y `50`. La referencia fue `814be0e4` con la misma medición del texto, la caché de shaders preparada y la vista a tamaño completo.
+
+- **Valor individual en 1080p30.** Antes, la mediana de las tres medianas era 23,03 ms y 36 de 45 ediciones entraron en 33 ms. Con el cambio fue 1,77 ms, con un máximo de 2,07 ms y 45 de 45 dentro del objetivo. En las tres reproducciones de dos segundos inmediatamente después de editar se perdió un cuadro por pasada. La referencia no perdió ninguno. La latencia transcurre desde la orden de edición hasta volver de presentar el cuadro con el nombre esperado, todas las capas dibujadas y sin búsquedas pendientes. La lectura de la GPU y el barrido físico de la pantalla quedan fuera de esa cifra.
+- **Cuatro capas en 1080p60.** La muestra anterior al ajuste de cadencia perdió 9 cuadros en 10 s. En tres repeticiones con el ajuste se perdieron 1, 1 y 2 cuadros. Ninguna registró títulos ni refrescos tardíos del decodificador. Los mayores intervalos entre presentaciones fueron de 42,02, 34,31 y 40,20 ms. La espera del visor ocupó más de 39 ms en dos de esas tres pausas. Queda pendiente el objetivo de cero pérdidas.
+- **Biblioteca con 50 plantillas.** Al reabrir la categoría con las tiras en caché, la primera miniatura apareció en el ciclo de XAML a los 17,62, 22,52 y 33,45 ms. Se asignaron las 50 en 144,59, 272,75 y 214,07 ms. La comprobación desplazó la cuadrícula hasta la ficha 50 y volvió a la primera.
+- **Valores predeterminados.** Con 16 campos y 16 capas, consultar los valores asignó 15.976 bytes frente a 307.368 al copiar el cuerpo una vez por campo. La mediana de instanciar y validar las 16 capas fue de 0,623 ms en 1.000 repeticiones.
 
 ### 2.5 Pruebas sin WinUI
 
