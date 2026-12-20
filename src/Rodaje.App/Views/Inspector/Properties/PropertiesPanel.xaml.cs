@@ -200,7 +200,14 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
         MotionBlurSection.IsExpanded = animation && !graphOnly;
         PresetsSection.IsExpanded = animation && !graphOnly;
         GraphSection.IsExpanded = animation;
-        Body.ChangeView(null, 0, null, disableAnimation: true);
+        if (graphOnly)
+        {
+            GraphSection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        }
+        else
+        {
+            Body.ChangeView(null, 0, null, disableAnimation: true);
+        }
     }
 
     private void ApplyPreset(string id)
@@ -249,7 +256,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
         {
             if (session.Position != _shownPosition && Body.Visibility == Visibility.Visible)
             {
-                Refresh();
+                Refresh(transportOnly: true);
             }
         };
         Refresh();
@@ -285,7 +292,9 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
 
     private void OnSequenceFormatClick(object sender, RoutedEventArgs e) => _services?.Shortcuts.Invoke(Player.PlayerActionIds.ProjectFormat);
 
-    private void Refresh()
+    private void Refresh() => Refresh(transportOnly: false);
+
+    private void Refresh(bool transportOnly)
     {
         if (_editor is not { } editor)
         {
@@ -300,6 +309,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
         List<string> audioIds = [.. audios.Select(c => c.Id)];
         if (!videoIds.SequenceEqual(_videoClipIds))
         {
+            transportOnly = false;
             FinishChanges(_videoRows);
         }
 
@@ -350,7 +360,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
 
         if (video is not null)
         {
-            ShowVideo(editor, video, videos);
+            ShowVideo(editor, video, videos, transportOnly);
         }
 
         if (audio is not null)
@@ -359,7 +369,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
         }
     }
 
-    private void ShowVideo(ClipPropertyEditor editor, Clip clip, IReadOnlyList<Clip> clips)
+    private void ShowVideo(ClipPropertyEditor editor, Clip clip, IReadOnlyList<Clip> clips, bool transportOnly)
     {
         Sequence sequence = editor.Session.Sequence;
         if (_transformRange != (sequence.Width, sequence.Height))
@@ -388,7 +398,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
         int placementKeyframes = 0;
         int opacityKeyframes = 0;
         int shapeKeyframes = 0;
-        var animated = new List<ParameterRow>();
+        List<ParameterRow>? animated = transportOnly ? null : [];
         foreach (ParameterRow row in _videoRows)
         {
             ParameterState state = editor.Read(clip, row.Spec.EffectType, row.Spec.Name, row.Spec.DefaultValue);
@@ -408,7 +418,7 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
 
             if (state.KeyframeCount >= 2)
             {
-                animated.Add(row);
+                animated?.Add(row);
             }
 
             row.Show(state, inside, editor.IsMixed(clips, row.Spec.EffectType, row.Spec.Name, row.Spec.DefaultValue), CanReset(clips, row));
@@ -427,7 +437,11 @@ internal sealed partial class PropertiesPanel : UserControl, IEditorView
             + " · " + Number(values.GetValueOrDefault(BuiltInEffects.TransformParameters.Scale)) + " %"
             + " · " + Number(values.GetValueOrDefault(BuiltInEffects.TransformParameters.Rotation)) + "°";
         ShowTransformOptions(clips, values);
-        ShowGraph(clip, animated);
+        // El control mueve su cursor al cambiar la posición. Solo una edición o una selección cambia la curva.
+        if (animated is not null)
+        {
+            ShowGraph(clip, animated);
+        }
 
         ResetAllItem.IsEnabled = ClipPropertyEditor.CanReset(clips, BuiltInEffects.Transform, Defaults(_videoRows));
         PlacementReset.IsEnabled = ClipPropertyEditor.CanReset(clips, BuiltInEffects.Transform, Defaults(PlacementRows));

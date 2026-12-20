@@ -148,21 +148,29 @@ public sealed class ClipPropertyEditor
         }
 
         List<Keyframe> keys = parameter.Keyframes;
-        Keyframe? here = KeyframeNear(clip, keys, at);
+        if (keys.Count == 0)
+        {
+            return new ParameterState(parameter.Value, 0, null, null, null);
+        }
+
         Time tolerance = HalfFrame(clip);
+        Keyframe? here = Nearest(keys, at, tolerance);
         // Cortar o recortar deja en el efecto los keyframes de fuera del trozo: ◀ y ▶ solo van a los de dentro.
         Time first = EffectCommands.KeyframeTime(clip, clip.Start);
         Time last = EffectCommands.KeyframeTime(clip, clip.End - Time.FromTicks(1));
         Time low = Time.Min(first, last);
         Time high = Time.Max(first, last);
-        Keyframe? previous = keys.FindLast(k => k.Time < at - tolerance && k.Time >= low && k.Time <= high);
-        Keyframe? next = keys.Find(k => k.Time > at + tolerance && k.Time >= low && k.Time <= high);
+        // La ventana de medio cuadro incluye sus dos extremos, también cuando hay varias claves en ella.
+        Time before = at - tolerance;
+        Time after = at + tolerance;
+        int previous = (before <= high ? Parameter.FirstAtOrAfter(keys, before) : Parameter.FirstAfter(keys, high)) - 1;
+        int next = after >= low ? Parameter.FirstAfter(keys, after) : Parameter.FirstAtOrAfter(keys, low);
         return new ParameterState(
             PathValue(effect, name, parameter, at),
             keys.Count,
             here,
-            previous is null ? null : ToTimeline(clip, previous.Time),
-            next is null ? null : ToTimeline(clip, next.Time));
+            previous >= 0 && keys[previous].Time >= low ? ToTimeline(clip, keys[previous].Time) : null,
+            next < keys.Count && keys[next].Time <= high ? ToTimeline(clip, keys[next].Time) : null);
     }
 
     /// <summary>Empieza un arrastre del parámetro; el instante queda fijo en el cursor de ahora.</summary>
@@ -758,20 +766,24 @@ public sealed class ClipPropertyEditor
         return Session.Execute(command) ? command.CreatedIds[0] : null;
     }
 
-    private Keyframe? KeyframeNear(Clip clip, List<Keyframe> keys, Time at)
+    private Keyframe? KeyframeNear(Clip clip, List<Keyframe> keys, Time at) => Nearest(keys, at, HalfFrame(clip));
+
+    private static Keyframe? Nearest(List<Keyframe> keys, Time at, Time tolerance)
     {
-        Time tolerance = HalfFrame(clip);
-        Keyframe? best = null;
-        foreach (Keyframe key in keys)
+        int right = Parameter.FirstAtOrAfter(keys, at);
+        if (right > 0)
         {
-            Time distance = key.Time >= at ? key.Time - at : at - key.Time;
-            if (distance <= tolerance && (best is null || distance < (best.Time >= at ? best.Time - at : at - best.Time)))
+            Keyframe left = keys[right - 1];
+            Time distance = at - left.Time;
+            // En un empate gana la primera, como en el recorrido de izquierda a derecha.
+            if (distance <= tolerance && (right == keys.Count || distance <= keys[right].Time - at))
             {
-                best = key;
+                return right > 1 && keys[right - 2].Time == left.Time
+                    ? keys[Parameter.FirstAtOrAfter(keys, left.Time)] : left;
             }
         }
 
-        return best;
+        return right < keys.Count && keys[right].Time - at <= tolerance ? keys[right] : null;
     }
 
     // Medio cuadro de la línea de tiempo en el tiempo de los keyframes: a 2× abarca el doble de origen.

@@ -62,7 +62,7 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
     private ParameterSpec? _spec;
     private GraphMode _mode = GraphMode.Value;
     private int _selected = -1;
-    private (double Low, double High)? _frozenRange;
+    private KeyframeGraphGeometry? _geometry;
     private Drag? _drag;
 
     public KeyframeGraphControl()
@@ -127,6 +127,9 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
     /// <summary>Cambió algo con un arrastre de la gráfica (para refrescar el panel al soltar).</summary>
     public event EventHandler? Edited;
 
+    internal (KeyframeGraphGeometry? Geometry, double Cursor) DrawingForSelfTest =>
+        (_geometry, Canvas.GetLeft(_playhead));
+
     public GraphMode Mode
     {
         get => _mode;
@@ -143,8 +146,14 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         EditorSession session = services.Session;
         _session = session;
         _editor = editor;
-        session.Timeline.PropertyChanged += (_, _) => Draw();
-        session.TransportChanged += (_, _) => Draw();
+        session.Timeline.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TimelineState.ScrollX) or nameof(TimelineState.PixelsPerSecond) or null or "")
+            {
+                Draw();
+            }
+        };
+        session.TransportChanged += (_, _) => UpdatePlayhead();
         session.ProjectEdited += (_, e) =>
         {
             if (e.Kind == EditKind.GestureCancelled && _drag is not null)
@@ -152,7 +161,6 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
                 _selection.Clear();
                 _selection.UnionWith(_drag.Original.Select(k => k.Time));
                 _drag = null;
-                _frozenRange = null;
                 _readout.Text = "";
                 ReleasePointerCaptures();
             }
@@ -214,9 +222,10 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
 
     private double PlotHeight => Math.Max(1, Height - (2 * Pad) - 22);
 
-    private KeyframeGraphGeometry Geometry(Parameter parameter)
+    private KeyframeGraphGeometry Geometry(Parameter parameter, IReadOnlyList<GraphPoint> points)
     {
-        (double low, double high) = CurrentRange(parameter);
+        (double low, double high) = KeyframeGraphGeometry.Fit(parameter, points, _spec,
+            _effect?.Id == SpeedGraph.EffectId && _mode == GraphMode.Value ? 0 : null);
         return new KeyframeGraphGeometry(_clip!, _session!.Timeline.PixelsPerSecond, _session.Timeline.ScrollX,
             Math.Max(1, ActualWidth - 2), Height - 22, low, high);
     }
@@ -235,6 +244,7 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
 
     private void Draw()
     {
+        _geometry = null;
         double width = ActualWidth - 2;
         if (width <= 0)
         {
@@ -248,8 +258,20 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         }
 
         _timeLabels.Clear();
-        if (Parameter is not { } parameter || _spec is null || !IsDrawable(parameter))
+        (Parameter? partner, bool partnerIsY) = Partner();
+        Parameter? parameter = Parameter;
+        IReadOnlyList<GraphPoint> points = [];
+        if (parameter is not null && _spec is not null && parameter.Keyframes.TrueForAll(k => double.IsFinite(k.Value)))
         {
+            // Un solo muestreo da tanto los puntos del trazo como los límites del eje.
+            points = KeyframeGraph.Sample(parameter, _mode, partner, partnerIsY, MaxSamples);
+            _geometry = _drag?.Geometry ?? Geometry(parameter, points);
+        }
+
+        if (parameter is null || _spec is null || _geometry is not { } geometry
+            || !double.IsFinite(geometry.Low) || !double.IsFinite(geometry.High) || geometry.High <= geometry.Low)
+        {
+            _geometry = null;
             _empty.Text = _spec is null
                 ? "Elige un clip con parámetros animables."
                 : $"«{_spec.Label}» no tiene keyframes. Añádelos con el rombo del inspector.";
@@ -265,10 +287,7 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         }
 
         _empty.Visibility = Visibility.Collapsed;
-        (Parameter? partner, bool partnerIsY) = Partner();
-        IReadOnlyList<GraphPoint> points = KeyframeGraph.Sample(parameter, _mode, partner, partnerIsY, MaxSamples);
         List<Keyframe> keys = parameter.Keyframes;
-        KeyframeGraphGeometry geometry = _drag?.Geometry ?? Geometry(parameter);
         double low = geometry.Low;
         double high = geometry.High;
         double X(double seconds) => geometry.Pixel(keys[0].Time + Time.FromSeconds(seconds), 0).Seconds;
@@ -296,6 +315,12 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
                     Foreground = Brush("TextMutedBrush"),
                     IsHitTestVisible = false,
                 };
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (x + label.DesiredSize.Width > width)
+                {
+                    continue;
+                }
+
                 Canvas.SetLeft(label, x);
                 Canvas.SetTop(label, Height - 20);
                 _canvas.Children.Add(label);
@@ -361,32 +386,22 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         _handles.Data = handles;
         _handleLines.Data = handleLines;
 
-        if (_clip is { } clip && _editor is { } editor && editor.IsPlayheadInside(clip))
+        UpdatePlayhead();
+    }
+
+    private void UpdatePlayhead()
+    {
+        if (_geometry is { } geometry && _editor is { } editor && editor.IsPlayheadInside(geometry.Clip))
         {
-            double seconds = (editor.KeyframeTimeAtPlayhead(clip) - origin).ToSeconds();
+            double x = geometry.Pixel(editor.KeyframeTimeAtPlayhead(geometry.Clip), 0).Seconds;
             _playhead.Height = Height - 2;
-            Canvas.SetLeft(_playhead, Math.Round(X(seconds)));
-            _playhead.Visibility = X(seconds) >= Pad && X(seconds) <= ActualWidth - Pad ? Visibility.Visible : Visibility.Collapsed;
+            Canvas.SetLeft(_playhead, Math.Round(x));
+            _playhead.Visibility = x >= Pad && x <= ActualWidth - Pad ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {
             _playhead.Visibility = Visibility.Collapsed;
         }
-    }
-
-    /// <summary>
-    /// Si la curva se puede dibujar: valores y rango finitos (el validador ya los exige; un NaN en los puntos de una
-    /// forma de XAML no debe llegar a la composición).
-    /// </summary>
-    private bool IsDrawable(Parameter parameter)
-    {
-        if (!parameter.Keyframes.TrueForAll(k => double.IsFinite(k.Value)))
-        {
-            return false;
-        }
-
-        (double low, double high) = CurrentRange(parameter);
-        return double.IsFinite(low) && double.IsFinite(high) && high > low;
     }
 
     private static PathGeometry Diamond(double x, double y, double r)
@@ -403,24 +418,12 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
     private static string Number(double value) =>
         Math.Round(value, 1).ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',').Replace('-', '−');
 
-    private (double Low, double High) CurrentRange(Parameter parameter)
-    {
-        if (_frozenRange is { } frozen)
-        {
-            return frozen;
-        }
-
-        (Parameter? partner, bool partnerIsY) = Partner();
-        return KeyframeGraphGeometry.Fit(parameter, KeyframeGraph.Sample(parameter, _mode, partner, partnerIsY, MaxSamples), _spec,
-            _effect?.Id == SpeedGraph.EffectId && _mode == GraphMode.Value ? 0 : null);
-    }
-
     private static GraphPoint Pixel(Point point) => new(point.X, point.Y);
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (_session is not { } session || _clip is not { } clip || _effect is not { } effect || Parameter is not { } parameter
-            || _mode != GraphMode.Value)
+            || _mode != GraphMode.Value || _geometry is not { } geometry)
         {
             return;
         }
@@ -429,7 +432,6 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         // También con el derecho: Supr tras el menú tiene que llegar a la gráfica y no borrar el clip.
         Focus(FocusState.Pointer);
         GraphPoint p = Pixel(e.GetCurrentPoint(_canvas).Position);
-        KeyframeGraphGeometry geometry = Geometry(parameter);
         if (button.IsRightButtonPressed)
         {
             // El menú de interpolación actúa sobre la selección: el rombo pulsado la sustituye si no estaba en ella.
@@ -486,7 +488,6 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
             _selected = hit.Key;
         }
 
-        _frozenRange = CurrentRange(parameter);
         _drag = new Drag(clip.Id, effect.Id, _name, hit.Handle, key.Time, p, parameter.Keyframes[0].Time,
             geometry, [.. parameter.Keyframes.Where(k => _selection.Contains(k.Time))], Time.Zero, 0,
             effect.Id == SpeedGraph.EffectId ? SequenceSnapshot.Capture(session.Sequence) : null,
@@ -690,7 +691,6 @@ internal sealed partial class KeyframeGraphControl : Grid, IFocusedShortcutTarge
         }
 
         _drag = null;
-        _frozenRange = null;
         _readout.Text = "";
         if (pointer is not null)
         {

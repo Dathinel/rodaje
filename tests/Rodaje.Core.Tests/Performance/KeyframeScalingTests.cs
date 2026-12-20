@@ -123,6 +123,7 @@ public class KeyframeScalingTests(ITestOutputHelper output)
         {
             Time time = Time.FromTicks(t);
             Assert.Equal(p.Keyframes.FindIndex(k => k.Time > time) is var a and >= 0 ? a : p.Keyframes.Count, Parameter.FirstAfter(p.Keyframes, time));
+            Assert.Equal(p.Keyframes.FindIndex(k => k.Time >= time) is var b and >= 0 ? b : p.Keyframes.Count, Parameter.FirstAtOrAfter(p.Keyframes, time));
             Assert.Equal(p.Keyframes.FindIndex(k => k.Time == time), Parameter.IndexAt(p.Keyframes, time));
         }
     }

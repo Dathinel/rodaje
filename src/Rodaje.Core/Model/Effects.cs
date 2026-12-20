@@ -122,21 +122,32 @@ public sealed class Parameter
         return lo;
     }
 
+    /// <summary>Primer keyframe en <paramref name="time"/> o después, o <c>Count</c> si ya no hay.</summary>
+    public static int FirstAtOrAfter(List<Keyframe> keys, Time time)
+    {
+        int lo = 0;
+        int hi = keys.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (keys[mid].Time < time)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        return lo;
+    }
+
     /// <summary>Índice del (primer) keyframe exactamente en <paramref name="time"/>, o -1.</summary>
     public static int IndexAt(List<Keyframe> keys, Time time)
     {
-        int index = FirstAfter(keys, time) - 1;
-        if (index < 0 || keys[index].Time != time)
-        {
-            return -1;
-        }
-
-        while (index > 0 && keys[index - 1].Time == time)
-        {
-            index--;
-        }
-
-        return index;
+        int index = FirstAtOrAfter(keys, time);
+        return index < keys.Count && keys[index].Time == time ? index : -1;
     }
 
     public Parameter Clone() => new() { Value = Value, Keyframes = [.. Keyframes] };

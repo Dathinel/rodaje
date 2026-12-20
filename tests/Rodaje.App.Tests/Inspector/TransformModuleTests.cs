@@ -128,6 +128,30 @@ public sealed class TransformModuleTests
     }
 
     [Fact]
+    public void Path_handles_match_only_shared_times_and_respect_animated_anchors()
+    {
+        var transform = new EffectInstance { Type = BuiltInEffects.Transform };
+        static Keyframe K(int second) => new(Time.FromSeconds(second), 3 * second);
+        transform.Parameters[P.X] = new Parameter { Keyframes = [K(0), K(1), K(2), K(3) with { SpatialOut = 4 }, K(4), K(6)] };
+        transform.Parameters[P.Y] = new Parameter { Keyframes = [K(1), K(3), K(4) with { SpatialIn = -5 }, K(5), K(6), K(7)] };
+        transform.Parameters[P.AnchorX] = new Parameter { Keyframes = [K(0), K(6)] };
+        transform.Parameters[P.AnchorY] = new Parameter { Value = 7 };
+        var keys = MotionPathView.Handles(transform, 100, 60);
+        Assert.Equal([1, 3, 4, 6], keys.Select(k => (int)k.Time.ToSeconds()));
+        Assert.All(keys, k => Assert.Equal(MotionPathView.At(transform, 100, 60, k.Time), k.Point));
+        Assert.Null(keys[0].Out);
+        Assert.Null(keys[1].In);
+        Assert.Equal(new Vector2(68, 46), keys[1].Point);
+        Assert.Equal(new Vector2(72, 47), keys[1].Out);
+        Assert.Equal(new Vector2(73, 44), keys[2].In);
+        Assert.Null(keys[2].Out);
+        Assert.Null(keys[3].In);
+        transform.Parameters.Remove(P.Y);
+        Assert.Empty(MotionPathView.Handles(transform, 100, 60));
+        Assert.NotEmpty(MotionPathView.Sample(transform, 100, 60));
+    }
+
+    [Fact]
     public void Path_handles_start_straight_and_mirror_when_dragged()
     {
         var transform = new EffectInstance { Type = BuiltInEffects.Transform };

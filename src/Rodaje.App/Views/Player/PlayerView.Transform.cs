@@ -44,6 +44,7 @@ internal sealed partial class PlayerView
     private PathKey? _pathKey;
     private bool _pathOutgoing;
     private bool _transformCanvasBuilt;
+    private (string Sequence, string Clip, long Version, ImageFrame Frame)? _drawnPath;
 
     private static Rectangle Grip() => new() { Width = 8, Height = 8, StrokeThickness = 1 };
 
@@ -181,6 +182,13 @@ internal sealed partial class PlayerView
 
     private void DrawPath(string clipId, ImageFrame image)
     {
+        // El contorno sigue al fotograma. La trayectoria completa solo cambia al editar, cambiar de capa o reencuadrar.
+        var drawing = (Session!.SequenceId, clipId, Session.EditVersion, image);
+        if (_drawnPath == drawing)
+        {
+            return;
+        }
+
         EffectInstance? transform = TransformOf(clipId);
         var line = new PointCollection();
         var keys = new GeometryGroup();
@@ -223,6 +231,7 @@ internal sealed partial class PlayerView
         _pathKeys.Data = keys;
         _pathHandles.Data = handles;
         _pathHandleLines.Data = handleLines;
+        _drawnPath = drawing;
     }
 
     private bool TransformPointerPressed(PointerRoutedEventArgs e)

@@ -91,7 +91,15 @@ internal sealed partial class InspectorSection : UserControl
         _settings = settings;
     }
 
-    private void OnToggleClick(object sender, RoutedEventArgs e) => IsExpanded = !IsExpanded;
+    private void OnToggleClick(object sender, RoutedEventArgs e)
+    {
+        IsExpanded = !IsExpanded;
+        if (IsExpanded)
+        {
+            // Al restaurar preferencias se abren varias secciones. Solo desplazar por una apertura explícita.
+            StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        }
+    }
 
     private void UpdateExpanded()
     {

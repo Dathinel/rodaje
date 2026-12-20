@@ -2,6 +2,12 @@
 
 Reporte de un usuario: con un texto «tambaleando» y muchos keyframes el editor se satura («el sonido explota o la imagen se congela»), y un video de muchos fps se traba. Medido en Debug, con prioridad baja, sin abrir la app (`tests\Rodaje.Core.Tests\Performance`, `tests\Rodaje.App.Tests\Performance`).
 
+## Recorrido animado del visor (20 de diciembre)
+
+En Release, `KeyframeGraphScalingTests.Medir_los_manejadores_del_visor_con_posicion_animada` construye las posiciones editables de una trayectoria. Con 5000 pares X e Y, la mediana pasó de 62,826 a 6,928 ms y de unos 1.052.000 a 411.936 bytes asignados por dibujo. Se hicieron tres tandas por versión de once dibujos cada una y se tomó la mediana de las tres medianas. Esto mide solo el cálculo de las posiciones en CPU. La decodificación, la presentación y el audio requieren mediciones aparte.
+
+El visor combina las dos listas ordenadas en una pasada. La gráfica del inspector conserva su geometría al mover el cursor y la recalcula al editar. La autoprueba de Transformación comprueba a la vez que se mueve el cursor y se reutiliza la curva.
+
 ## Dónde estaba el coste
 
 | Pieza | Antes | Ahora |
