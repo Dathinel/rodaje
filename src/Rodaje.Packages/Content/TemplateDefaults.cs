@@ -9,7 +9,6 @@ public static class TemplateDefaults
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(parameter);
-        (JsonNode parent, string segment) = PresetReader.ResolveTemplateTarget(document.Body, parameter.Targets[0]);
-        return (parent is JsonObject obj ? obj[segment] : parent.AsArray()[int.Parse(segment, System.Globalization.CultureInfo.InvariantCulture)])?.DeepClone();
+        return document.CopyDefault(parameter.Targets[0]);
     }
 }

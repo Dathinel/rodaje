@@ -175,6 +175,112 @@ public sealed class MotionTemplateReviewTests : IDisposable
     });
 
     [Fact]
+    public void El_documento_compartido_cambia_con_la_version_y_no_retiene_errores() => UiThread.Run(async () =>
+    {
+        var session = new EditorSession(new FakePlayback(), new FakeProber().Video("a.mp4", 10), new FakeDialogs(), new SequentialIdGenerator());
+        await session.OpenFilesAsync([Path.GetFullPath("a.mp4")]);
+        TemplateDocument first = session.ReadTemplateDocument(TemplateSamples.Barra);
+        Assert.Throws<PackageContentException>(() => session.ReadTemplateDocument("{}"));
+        Assert.Same(first, session.ReadTemplateDocument(new string(TemplateSamples.Barra.AsSpan())));
+        Assert.NotSame(first, session.ReadTemplateDocument(TemplateSamples.BarraV2));
+        Assert.Throws<PackageContentException>(() => session.ReadTemplateDocument("{}"));
+    });
+
+    [Fact]
+    public void Restablecer_un_campo_o_todos_conserva_el_clip_y_se_deshace_en_un_paso() => UiThread.Run(async () =>
+    {
+        var session = new EditorSession(new FakePlayback(), new FakeProber().Video("a.mp4", 10), new FakeDialogs(), new SequentialIdGenerator());
+        await session.OpenFilesAsync([Path.GetFullPath("a.mp4")]);
+        Assert.True(session.AddTemplate(Entry(TemplateSamples.Barra)));
+        string id = session.SelectedTemplate!.Id;
+        GeneratorTemplate Current() => session.Sequence.GetClip(id).Clip.Generator!.Template!;
+        Assert.False(session.ResetTemplateValues(id));
+        Assert.True(session.SetTemplateValue(id, "nombre", JsonValue.Create("Ana")));
+        Assert.True(session.SetTemplateValue(id, "cargo", JsonValue.Create("Directora")));
+        int steps = session.History.Count;
+
+        Assert.False(session.ResetTemplateValues(id, "inexistente"));
+        Assert.True(session.ResetTemplateValues(id, "nombre"));
+        Assert.False(session.ResetTemplateValues(id, "nombre"));
+        Assert.Equal(steps + 1, session.History.Count);
+        Assert.Equal("Nombre Apellido", Current().Layers[0].Text);
+        Assert.Equal("Directora", Current().Layers[1].Text);
+        Assert.Equal("cargo", Assert.Single(Current().Values).Key);
+        session.Undo();
+        Assert.Equal("Ana", Current().Layers[0].Text);
+
+        Assert.True(session.ResetTemplateValues(id));
+        Assert.Equal(steps + 1, session.History.Count);
+        Assert.Empty(Current().Values);
+        Assert.Equal(["Nombre Apellido", "Cargo"], Current().Layers.Select(l => l.Text));
+        session.Undo();
+        Assert.Equal(["Ana", "Directora"], Current().Layers.Select(l => l.Text));
+        session.Redo();
+        Assert.Empty(Current().Values);
+        Assert.Equal(TemplateSamples.Barra, Current().Document);
+    });
+
+    [Fact]
+    public void Ediciones_aleatorias_se_revierten_sin_tocar_el_otro_clip() => UiThread.Run(async () =>
+    {
+        var session = new EditorSession(new FakePlayback(), new FakeProber().Video("a.mp4", 10), new FakeDialogs(), new SequentialIdGenerator());
+        await session.OpenFilesAsync([Path.GetFullPath("a.mp4")]);
+        Assert.True(session.AddTemplate(Entry(TemplateSamples.Barra)));
+        string first = session.SelectedTemplate!.Id;
+        Assert.True(session.AddTemplate(Entry(TemplateSamples.BarraV2), at: Time.FromSeconds(20)));
+        string second = session.SelectedTemplate!.Id;
+        GeneratorTemplate Get(string id) => session.Sequence.GetClip(id).Clip.Generator!.Template!;
+        string?[] fields = ["nombre", "cargo", "acento", "tamano", null];
+        var random = new Random(20261220);
+        int edits = 0;
+        for (int i = 0; i < 160; i++)
+        {
+            (string id, string other) = random.Next(2) == 0 ? (first, second) : (second, first);
+            GeneratorTemplate before = Get(id).Clone();
+            GeneratorTemplate untouched = Get(other).Clone();
+            session.BreakMerge();
+            bool changed = random.Next(6) switch
+            {
+                0 => session.SetTemplateValue(id, "nombre", JsonValue.Create($"Lucía {i}")),
+                1 => session.SetTemplateValue(id, "cargo", JsonValue.Create($"Puesto {i}")),
+                2 => session.SetTemplateValue(id, "acento", JsonValue.Create($"#{random.Next(0x1000000):X6}")),
+                3 => session.SetTemplateValue(id, "tamano", JsonValue.Create(random.Next(20, 160))),
+                _ => session.ResetTemplateValues(id, fields[random.Next(fields.Length)]),
+            };
+
+            Assert.True(untouched.ContentEquals(Get(other)));
+            Assert.Equal(!changed, before.ContentEquals(Get(id)));
+            if (!changed) continue;
+            edits++;
+            GeneratorTemplate after = Get(id).Clone();
+            Assert.True(session.Undo());
+            Assert.True(before.ContentEquals(Get(id)));
+            Assert.True(untouched.ContentEquals(Get(other)));
+            Assert.True(session.Redo());
+            Assert.True(after.ContentEquals(Get(id)));
+            Assert.True(untouched.ContentEquals(Get(other)));
+        }
+
+        Assert.True(edits > 0);
+    });
+
+    [Fact]
+    public void Un_campo_compartido_recupera_el_original_de_cada_capa() => UiThread.Run(async () =>
+    {
+        var session = new EditorSession(new FakePlayback(), new FakeProber().Video("a.mp4", 10), new FakeDialogs(), new SequentialIdGenerator());
+        await session.OpenFilesAsync([Path.GetFullPath("a.mp4")]);
+        JsonObject root = JsonNode.Parse(TemplateSamples.Barra)!.AsObject();
+        root["parameters"]![3]!["targets"]!.AsArray().Add("layers/cargo/style/size");
+        Assert.True(session.AddTemplate(Entry(root.ToJsonString())));
+        string id = session.SelectedTemplate!.Id;
+        IEnumerable<double> Sizes() => session.Sequence.GetClip(id).Clip.Generator!.Template!.Layers.Select(l => l.Style.Size);
+        Assert.True(session.SetTemplateValue(id, "tamano", JsonValue.Create(88)));
+        Assert.Equal([88d, 88d], Sizes());
+        Assert.True(session.ResetTemplateValues(id, "tamano"));
+        Assert.Equal([64d, 40d], Sizes());
+    });
+
+    [Fact]
     public void En_la_sesion_actualizar_es_un_paso_que_se_deshace() => UiThread.Run(async () =>
     {
         var session = new EditorSession(new FakePlayback(), new FakeProber().Video("a.mp4", 10), new FakeDialogs(), new SequentialIdGenerator());
@@ -189,8 +295,13 @@ public sealed class MotionTemplateReviewTests : IDisposable
         Assert.Equal(["Cargo"], reset);
         Assert.Equal(steps + 1, session.History.Count);
         Assert.Equal("rodaje-plantillas@1.1.0/barra", session.Sequence.GetClip(id).Clip.Generator!.Template!.Source);
+        Assert.False(session.SetTemplateValue(id, "cargo", JsonValue.Create("Ya no existe")));
+        Assert.False(session.SetTemplateValue(id, "tamano", JsonValue.Create(140)));
+        Assert.Equal(steps + 1, session.History.Count);
         session.Undo();
         Assert.Equal("rodaje-plantillas@1.0.0/barra", session.Sequence.GetClip(id).Clip.Generator!.Template!.Source);
+        Assert.True(session.SetTemplateValue(id, "tamano", JsonValue.Create(140)));
+        Assert.Equal("Directora", session.Sequence.GetClip(id).Clip.Generator!.Template!.Layers[1].Text);
     });
 
     [Fact]

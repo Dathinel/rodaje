@@ -14,6 +14,14 @@ El clip se mueve, se corta, se copia y se pega como cualquier título. Al **reco
 
 Una plantilla de **transición** va al corte del clip seleccionado y una de **efecto**, al clip seleccionado, las dos con sus valores por defecto.
 
+## Recuperar el diseño original
+
+Al seleccionar un rótulo, abre **Texto**. La flecha junto a cada campo editado recupera solo ese valor. Por ejemplo, puedes devolver el color a su estado original y mantener el nombre y el cargo que escribiste.
+
+El botón **Restablecer** de la cabecera recupera todos los campos del clip seleccionado. Si varias capas comparten un campo, cada capa recupera su propio valor. **Ctrl+Z** deshace la operación completa en un paso.
+
+Si falta una fuente, el inspector indica qué familia usa el visor como sustituta cuando está disponible. Si la fuente procede de un paquete que falta, puedes instalarlo desde **Complementos**.
+
 ## Convertir en títulos
 
 Para cambiar algo que la plantilla no expone, **Convertir en títulos** (en el inspector o en el menú del clip) la reemplaza por un título por capa, en pistas libres, con lo mismo que se veía. Desde ahí son títulos corrientes ([Títulos y subtítulos](titulos-y-subtitulos.md)) y ya no una plantilla.

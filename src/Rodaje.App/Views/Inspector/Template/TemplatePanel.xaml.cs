@@ -17,7 +17,7 @@ namespace Rodaje.App.Views.Inspector.Template;
 /// </summary>
 internal sealed partial class TemplatePanel : UserControl, IEditorView
 {
-    private readonly List<Action<JsonNode?>> _refreshers = [];
+    private readonly List<Field> _fields = [];
     private EditorServices? _services;
     private string? _clipId;
     private string? _documentText;
@@ -38,12 +38,14 @@ internal sealed partial class TemplatePanel : UserControl, IEditorView
     {
         ArgumentNullException.ThrowIfNull(services);
         _services = services;
+        services.Player.MissingFontsChanged += () => DispatcherQueue.RunLater(Refresh);
         services.Session.SelectionChanged += (_, _) => Refresh();
         services.Session.ProjectEdited += (_, _) => Refresh();
         services.Session.ProjectOpened += (_, _) => Refresh();
         services.Packages.Changed += (_, _) =>
         {
             _newerFor = null;
+            _newer = null;
             Refresh();
         };
         Refresh();
@@ -70,50 +72,96 @@ internal sealed partial class TemplatePanel : UserControl, IEditorView
             return;
         }
 
-        if (clip.Id != _clipId)
+        bool differentClip = clip.Id != _clipId;
+        if (differentClip)
         {
             services.Session.BreakMerge();
             _clipId = clip.Id;
         }
 
-        // Las filas dependen solo del documento: otro clip de la misma plantilla las reutiliza.
-        if (template.Document != _documentText)
-        {
-            _documentText = template.Document;
-            try
-            {
-                _document = ContentReaders.ReadTemplate(template.Document);
-            }
-            catch (PackageContentException)
-            {
-                // El proyecto trae un documento que este programa no lee: las capas se siguen viendo, pero no hay campos.
-                _document = null;
-            }
-
-            BuildRows();
-        }
-
-        ClipTitle.Text = template.Name;
-        SourceText.Text = template.Source is { } source && PackageReference.TryParse(source, out PackageReference? reference)
-            ? $"Plantilla de {reference.PackageId}, versión {reference.Version}"
-            : "Plantilla propia";
         _updating = true;
         try
         {
+            // Al reconstruir las filas, perder el foco en el clip anterior no debe modificar el nuevo.
+            if (template.Document != _documentText)
+            {
+                _documentText = template.Document;
+                try
+                {
+                    _document = services.Session.ReadTemplateDocument(template.Document);
+                }
+                catch (PackageContentException)
+                {
+                    // El proyecto trae un documento que este programa no lee: se siguen viendo sus capas.
+                    _document = null;
+                }
+
+                BuildRows();
+            }
+
+            bool anyChanged = false;
             if (_document is { } document)
             {
-                for (int i = 0; i < _refreshers.Count; i++)
+                for (int i = 0; i < _fields.Count; i++)
                 {
-                    _refreshers[i](TemplateInstances.Current(document, template.Values, document.Parameters[i]));
+                    anyChanged |= _fields[i].Refresh(document, document.Parameters[i], template.Values, differentClip);
                 }
             }
+
+            ResetAll.IsEnabled = anyChanged;
         }
         finally
         {
             _updating = false;
         }
 
+        ClipTitle.Text = template.Name;
+        SourceText.Text = template.Source is { } source && PackageReference.TryParse(source, out PackageReference? reference)
+            ? $"Plantilla de {reference.PackageId}, versión {reference.Version}"
+            : "Plantilla propia";
+        ShowFontWarnings(services, template);
         ShowUpdate(template.Source);
+    }
+
+    private void ShowFontWarnings(EditorServices services, GeneratorTemplate template)
+    {
+        // El reproductor comparte texturas idénticas entre clips. Consultar la familia y el origen de
+        // cada capa evita perder el aviso si la primera aparición de la fuente fue en otro clip.
+        var missing = services.Player.MissingFonts;
+        List<string>? warnings = null;
+        foreach (TemplateLayer layer in template.Layers)
+        {
+            StyleFont font = layer.Style.Font;
+            string? message = null;
+            if (missing.Count > 0 && missing.FirstOrDefault(m => m.Family == font.Family && m.Source == font.Source) is { } absent)
+            {
+                message = $"Falta «{font.Family}». Se usa «{absent.UsedFamily}».";
+            }
+            else if (font.Source is { } source && PackageReference.TryParse(source, out PackageReference? reference)
+                && services.Packages.Installed.Find(reference.PackageId) is null)
+            {
+                message = $"La fuente «{font.Family}» pertenece al paquete «{reference.PackageId}», que falta en este equipo.";
+            }
+
+            if (message is not null && !(warnings?.Contains(message) ?? false))
+            {
+                (warnings ??= []).Add(message);
+            }
+        }
+
+        FontWarning.Text = warnings is null ? "" : string.Join(Environment.NewLine, warnings);
+        FontWarning.Visibility = warnings is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnResetAllClick(object sender, RoutedEventArgs e) => Reset(null);
+
+    private void Reset(string? parameterId)
+    {
+        if (!_updating && _services is { } services && _clipId is { } id)
+        {
+            services.Session.BreakMerge();
+            services.Session.ResetTemplateValues(id, parameterId);
+        }
     }
 
     private void ShowUpdate(string? source)

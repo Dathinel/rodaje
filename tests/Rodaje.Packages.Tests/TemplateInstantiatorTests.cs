@@ -65,6 +65,18 @@ public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void El_valor_por_defecto_de_un_objeto_es_independiente_del_documento_y_de_otros_campos()
+    {
+        TemplateDocument document = ContentReaders.ReadTemplate(TemplateReaderTests.Example);
+        TemplateParameter font = document.Parameters.Single(p => p.Id == "fuente");
+        JsonNode copy = TemplateDefaults.Of(document, font)!;
+        Assert.Null(copy.Parent);
+        copy["family"] = "Otra";
+        Assert.Equal("Inter", TemplateDefaults.Of(document, font)!["family"]!.GetValue<string>());
+        Assert.Equal("Inter", TemplateInstantiator.Instantiate(document).Layers[0].Style.Font.Family);
+    }
+
+    [Fact]
     public void Copias_del_cuerpo_y_opciones_no_modifican_el_documento()
     {
         TemplateDocument document = ContentReaders.ReadTemplate(TemplateReaderTests.Example);
@@ -178,6 +190,41 @@ public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
         _ = TemplateInstantiator.Instantiate(document, new Dictionary<string, JsonNode?> { ["opcion"] = JsonNode.Parse(changed) });
         root["body"]!["opcion"] = 42;
         Assert.Throws<PackageContentException>(() => ContentReaders.ReadTemplate(root.ToJsonString()));
+    }
+
+    [Fact]
+    [Trait("Category", "Rendimiento")]
+    public void Consultar_16_campos_no_copia_las_16_capas_por_campo()
+    {
+        JsonObject root = TemplateReaderTests.Title(16);
+        JsonArray fields = root["parameters"]!.AsArray();
+        for (int i = 0; i < 16; i++)
+        {
+            fields.Add(new JsonObject
+            {
+                ["id"] = $"texto-{i}", ["label"] = $"Texto {i}", ["type"] = "text",
+                ["targets"] = new JsonArray($"layers/capa-{i}/text"),
+            });
+        }
+
+        TemplateDocument document = ContentReaders.ReadTemplate(root.ToJsonString());
+        long Allocated(bool copyBody)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (TemplateParameter parameter in document.Parameters)
+            {
+                GC.KeepAlive(copyBody ? document.Body : TemplateDefaults.Of(document, parameter));
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        _ = Allocated(true);
+        _ = Allocated(false);
+        long copies = Allocated(true);
+        long reads = Allocated(false);
+        output.WriteLine($"16 campos y 16 capas. Copiar el cuerpo por campo ocupa {copies} bytes. Consultar los valores ocupa {reads} bytes.");
+        Assert.True(reads < copies / 2, $"Se reservaron {reads} bytes frente a {copies} al copiar el cuerpo por campo.");
     }
 
     [Fact]
