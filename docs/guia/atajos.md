@@ -117,13 +117,12 @@ Sin tecla de fábrica (se asignan en el panel): Herramienta de selección, Quita
 | Alejar | Ctrl+-, Ctrl+Num - | = | ↓ |
 | Ajustar a la secuencia | Mayús+Z | = | = |
 | Zoom a la selección | Ctrl+Alt+Z | = | = |
-| Atajos de teclado | Ctrl+Alt+K | = | = |
 | Mezclador | Alt+M | = | = |
 | Visor de origen o de programa | Mayús+2 | = | = |
 | Reproductor en pantalla completa | F | = | = |
 | Buscar acciones… | Ctrl+Mayús+P | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Preferencias › General, Preferencias › Rendimiento, Preferencias › Teclado, Preferencias › Personalización, Preferencias › Temas, Preferencias › Colaboración, Preferencias › Agentes, Transcripción, Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
+Sin tecla de fábrica (se asignan en el panel): Gestor de complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Transcripción, Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
 
 ## Archivo
 
@@ -137,8 +136,9 @@ Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equi
 | Exportar | Ctrl+E, Ctrl+M | Ctrl+E | Ctrl+M |
 | Preferencias | Ctrl+, | = | = |
 | Exportar fotograma | Ctrl+Mayús+E | = | = |
+| Atajos de teclado | Ctrl+Alt+K | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Importar subtítulos, Exportar subtítulos, Importar línea de tiempo, Exportar línea de tiempo, Carpetas vigiladas….
+Sin tecla de fábrica (se asignan en el panel): Importar subtítulos, Exportar subtítulos, Importar línea de tiempo, Exportar línea de tiempo, Preferencias › General, Preferencias › Rendimiento, Preferencias › Teclado, Preferencias › Personalización, Preferencias › Temas, Preferencias › Colaboración, Preferencias › Agentes, Carpetas vigiladas….
 
 ## Ratón
 
