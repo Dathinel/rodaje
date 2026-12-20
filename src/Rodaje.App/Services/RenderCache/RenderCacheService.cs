@@ -260,6 +260,8 @@ public sealed class RenderCacheService
         }
         else if (done.Task.IsFaulted)
         {
+            // Leerla la da por vista: sin esto el finalizador la convertía en un informe de fallo con la app sana.
+            _ = done.Task.Exception;
             Failed++;
         }
 

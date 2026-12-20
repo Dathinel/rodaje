@@ -4,7 +4,7 @@ Rodaje viene completo como editor y exportador. Lo demás (transiciones, filtros
 
 ## El gestor
 
-**Complementos › Gestor de complementos...** abre la página. Esc la cierra.
+**Complementos › Gestor de complementos…** abre la página. Esc la cierra.
 
 Escribe «quitar ruido», «subtitular», «narración» o «tipografía» para encontrar una herramienta y ver dónde se usa. También puedes buscar por el nombre de un elemento instalado, su autor o su licencia. Para consultar el contenido de un paquete instalado, pulsa **Ver elementos** o **Ver funciones** en su ficha.
 

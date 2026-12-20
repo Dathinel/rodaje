@@ -91,7 +91,7 @@ public sealed class TitleBarMenuTests
         Assert.All(expected, id => Assert.Equal("Reproducción", ParentMenu(menu, id)));
         Assert.DoesNotContain("playback.goToTime", ItemsUnder(menu, "Editar"));
         XElement goToTime = menu.Descendants(xaml + "MenuFlyoutItem").Single(item => (string?)item.Attribute("Tag") == "playback.goToTime");
-        Assert.Equal("Ir a tiempo...", (string?)goToTime.Attribute("Text"));
+        Assert.Equal("Ir a tiempo…", (string?)goToTime.Attribute("Text"));
         Assert.Equal("OnActionClick", (string?)goToTime.Attribute("Click"));
     }
 

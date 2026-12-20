@@ -24,7 +24,7 @@ Junto a los archivos está `SHA256SUMS.txt`. Para comprobar una descarga, ejecut
 
 ## Enterarse de las versiones nuevas
 
-Rodaje no se actualiza solo: al arrancar, como mucho una vez al día, pregunta a GitHub cuál es la última versión publicada (una consulta pública, sin cuenta y sin enviar nada tuyo; si no hay conexión, no dice nada). Si hay una más nueva, sale un aviso en la barra de la ventana, «Rodaje 1.1.0 disponible», con **Ver novedades**, que abre en el navegador la página de esa release para leer los cambios y descargarla, y **Más tarde**, que calla esa versión hasta que salga otra. El aviso se apaga en **Archivo › Preferencias... › General › «Avisar cuando haya una versión nueva»**. **Ayuda › Buscar actualizaciones...** consulta en el momento, aunque esté apagado o se haya descartado, y responde también «Tienes la última versión, 1.0.2» o «No se pudo comprobar» si no hay red.
+Rodaje no se actualiza solo: al arrancar, como mucho una vez al día, pregunta a GitHub cuál es la última versión publicada (una consulta pública, sin cuenta y sin enviar nada tuyo; si no hay conexión, no dice nada). Si hay una más nueva, sale un aviso en la barra de la ventana, «Rodaje 1.1.0 disponible», con **Ver novedades**, que abre en el navegador la página de esa release para leer los cambios y descargarla, y **Más tarde**, que calla esa versión hasta que salga otra. El aviso se apaga en **Archivo › Preferencias… › General › «Avisar cuando haya una versión nueva»**. **Ayuda › Buscar actualizaciones…** consulta en el momento, aunque esté apagado o se haya descartado, y responde también «Tienes la última versión, 1.0.2» o «No se pudo comprobar» si no hay red.
 
 ## El aviso de SmartScreen
 

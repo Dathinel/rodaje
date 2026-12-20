@@ -2,7 +2,7 @@
 
 <!-- Generado desde el catálogo de atajos de la app (ShortcutGuide.ToMarkdown); no se edita a mano. Para regenerarlo: RODAJE_ESCRIBIR_ATAJOS=1 y la prueba ShortcutGuideTests. -->
 
-Rodaje trae tres estilos de teclado y todo se puede cambiar. El estilo se elige en **Archivo › Preferencias...** (pestaña **Teclado**) o en el propio editor de atajos, y el panel se abre con **Archivo › Atajos de teclado...** o **Ctrl+Alt+K**.
+Rodaje trae tres estilos de teclado y todo se puede cambiar. El estilo se elige en **Archivo › Preferencias…** (pestaña **Teclado**) o en el propio editor de atajos, y el panel se abre con **Archivo › Atajos de teclado…** o **Ctrl+Alt+K**.
 
 - **Rodaje**: el de fábrica. Letras sueltas para lo frecuente (S corta, Q y W recortan, M marcador, N ajuste).
 - **Ágil**: cercano a los editores rápidos de escritorio (Ctrl+B corta, A herramienta normal, Ctrl+G compuesto).
@@ -117,13 +117,12 @@ Sin tecla de fábrica (se asignan en el panel): Herramienta de selección, Quita
 | Alejar | Ctrl+-, Ctrl+Num - | = | ↓ |
 | Ajustar a la secuencia | Mayús+Z | = | = |
 | Zoom a la selección | Ctrl+Alt+Z | = | = |
-| Atajos de teclado | Ctrl+Alt+K | = | = |
 | Mezclador | Alt+M | = | = |
 | Visor de origen o de programa | Mayús+2 | = | = |
 | Reproductor en pantalla completa | F | = | = |
 | Buscar acciones… | Ctrl+Mayús+P | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Preferencias › General, Preferencias › Rendimiento, Preferencias › Teclado, Preferencias › Personalización, Preferencias › Temas, Preferencias › Colaboración, Preferencias › Agentes, Transcripción, Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
+Sin tecla de fábrica (se asignan en el panel): Gestor de complementos, Distribución equilibrada, Más visor, Más línea de tiempo, Mostrar u ocultar las zonas seguras, Monitores de imagen, Antes y después, Formato del proyecto…, Visor en otra pantalla (abrir o cerrar), Transcripción, Recorrido inicial, Volver a mostrar las pistas, Hoja de atajos (imprimible)…, Buscar actualizaciones…, Espacio de trabajo «Edición», Espacio de trabajo «Color», Espacio de trabajo «Audio».
 
 ## Archivo
 
@@ -137,8 +136,9 @@ Sin tecla de fábrica (se asignan en el panel): Complementos, Distribución equi
 | Exportar | Ctrl+E, Ctrl+M | Ctrl+E | Ctrl+M |
 | Preferencias | Ctrl+, | = | = |
 | Exportar fotograma | Ctrl+Mayús+E | = | = |
+| Atajos de teclado | Ctrl+Alt+K | = | = |
 
-Sin tecla de fábrica (se asignan en el panel): Importar subtítulos, Exportar subtítulos, Importar línea de tiempo, Exportar línea de tiempo, Carpetas vigiladas….
+Sin tecla de fábrica (se asignan en el panel): Importar subtítulos, Exportar subtítulos, Importar línea de tiempo, Exportar línea de tiempo, Preferencias › General, Preferencias › Rendimiento, Preferencias › Teclado, Preferencias › Personalización, Preferencias › Temas, Preferencias › Colaboración, Preferencias › Agentes, Carpetas vigiladas….
 
 ## Ratón
 
@@ -175,10 +175,10 @@ Clic izquierdo y derecho son fijos: seleccionar y arrastrar (Ctrl suma a la sele
 
 ## Cambiar los atajos
 
-En **Archivo › Atajos de teclado...** (Ctrl+Alt+K) cada acción muestra sus teclas: un clic en una y se pulsa la nueva combinación; si ya la usaba otra acción, se avisa y se puede intercambiar. Los cambios se guardan por estilo en `atajos.json` y «Restablecer» vuelve a los de fábrica. La pestaña **Ratón** hace lo mismo con los botones y la rueda de cada zona.
+En **Archivo › Atajos de teclado…** (Ctrl+Alt+K) cada acción muestra sus teclas: un clic en una y se pulsa la nueva combinación; si ya la usaba otra acción, se avisa y se puede intercambiar. Los cambios se guardan por estilo en `atajos.json` y «Restablecer» vuelve a los de fábrica. La pestaña **Ratón** hace lo mismo con los botones y la rueda de cada zona.
 
 **Exportar… / Importar…** guardan y leen un JSON con los tres estilos, para pasarlos a otro equipo.
 
 ## Hojas para imprimir
 
-En el panel, **Hoja rápida** junta los 15 atajos más útiles del estilo actual y los guarda donde elijas, como página imprimible («Atajos de Rodaje.html») o como imagen («Atajos de Rodaje.png»). **Ayuda › Hoja de atajos (imprimible)...** pregunta dónde guardar todos los atajos del estilo actual, con los cambios de cada uno («Atajos de Rodaje (completa).html»). Los diálogos proponen Documentos la primera vez y después la última carpeta elegida.
+En el panel, **Hoja rápida** junta los 15 atajos más útiles del estilo actual y los guarda donde elijas, como página imprimible («Atajos de Rodaje.html») o como imagen («Atajos de Rodaje.png»). **Ayuda › Hoja de atajos (imprimible)…** pregunta dónde guardar todos los atajos del estilo actual, con los cambios de cada uno («Atajos de Rodaje (completa).html»). Los diálogos proponen Documentos la primera vez y después la última carpeta elegida.

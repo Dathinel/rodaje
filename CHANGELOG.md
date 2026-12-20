@@ -12,6 +12,12 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 - MCP: una llamada cancelada mientras espera turno ya no ocupa sitio en la cola, y el id de una llamada se puede reutilizar en cuanto llega su respuesta.
 - Versiones del montaje: si el proyecto cambia mientras el diálogo está abierto, «Restaurar como copia» avisa en vez de cerrarse sin hacer nada.
+- Zonas seguras clásicas: «Acción 93 %» y «Títulos 90 %» ya no se escriben una encima de la otra.
+- Ver › Paneles › Transición sin ninguna transición elegida ya no deja el inspector en blanco: avisa y muestra Propiedades.
+- Transcripción: el contador concuerda en singular («1 seleccionada», «1 resultado»).
+- Preferencias: con alto contraste, la casilla del relieve queda desactivada y explica que los controles van planos.
+- Menús: los nombres de Editar coinciden con los del atajo («Borrar a la izquierda/derecha del cursor»), los puntos suspensivos son iguales en toda la app y el buscador agrupa en Archivo las secciones de Preferencias y los atajos de teclado.
+- Render en caché: un trozo que no se puede guardar cuenta como fallido y ya no deja un informe de fallo «recuperado» con la app sana.
 
 ## [1.0.7] - 2026-12-17
 

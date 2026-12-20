@@ -15,7 +15,7 @@ La ventana principal tiene cinco áreas.
 
 ## 1. Elige el formato
 
-Un proyecto nuevo inicia en 16:9 (1920×1080 a 30 fps). Para crear contenido en vertical (TikTok, Reels, Shorts), pulsa en el selector de formato en la cabecera del reproductor («16:9 · 1080p») o entra en **Secuencia › Formato del proyecto...** y elige **9:16 Vertical · videos cortos**. También puedes iniciar desde **Archivo › Proyecto nuevo desde plantilla › Vertical 9:16 (videos cortos)**.
+Un proyecto nuevo inicia en 16:9 (1920×1080 a 30 fps). Para crear contenido en vertical (TikTok, Reels, Shorts), pulsa en el selector de formato en la cabecera del reproductor («16:9 · 1080p») o entra en **Secuencia › Formato del proyecto…** y elige **9:16 Vertical · videos cortos**. También puedes iniciar desde **Archivo › Proyecto nuevo desde plantilla › Vertical 9:16 (videos cortos)**.
 
 En «Ajustar clips» decide cómo responder ante medios con distinta proporción de aspecto: **Encajar** (completo con barras protectoras), **Rellenar** (expande hasta llenar el cuadro recortando sobrantes) o **Mantener tamaño**. Todo cambio puede revertirse con `Ctrl+Z`.
 
@@ -69,7 +69,7 @@ El botón de zonas seguras del reproductor sombrea lo que las apps tapan en vert
 - **Ctrl+S** guarda el proyecto (`.rodaje`). El autoguardado hace copias mientras trabajas y, si Rodaje se cerrara de golpe, al volver ofrece **Recuperar**.
 - Pulsa **EXPORTAR** (Ctrl+E). Comprueba que el proyecto esté en **9:16**. Elige el preajuste **Vertical 9:16** (H.264, 1080×1920, 30 fps, AAC, −14 LUFS), la carpeta y el nombre, y **Exportar**. Deja marcado «Bajo rendimiento» si quieres seguir editando sin tirones; «Alto rendimiento» termina antes.
 - La página se cierra y el avance sale en **Trabajos**. Al terminar, «Abrir carpeta» o «Reproducir». Un minuto de 1080p con dos capas y efectos sale en unos 9 s con una GPU NVIDIA.
-- ¿Quieres también la versión horizontal? En Exportar, **Varias versiones...** y marca «Web 1080p» además de la vertical: salen las dos de una vez.
+- ¿Quieres también la versión horizontal? En Exportar, **Varias versiones…** y marca «Web 1080p» además de la vertical: salen las dos de una vez.
 
 Todo lo demás, por temas: [Edición](edicion.md), [Imagen](imagen.md), [Audio](audio.md), [Títulos y subtítulos](titulos-y-subtitulos.md), [IA local](ia-local.md), [Exportar](exportar.md), [Complementos](complementos.md), [Atajos](atajos.md).
 

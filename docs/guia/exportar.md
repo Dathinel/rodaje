@@ -1,6 +1,6 @@
 # Exportar
 
-Se abre con **Archivo › Exportar...**, el botón naranja **EXPORTAR** de la barra superior o **Ctrl+E** (en el estilo Clásico, Ctrl+M). Aparece como una página sobre el editor; Esc la cierra. Al pulsar «Exportar» la página se cierra y sigues editando: el trabajo va a la cola de Trabajos.
+Se abre con **Archivo › Exportar…**, el botón naranja **EXPORTAR** de la barra superior o **Ctrl+E** (en el estilo Clásico, Ctrl+M). Aparece como una página sobre el editor; Esc la cierra. Al pulsar «Exportar» la página se cierra y sigues editando: el trabajo va a la cola de Trabajos.
 
 ![Página Exportar con el preajuste Web 1080p](img/exportar-sencillo.png)
 
@@ -98,7 +98,7 @@ Cada archivo se verifica con `ffprobe` antes de darlo por bueno: que tiene video
 
 ## Exportar un fotograma
 
-**Archivo › Exportar fotograma...** (Ctrl+Mayús+E) guarda el cuadro del cursor como imagen PNG o JPEG; el aviso dice el cuadro y el tamaño.
+**Archivo › Exportar fotograma…** (Ctrl+Mayús+E) guarda el cuadro del cursor como imagen PNG o JPEG; el aviso dice el cuadro y el tamaño.
 
 ## Llevar el montaje a otro editor
 

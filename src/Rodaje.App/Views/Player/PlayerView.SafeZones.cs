@@ -31,6 +31,8 @@ internal sealed partial class PlayerView
 
     private IReadOnlyList<SafeZoneChoice> _safeZoneChoices = SafeZoneCatalog.BuiltIn;
     private SafeZoneEditor? _zoneEditor;
+    // Las etiquetas de esquina ya puestas en este dibujo (SafeZoneLabels).
+    private readonly List<(double Left, double Top, double Width, double Height)> _cornerLabels = [];
 
     /// <summary>Lo que el visor muestra ahora: el juego elegido, o nulo con «Ninguno».</summary>
     internal SafeZoneChoice? ShownSafeZones =>
@@ -190,6 +192,7 @@ internal sealed partial class PlayerView
         bool show = preset is not null && placement is not null;
         SafeAreaCanvas.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         SafeAreaCanvas.Children.Clear();
+        _cornerLabels.Clear();
         if (!show)
         {
             return;
@@ -300,8 +303,20 @@ internal sealed partial class PlayerView
             label.RenderTransform = new RotateTransform { Angle = 90 };
         }
 
-        Canvas.SetLeft(label, centered ? rect.Left + ((rect.Width - size.Width) / 2) : rect.Left + 4);
-        Canvas.SetTop(label, centered ? rect.Top + ((rect.Height - size.Height) / 2) : rect.Top + 2);
+        double left = centered ? rect.Left + ((rect.Width - size.Width) / 2) : rect.Left + 4;
+        double top = centered ? rect.Top + ((rect.Height - size.Height) / 2) : rect.Top + 2;
+        if (!centered)
+        {
+            if (SafeZoneLabels.Place(_cornerLabels, left, top, size.Width, size.Height, rect.Bottom) is not { } free)
+            {
+                return;
+            }
+
+            top = free;
+        }
+
+        Canvas.SetLeft(label, left);
+        Canvas.SetTop(label, top);
         SafeAreaCanvas.Children.Add(label);
     }
 
