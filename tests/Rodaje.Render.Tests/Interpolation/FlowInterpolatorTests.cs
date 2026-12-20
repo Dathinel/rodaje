@@ -145,6 +145,30 @@ public sealed class FlowInterpolatorTests(ITestOutputHelper output)
     }
 
     [EngineTheory]
+    [Trait("Categoria", "Rendimiento")]
+    [InlineData(318, 182)]
+    [InlineData(6144, 3456)]
+    [InlineData(7680, 4320)]
+    public void Scene_cut_counts_the_full_frame_including_partial_groups(int width, int height)
+    {
+        using InterpolationRig rig = InterpolationRig.Create(320L * 1024 * 1024);
+        int pixels = width * height;
+        var plane = new ushort[pixels + (pixels / 2)];
+        plane.AsSpan(pixels).Fill(128);
+        plane.AsSpan(0, pixels).Fill(16);
+        var first = rig.Upload(plane, width, height, width, height, PlaneDepth.Nv12, VideoColor.Bt709Limited);
+        plane.AsSpan(0, pixels).Fill(235);
+        var second = rig.Upload(plane, width, height, width, height, PlaneDepth.Nv12, VideoColor.Bt709Limited);
+
+        Assert.NotNull(rig.Flow(first, second, 0.5f));
+        Assert.Equal(1, rig.FlowFrames);
+        var decision = rig.ReadDecision()!.Value;
+        output.WriteLine($"{width}×{height}: histograma {decision.Histogram}, residuo {decision.Residual}, corte {decision.Cut}");
+        Assert.Equal(1f, decision.Histogram, 5);
+        Assert.True(decision.Cut);
+    }
+
+    [EngineTheory]
     [InlineData(1920, 1080, 64)]
     [InlineData(3840, 2160, 200)]
     public void Intermediate_and_output_vram_stay_within_budget(int width, int height, int megabytes)

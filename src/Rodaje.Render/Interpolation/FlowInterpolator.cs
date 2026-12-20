@@ -94,7 +94,8 @@ internal sealed unsafe class FlowInterpolator(IGpu engine, RenderTargetPool budg
             bHist.SetResource(1, lumaB);
             bHist.SetStorage(4, _histogram);
             frame.Write(_constants!, MemoryMarshal.CreateReadOnlySpan(ref c, 1));
-            frame.Dispatch(GetPipeline("Histogram"), bHist, (width * height + 255) / 256, 1);
+            // 16×16 conserva los 256 hilos por grupo sin pasar de 65.535 grupos en un eje en 6K y 8K.
+            frame.Dispatch(GetPipeline("Histogram"), bHist, (width + 15) / 16, (height + 15) / 16);
 
             Level finest = _levels[FlowDefaults.FlowLevel - 1];
             c.Width = (uint)finest.Width; c.Height = (uint)finest.Height;

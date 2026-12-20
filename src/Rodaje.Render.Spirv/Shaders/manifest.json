@@ -6211,7 +6211,7 @@
       "entryPoint": "Histogram",
       "profile": "cs_6_0",
       "defines": [],
-      "sha256": "89d9da692b1009cf2c053015238fd194e341dda54f0b0dfc7066033f6089a35a",
+      "sha256": "a2a4f8ecbf96da7cefe195e354f8e010cdfade4defd42c1189c46ca83b00b64d",
       "resources": [
         {
           "register": "b0",

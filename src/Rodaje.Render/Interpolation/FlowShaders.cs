@@ -181,14 +181,14 @@ internal static class FlowShaders
             flowOut[id.xy]=weighted*(1/sum);
         }
         groupshared uint bins[128];
-        [numthreads(256,1,1)]
+        [numthreads(16,16,1)]
         void Histogram(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
         {
             if(lane<128) bins[lane]=0;
             GroupMemoryBarrierWithGroupSync();
-            if(id.x<fullSize.x*fullSize.y)
+            if(all(id.xy<fullSize))
             {
-                int2 p=int2(id.x%fullSize.x,id.x/fullSize.x);
+                int2 p=int2(id.xy);
                 uint a=min(63,(uint)(planeA.Load(int4(p,0,0))*64));
                 uint b=min(63,(uint)(planeB.Load(int4(p,0,0))*64));
                 InterlockedAdd(bins[a],1); InterlockedAdd(bins[64+b],1);
