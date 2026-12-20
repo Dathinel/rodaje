@@ -79,7 +79,8 @@ public static class FrameRecipe
     public static IReadOnlyDictionary<Type, string[]> Excluded { get; } = new Dictionary<Type, string[]>
     {
         // El instante absoluto: si entrara, mover un tramo lo invalidaría.
-        [typeof(CompositionFrame)] = ["TimelineTime"],
+        // IsHeld indica que el visor conserva el cuadro mientras espera. Las capas ya describen sus píxeles.
+        [typeof(CompositionFrame)] = ["TimelineTime", "IsHeld"],
 
         // ClipId no cambia píxeles (solo la historia de la reducción temporal, que no se guarda). El resto sale de los demás campos.
         [typeof(LayerFrame)] = ["ClipId", "IsPlain"],

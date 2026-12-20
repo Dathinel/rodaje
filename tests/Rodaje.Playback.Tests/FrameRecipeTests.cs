@@ -36,6 +36,8 @@ public class FrameRecipeTests
 
         public bool ExtraLayer { get; init; }
 
+        public bool IsHeld { get; init; }
+
         public string Kind { get; init; } = "video";
 
         public int Track { get; init; } = 1;
@@ -202,6 +204,7 @@ public class FrameRecipeTests
     private static readonly Dictionary<string, Func<Spec, (Spec Before, Spec After)>> ExcludedMutations = new()
     {
         ["CompositionFrame.TimelineTime"] = s => (s, s with { At = Time.FromSeconds(42) }),
+        ["CompositionFrame.IsHeld"] = s => (s, s with { IsHeld = true }),
         ["LayerFrame.ClipId"] = s => (s, s with { ClipId = "otro" }),
         ["DecodedFrame.Pts"] = s => (s, s with { Pts = 999 }),
         ["GeneratedContent.ClipId"] = s => (s with { Kind = "title" }, s with { Kind = "title", TitleClipId = "otro" }),
@@ -412,7 +415,7 @@ public class FrameRecipeTests
             layers.Add(Video(s with { HasTransition = false, Index = 1 }, sources));
         }
 
-        return new CompositionFrame(s.At, s.Width, s.Height, layers);
+        return new CompositionFrame(s.At, s.Width, s.Height, layers) { IsHeld = s.IsHeld };
     }
 
     private static LayerFrame Layer(Spec s, Sources sources) => s.Kind switch
