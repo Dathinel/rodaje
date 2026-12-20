@@ -778,6 +778,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             _session = TimelineSession.Open(_project, _sequenceId, _gpu, new TimelineSessionOptions
             {
                 EnableAudio = _enableAudio,
+                StabilizePreviewCadence = true,
                 UseProxies = _proxyUsage,
                 ProxyResolver = _proxyUsage == ProxyUsage.Never ? null : _proxies?.Resolver,
                 Content = _content,

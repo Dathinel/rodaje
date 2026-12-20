@@ -28,6 +28,10 @@ public sealed record TimelineSessionOptions
     /// <summary>Si es <c>false</c>, no se mezcla audio y el reloj es el del sistema.</summary>
     public bool EnableAudio { get; init; } = true;
 
+    /// <summary>En reproducción continua permite anticipar hasta 2 ms el cuadro siguiente si el refresco
+    /// repetiría el anterior por una pequeña variación de cadencia. En pausa y al buscar se respeta el instante exacto.</summary>
+    public bool StabilizePreviewCadence { get; init; }
+
     /// <summary>Cuadros que cada capa decodifica por delante, contando el que toca mostrar.</summary>
     public int PrefetchFrames { get; init; } = 8;
 

@@ -65,6 +65,9 @@ internal sealed partial class TimelineScheduler : IDisposable
 
     private readonly Lock _gate = new();
     private readonly IAudioClock _clock;
+    private readonly bool _stabilizePreviewCadence;
+    private Time? _lastRefreshAt;
+    private Time _lastRefreshFrame;
     private readonly IClipBackend _backend;
     private readonly VideoDecoderOptions _decoderOptions;
     private readonly TimelineFrameCache _cache;
@@ -141,6 +144,7 @@ internal sealed partial class TimelineScheduler : IDisposable
         _plan = plan;
         _rates = Rates(plan);
         _clock = clock;
+        _stabilizePreviewCadence = options.StabilizePreviewCadence;
         _backend = backend;
         _decoderOptions = decoderOptions;
         _time = options.TimeProvider;
@@ -245,6 +249,7 @@ internal sealed partial class TimelineScheduler : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _clock.Pause();
+            _lastRefreshAt = null;
 
             // En pausa se vuelve al cuadro exacto si la reproducción rápida mostraba un keyframe cercano.
             _demandDirty = true;
@@ -277,6 +282,7 @@ internal sealed partial class TimelineScheduler : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _lastRefreshAt = null;
             PrepareEditedLanes(_plan, plan);
             _plan = plan;
             var visible = plan.Lanes.Select(l => l.TrackId).ToHashSet();
@@ -334,7 +340,9 @@ internal sealed partial class TimelineScheduler : IDisposable
                 _endSignaled = true;
             }
 
-            Time time = _plan.FrameStart(position);
+            Time time = _stabilizePreviewCadence && running && !_seekPending
+                ? PreviewFrame(position)
+                : _plan.FrameStart(position);
             bool warmExpired = _warmUntil is { } until && _time.GetTimestamp() >= until;
             posts = UpdateDemand(time.ToFrames(_plan.FrameRate), force: warmExpired || _demandDirty);
             bool settled = true;
