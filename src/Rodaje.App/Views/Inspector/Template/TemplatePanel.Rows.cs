@@ -98,20 +98,33 @@ internal sealed partial class TemplatePanel
         };
         AutomationProperties.SetName(box, parameter.Label);
         bool typing = false;
+        string displayed = "";
         box.TextChanged += (_, _) =>
         {
+            string text = TitleEditor.FromTextBox(box.Text);
+            if (text == displayed)
+            {
+                return;
+            }
+
             typing = true;
-            Commit(parameter, JsonValue.Create(TitleEditor.FromTextBox(box.Text))!, single: false);
-            typing = false;
+            try
+            {
+                Commit(parameter, JsonValue.Create(text)!, single: false);
+            }
+            finally
+            {
+                typing = false;
+            }
         };
         box.LostFocus += (_, _) => EndChange();
         void Show(JsonNode? value)
         {
             // El refresco de la propia tecla no pisa el campo (el cursor saltaría); deshacer con el foco dentro sí lo actualiza.
-            string text = Text(value) ?? "";
-            if (!typing && TitleEditor.FromTextBox(box.Text) != text)
+            displayed = Text(value) ?? "";
+            if (!typing && TitleEditor.FromTextBox(box.Text) != displayed)
             {
-                box.Text = text;
+                box.Text = displayed;
             }
         }
 

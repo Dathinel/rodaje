@@ -201,7 +201,10 @@ internal sealed partial class TemplatePanel : UserControl, IEditorView
 
     private void Commit(TemplateParameter parameter, JsonNode value, bool single)
     {
-        if (_updating || _services is not { } services || _clipId is not { } clipId)
+        // WinUI puede entregar TextChanged después de quitar la fila. Un campo del documento
+        // anterior no tiene permiso para cambiar el clip seleccionado, aunque el id coincida.
+        if (_updating || _services is not { } services || _clipId is not { } clipId
+            || _document?.Parameters.Any(p => ReferenceEquals(p, parameter)) != true)
         {
             return;
         }

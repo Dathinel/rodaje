@@ -290,7 +290,8 @@ internal static partial class SelfTestRun
         var entry = new MotionTemplateEntry("propios@0.0.0/fuente-ausente", "Prueba de una fuente ausente", "", "Mío", PackageOrigin.Own,
             ContentReaders.ReadTemplate(json), json);
         EditorSession session = window.Session;
-        if (!session.AddTemplate(entry, at: Time.Zero)
+        int steps = session.History.Count;
+        if (!session.AddTemplate(entry, at: Time.Zero) || session.SelectedTemplate is not { } clip
             || window.InspectorPane.FindName("TemplatePanel") is not FrameworkElement panel
             || panel.FindName("FontWarning") is not TextBlock warning)
         {
@@ -304,7 +305,19 @@ internal static partial class SelfTestRun
         }
 
         await CaptureAsync(window, "plantilla-fuente-ausente");
-        session.Undo();
+        // Deshacer acaba de cambiar el TextBox del clip anterior. Aunque su notificación llegue
+        // después de cambiar de documento, no debe grabarse ese nombre en la nueva plantilla.
+        if (session.History.Count != steps + 1 || session.Sequence.GetClip(clip.Id).Clip.Generator?.Template is not { Values.Count: 0 } clean
+            || clean.Layers[0].Text != "Nombre Apellido" || panel.FindName("ResetAll") is not Button { IsEnabled: false })
+        {
+            throw new InvalidOperationException("La plantilla nueva heredó valores del clip anterior.");
+        }
+
+        if (!session.Undo() || session.Sequence.FindClip(clip.Id) is not null)
+        {
+            throw new InvalidOperationException("Cambiar de plantilla produjo un paso adicional en el historial.");
+        }
+
         session.Select([originalId]);
         if (warning.Visibility != Visibility.Collapsed)
         {
