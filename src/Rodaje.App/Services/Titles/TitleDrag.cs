@@ -14,7 +14,7 @@ public static class TitleDrag
     /// La pista bajo el puntero si el título cabe en ella: de video, sin bloquear, que no sea la principal ni la de
     /// subtítulos, y libre en <c>[at, at + duración)</c>. Si no, <c>null</c>: el título va a la pista libre más alta.
     /// </summary>
-    public static Track? TargetTrack(Sequence sequence, Track? row, Time at)
+    public static Track? TargetTrack(Sequence sequence, Track? row, Time at, Time? duration = null)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         if (row is not { Kind: TrackKind.Video, Locked: false, Role: null } || sequence.VideoTracks.IndexOf(row) < 1)
@@ -22,7 +22,7 @@ public static class TitleDrag
             return null;
         }
 
-        Time end = at + TitleEdits.DefaultDuration;
+        Time end = at + (duration ?? TitleEdits.DefaultDuration);
         return row.Clips.Exists(c => c.Start < end && c.End > at) ? null : row;
     }
 }

@@ -9,6 +9,28 @@ namespace Rodaje.Packages.Tests;
 public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
 {
     [Fact]
+    public void Cambiar_la_familia_compartida_conserva_el_peso_y_la_cursiva_de_cada_capa()
+    {
+        JsonObject sample = TemplateReaderTests.Title();
+        JsonNode second = sample["body"]!["layers"]![1]!["style"]!["font"]!;
+        second["italic"] = true;
+        second["source"] = "rodaje-fuentes@1.0.0/inter";
+        second["fallback"] = new JsonArray("Arial");
+        TemplateDocument document = ContentReaders.ReadTemplate(sample.ToJsonString());
+        var result = TemplateInstantiator.Instantiate(document, """{"fuente":{"family":"Verdana"}}""");
+        TextStyleFont title = result.Layers[0].Style.Font;
+        TextStyleFont subtitle = result.Layers[1].Style.Font;
+        Assert.Equal(("Verdana", 700, false), (title.Family, title.Weight, title.Italic));
+        Assert.Equal(("Verdana", 400, true), (subtitle.Family, subtitle.Weight, subtitle.Italic));
+        Assert.Equal("Arial", Assert.Single(subtitle.Fallback));
+        Assert.Null(subtitle.Source);
+        Assert.Equal("Inter", TemplateInstantiator.Instantiate(document).Layers[1].Style.Font.Family);
+
+        var explicitWeight = TemplateInstantiator.Instantiate(document, """{"fuente":{"family":"Verdana","weight":600}}""");
+        Assert.All(explicitWeight.Layers, layer => Assert.Equal(600, layer.Style.Font.Weight));
+    }
+
+    [Fact]
     public void Sustituye_todos_los_tipos_y_destinos_y_conserva_los_defectos()
     {
         TemplateDocument document = ContentReaders.ReadTemplate(TemplateReaderTests.Example);

@@ -445,7 +445,16 @@ public static class TemplateInstantiator
             foreach (string path in p.Targets)
             {
                 (JsonNode parent, string segment) = PresetReader.ResolveTemplateTarget(body, path);
-                if (parent is JsonObject obj)
+                // La familia compartida conserva el estilo propio de cada capa. Las fuentes completas
+                // guardadas en proyectos anteriores siguen sustituyendo el objeto como antes.
+                if (p.Type == TemplateParameterType.Font && p.Targets.Count > 1
+                    && value is JsonObject { Count: 1 } font && font["family"] is { } family
+                    && parent is JsonObject style && style[segment] is JsonObject target)
+                {
+                    target["family"] = family.DeepClone();
+                    target.Remove("source");
+                }
+                else if (parent is JsonObject obj)
                 {
                     obj[segment] = value!.DeepClone();
                 }

@@ -152,8 +152,8 @@ internal sealed partial class TemplatePanel
                 return;
             }
 
-            // El resto del objeto (peso, cursiva, respaldos) se conserva; el archivo del paquete era de la familia anterior.
-            var font = (JsonObject)current.DeepClone();
+            // El valor inicial se lee de la primera capa. Su peso y cursiva no deben copiarse a las demás.
+            JsonObject font = parameter.Targets.Count > 1 ? [] : (JsonObject)current.DeepClone();
             font["family"] = family;
             font.Remove("source");
             Commit(parameter, font, single: true);

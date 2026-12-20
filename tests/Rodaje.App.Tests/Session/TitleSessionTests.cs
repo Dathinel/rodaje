@@ -175,6 +175,8 @@ public class TitleSessionTests
         Assert.Same(sequence.VideoTracks[1], TitleDrag.TargetTrack(sequence, sequence.VideoTracks[1], S(0)));
         Assert.Same(sequence.VideoTracks[1], TitleDrag.TargetTrack(sequence, sequence.VideoTracks[1], S(14)));
         Assert.Null(TitleDrag.TargetTrack(sequence, sequence.VideoTracks[1], S(6)));
+        Assert.Same(sequence.VideoTracks[1], TitleDrag.TargetTrack(sequence, sequence.VideoTracks[1], S(6), S(4)));
+        Assert.Null(TitleDrag.TargetTrack(sequence, sequence.VideoTracks[1], S(0), S(11)));
         Assert.Null(TitleDrag.TargetTrack(sequence, sequence.VideoTracks[0], S(0)));
         Assert.Null(TitleDrag.TargetTrack(sequence, sequence.VideoTracks[2], S(0)));
         Assert.Null(TitleDrag.TargetTrack(sequence, sequence.VideoTracks[3], S(0)));
