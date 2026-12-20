@@ -136,7 +136,7 @@ public static class TimelineWalk
             report.Add(IssueSeverity.Approximate, IssueKind.Compound, "Las transiciones de dentro de un clip compuesto se pierden al aplanarlo.", inner.Name, outer.Clip.Id, outer.Start);
         }
 
-        var covered = new List<(Time Start, Time End)>();
+        var covered = new SortedSet<(Time End, Time Start)>();
         var pieces = new List<WalkClip>();
         foreach (Track track in tracks.Where(t => !t.Hidden || kind == TrackKind.Audio))
         {
@@ -150,11 +150,10 @@ public static class TimelineWalk
                     continue;
                 }
 
-                List<(Time Start, Time End)> free = Subtract(start, end, covered);
+                List<(Time Start, Time End)> free = ClaimVisible(start, end, covered);
                 if (clip.Speed is not null && (free.Count != 1 || free[0] != (clip.Start, clip.End)))
                 {
                     report.Add(IssueSeverity.Lost, IssueKind.Compound, "Un clip con velocidad tapado en parte dentro de un compuesto no se lleva.", inner.Name, clip.Id, offset + start);
-                    covered.Add((start, end));
                     continue;
                 }
 
@@ -180,8 +179,6 @@ public static class TimelineWalk
                         pieces.Add(item);
                     }
                 }
-
-                covered.Add((start, end));
             }
         }
 
@@ -189,35 +186,42 @@ public static class TimelineWalk
         return pieces;
     }
 
-    // shortcut: cuadrático en los clips de un compuesto; pasar a intervalos ordenados si uno llega a miles de clips.
-    private static List<(Time Start, Time End)> Subtract(Time start, Time end, List<(Time Start, Time End)> covered)
+    // Los intervalos tapados se mantienen disjuntos, unidos si se tocan y ordenados por el final.
+    // La primera coincidencia se busca en O(log n). Cada tramo absorbido se retira una sola vez.
+    // También se reserva la parte tapada de un clip con velocidad que no se pueda trasladar al formato de destino.
+    private static List<(Time Start, Time End)> ClaimVisible(Time start, Time end, SortedSet<(Time End, Time Start)> covered)
     {
-        var free = new List<(Time, Time)> { (start, end) };
-        foreach ((Time cs, Time ce) in covered)
+        var free = new List<(Time, Time)>();
+        Time cursor = start;
+        Time mergedStart = start;
+        Time mergedEnd = end;
+        Time last = new(long.MaxValue);
+        var candidates = covered.GetViewBetween((start, new Time(long.MinValue)), (last, last));
+        // Min devuelve (0, 0) si la vista está vacía. Ningún tramo guardado tiene duración cero.
+        while (candidates.Min is var (ce, cs) && ce > cs && cs <= end)
         {
-            var next = new List<(Time, Time)>(free.Count + 1);
-            foreach ((Time fs, Time fe) in free)
+            if (cs <= start && ce >= end)
             {
-                if (ce <= fs || cs >= fe)
-                {
-                    next.Add((fs, fe));
-                    continue;
-                }
-
-                if (cs > fs)
-                {
-                    next.Add((fs, cs));
-                }
-
-                if (ce < fe)
-                {
-                    next.Add((ce, fe));
-                }
+                return free;
             }
 
-            free = next;
+            if (cs > cursor)
+            {
+                free.Add((cursor, cs));
+            }
+
+            cursor = ce;
+            mergedStart = Time.Min(mergedStart, cs);
+            mergedEnd = Time.Max(mergedEnd, ce);
+            covered.Remove((ce, cs));
         }
 
+        if (cursor < end)
+        {
+            free.Add((cursor, end));
+        }
+
+        covered.Add((mergedEnd, mergedStart));
         return free;
     }
 }

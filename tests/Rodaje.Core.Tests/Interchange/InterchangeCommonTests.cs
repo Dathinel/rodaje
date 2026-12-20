@@ -177,6 +177,86 @@ public sealed class InterchangeCommonTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Flattening_many_disjoint_overlays_preserves_every_gap_and_source_offset()
+    {
+        const int count = 1000;
+        var top = new Track { Kind = TrackKind.Video, Id = "top" };
+        // Orden inverso para no depender de cómo se guardaron los clips. Queda libre un cuadro de cada dos.
+        for (int i = count - 1; i >= 0; i--)
+        {
+            top.Clips.Add(new Clip { Id = $"a{i}", MediaId = "m", Start = F(2 * i + 1), SourceOut = F(1) });
+        }
+
+        var bottom = new Track { Kind = TrackKind.Video, Id = "bottom", Clips = [
+            new Clip { Id = "low", MediaId = "m", SourceIn = F(60), SourceOut = F(60 + 2 * count) },
+        ] };
+        var inner = new Sequence { Id = "in", VideoTracks = [bottom, top] };
+        var main = new Sequence { Id = "s", VideoTracks = [new Track { Id = "v", Kind = TrackKind.Video, Clips = [
+            new Clip { Id = "compound", SequenceId = inner.Id, SourceOut = F(2 * count) },
+        ] }] };
+        var project = new Project { Sequences = [inner, main] };
+
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        IReadOnlyList<WalkTrack> flat = TimelineWalk.Of(project, main, true, InterchangeLimits.Default, new InterchangeReport());
+        TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        output.WriteLine($"{count} superposiciones: {elapsed.TotalMilliseconds:F2} ms, {bytes} bytes");
+        IReadOnlyList<WalkItem> items = Assert.Single(flat).Items;
+        Assert.Equal(2 * count, items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            WalkClip part = Assert.IsType<WalkClip>(items[i]);
+            Assert.Equal((F(i), F(1)), (part.Start, part.Duration));
+            Assert.Equal(i % 2 == 0 ? "low" : $"a{i / 2}", part.Clip.Id);
+            Assert.Equal(i % 2 == 0 ? F(60 + i) : Time.Zero, part.Clip.SourceIn);
+        }
+    }
+
+    [Fact]
+    public void Flattening_random_coverage_agrees_with_the_top_visible_clip_at_every_frame()
+    {
+        var random = new Random(4020);
+        for (int attempt = 0; attempt < 25; attempt++)
+        {
+            var inner = new Sequence { Id = "in" };
+            for (int row = 0; row < 8; row++)
+            {
+                var track = new Track { Id = $"t{row}", Kind = TrackKind.Video, Hidden = random.Next(5) == 0 };
+                for (int at = random.Next(10); at < 120;)
+                {
+                    int length = random.Next(1, 16);
+                    track.Clips.Add(new Clip { Id = $"{row}_{at}", MediaId = "m", Start = F(at), SourceIn = F(5),
+                        SourceOut = F(5 + length), Enabled = random.Next(5) != 0 });
+                    at += length + random.Next(7);
+                }
+
+                inner.VideoTracks.Add(track);
+            }
+
+            var main = new Sequence { Id = "s", VideoTracks = [new Track { Id = "v", Kind = TrackKind.Video, Clips = [
+                new Clip { Id = "compound", SequenceId = inner.Id, SourceIn = F(10), SourceOut = F(110), Start = F(3) },
+            ] }] };
+            var project = new Project { Sequences = [inner, main] };
+            WalkTrack flat = Assert.Single(TimelineWalk.Of(project, main, true, InterchangeLimits.Default, new InterchangeReport()));
+            var visible = flat.Items.OfType<WalkClip>().ToArray();
+            for (int frame = 10; frame < 110; frame++)
+            {
+                Time time = F(frame);
+                Time outside = F(frame - 7);
+                Clip? expected = inner.VideoTracks.Where(t => !t.Hidden).Select(t => t.ClipAt(time)).LastOrDefault(c => c?.Enabled == true);
+                WalkClip? actual = visible.SingleOrDefault(c => c.Start <= outside && c.End > outside);
+                Assert.Equal(expected?.Id, actual?.Clip.Id);
+                if (expected is not null)
+                {
+                    Assert.NotNull(actual);
+                    Assert.Equal(expected.SourceIn + (time - expected.Start), actual.Clip.SourceIn + (outside - actual.Start));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Flattening_stops_at_the_budget_and_at_cycles()
     {
         (Project project, Sequence main) = Draft();
