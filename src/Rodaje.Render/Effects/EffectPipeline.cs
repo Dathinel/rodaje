@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Rodaje.Playback.Composition;
@@ -61,6 +62,18 @@ internal sealed class EffectPipeline : IDisposable
     private static readonly GpuBlend s_maskDifference = Blend(GpuBlendFactor.InverseDestinationColor, GpuBlendFactor.InverseSourceColor,
         GpuBlendFactor.InverseDestinationAlpha, GpuBlendFactor.InverseSourceAlpha);
 
+    // El orden de compilación no cambia los índices del manifiesto ni de la caché. En el primer
+    // arranque, texto e imágenes no deben esperar a las 64 combinaciones de corrección de color.
+    private static readonly int s_image = EffectShaders.IndexOf(EffectShader.Image, 0);
+    internal static ImmutableArray<int> CompilationOrder { get; } = CreateOrder();
+
+    private static ImmutableArray<int> CreateOrder()
+    {
+        int[] first = [EffectShaders.IndexOf(EffectShader.Graded, 0), s_image, EffectShaders.IndexOf(EffectShader.Transition, 0)];
+        return [.. first, .. Enumerable.Range(0, EffectShaders.All.Length).Except(first)];
+    }
+
+    private readonly TaskCompletionSource _imageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly QuadPipeline _quad;
     private readonly GpuShader?[] _shaders = new GpuShader?[EffectShaders.All.Length];
     private readonly Lock _gate = new();
@@ -99,6 +112,9 @@ internal sealed class EffectPipeline : IDisposable
 
     /// <summary>Termina cuando todas las variantes están creadas (o falló alguna: la excepción queda aquí).</summary>
     public Task Ready { get; }
+
+    /// <summary>Ya se pueden dibujar imágenes y títulos sin mezcla especial, aunque falten otras variantes.</summary>
+    public Task ImageReady => _imageReady.Task;
 
     /// <summary>Normal, suma, multiplicar y trama se resuelven con el estado de mezcla; el resto, en el shader.</summary>
     public static bool IsShaderBlend(BlendMode mode) =>
@@ -152,24 +168,36 @@ internal sealed class EffectPipeline : IDisposable
 
     private void CreateShaders(IGpu engine, ShaderCache cache)
     {
-        for (int i = 0; i < EffectShaders.All.Length; i++)
+        try
         {
-            if (Volatile.Read(ref _disposed))
+            foreach (int i in CompilationOrder)
             {
-                return;
-            }
-
-            GpuShader shader = engine.CreateShader(EffectShaders.All[i], cache);
-            lock (_gate)
-            {
-                if (_disposed)
+                if (Volatile.Read(ref _disposed))
                 {
-                    shader.Dispose();
                     return;
                 }
 
-                Volatile.Write(ref _shaders[i], shader);
+                GpuShader shader = engine.CreateShader(EffectShaders.All[i], cache);
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        shader.Dispose();
+                        return;
+                    }
+
+                    Volatile.Write(ref _shaders[i], shader);
+                    if (i == s_image)
+                    {
+                        _imageReady.TrySetResult();
+                    }
+                }
             }
+        }
+        finally
+        {
+            // Si el visor se cerró o la compilación falló antes de la imagen, Ready conserva el error.
+            _imageReady.TrySetCanceled();
         }
     }
 

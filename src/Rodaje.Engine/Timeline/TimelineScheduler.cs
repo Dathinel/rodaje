@@ -96,6 +96,8 @@ internal sealed partial class TimelineScheduler : IDisposable
     private int _lateCount;
     private readonly List<HeldLayer> _held = [];
     private int _heldCount;
+    private Time? _heldTime;
+    private long? _titleEditAt;
     private long _seekAt;
     private bool _partialShown;
     private long _heldRefreshes;
@@ -275,7 +277,7 @@ internal sealed partial class TimelineScheduler : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            MarkEditedLanes(_plan, plan);
+            PrepareEditedLanes(_plan, plan);
             _plan = plan;
             var visible = plan.Lanes.Select(l => l.TrackId).ToHashSet();
             long now = _time.GetTimestamp();
@@ -336,20 +338,34 @@ internal sealed partial class TimelineScheduler : IDisposable
             bool warmExpired = _warmUntil is { } until && _time.GetTimestamp() >= until;
             posts = UpdateDemand(time.ToFrames(_plan.FrameRate), force: warmExpired || _demandDirty);
             bool settled = true;
+            bool titlesReady = true;
             _stepped.Clear();
             foreach (VideoLayerPlan layerPlan in _plan.Layers)
             {
                 LayerState main = Step(layerPlan, time, running, released, ref settled);
                 LayerState? incoming = layerPlan.Companion is { } companion ? Step(companion, time, running, released, ref settled) : null;
                 _stepped.Add((layerPlan, main, incoming));
-                StepTitles(layerPlan, time, running, ref settled);
+                StepTitles(layerPlan, time, running, ref titlesReady);
             }
 
-            if (_seekPending && !settled && _time.GetElapsedTime(_seekAt) < _partialTimeout)
+            settled &= titlesReady;
+            if (running || _seekPending || titlesReady || _heldTime != time)
             {
-                // Tras un seek no se muestra una composición a medias: sigue la última completa (o negro) hasta el tope.
+                _titleEditAt = null;
+            }
+
+            // Al teclear en pausa, conservar el último rótulo hasta tener el nuevo evita un destello
+            // de video sin texto. La espera no mueve el reloj ni se prolonga con cada tecla.
+            bool held = _seekPending
+                ? !settled && _time.GetElapsedTime(_seekAt) < _partialTimeout
+                : _titleEditAt is { } edited && _time.GetElapsedTime(edited) < _partialTimeout;
+            if (held)
+            {
                 PresentHeld(layers);
-                _heldRefreshes++;
+                if (_seekPending)
+                {
+                    _heldRefreshes++;
+                }
             }
             else
             {
@@ -364,6 +380,7 @@ internal sealed partial class TimelineScheduler : IDisposable
                 if (settled)
                 {
                     Hold(layers, released);
+                    _heldTime = time;
                 }
                 else if (_seekPending && !_partialShown)
                 {
@@ -379,7 +396,7 @@ internal sealed partial class TimelineScheduler : IDisposable
             }
 
             CollectIdle(posts);
-            result = new CompositionFrame(time, _plan.Width, _plan.Height, layers);
+            result = new CompositionFrame(time, _plan.Width, _plan.Height, layers) { IsHeld = held };
         }
 
         Release(released, posts);
@@ -593,11 +610,24 @@ internal sealed partial class TimelineScheduler : IDisposable
     /// que ya había terminado) entraba como un corte natural: tomaba de la caché un cuadro anterior del mismo medio (el de
     /// otra capa) y contaba como perdidos los cuadros entre ese y el debido.
     /// </summary>
-    private void MarkEditedLanes(TimelinePlan previous, TimelinePlan plan)
+    private void PrepareEditedLanes(TimelinePlan previous, TimelinePlan plan)
     {
         Time time = plan.FrameStart(_clock.Position);
+        if (previous.Width != plan.Width || previous.Height != plan.Height)
+        {
+            _heldTime = null;
+        }
+
+        bool waiting = false;
         foreach (VideoLayerPlan lane in plan.Lanes)
         {
+            // Al editar, dar al hilo de texto el tiempo que queda hasta el próximo refresco. GeneratedAt
+            // omite los tramos ya renderizados. Las variantes y los títulos futuros esperan a StepTitles.
+            if (_titles is not null && lane.Generated.Count != 0 && lane.GeneratedAt(time) is { } title)
+            {
+                waiting |= !_titles.Prepare(title.ContentAt(time));
+            }
+
             if (lane.ClipAt(time) is not { } clip || !_layers.TryGetValue(lane.TrackId, out LayerState? layer))
             {
                 continue;
@@ -608,6 +638,15 @@ internal sealed partial class TimelineScheduler : IDisposable
             {
                 layer.Resync = true;
             }
+        }
+
+        if (waiting && _heldCount > 0 && _heldTime == time && !_seekPending && !_clock.IsRunning)
+        {
+            _titleEditAt ??= _time.GetTimestamp();
+        }
+        else
+        {
+            _titleEditAt = null;
         }
     }
 

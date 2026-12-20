@@ -178,6 +178,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     /// </summary>
     public string? ShaderFailure => Volatile.Read(ref _shaderFailure);
 
+    internal bool ImageShaderReady => Volatile.Read(ref _compositor)?.ImageShaderReady.IsCompletedSuccessfully == true;
+
     /// <summary>Los proxies de la vista previa, cuando el hilo de render ya los creó; para la pestaña Trabajos.</summary>
     public Rodaje.Media.Proxies.MediaSourceResolver? ProxyResolver => Volatile.Read(ref _proxies)?.Resolver;
 
@@ -977,12 +979,31 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         _compositor.Resources = _content;
         _compositor.Titles = _titles;
         _compositor.ColorSpace = _session.ColorSpace;
-        _compositor.ShadersReady.ContinueWith(ready =>
+        Volatile.Write(ref _shaderFailure, null);
+        _compositor.ImageShaderReady.ContinueWith(OnShadersReady, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _compositor.ShadersReady.ContinueWith(OnShadersReady, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void OnShadersReady(Task ready)
+    {
+        Exception? failure = ready.Exception?.GetBaseException();
+        Compositor? current = Volatile.Read(ref _compositor);
+        if (ready.IsCanceled || current is null || (ready != current.ImageShaderReady && ready != current.ShadersReady))
         {
-            string message = ready.Exception?.GetBaseException().Message ?? "error desconocido";
-            Volatile.Write(ref _shaderFailure, message);
-            _metrics.Note("shaders de efectos: " + message);
-        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return;
+        }
+
+        if (failure is not null)
+        {
+            Volatile.Write(ref _shaderFailure, failure.Message);
+            _metrics.Note("shaders de efectos: " + failure.Message);
+            return;
+        }
+
+        // En pausa un rótulo puede estar listo antes que el shader que lo dibuja. Despertar el render
+        // cuando ya se puede mostrar y otra vez cuando estén disponibles todos los efectos.
+        _dirty = true;
+        Wake();
     }
 
     /// <summary>Una LUT terminó de cargar o cambiaron los paquetes: en pausa también hay que volver a componer.</summary>
@@ -1009,6 +1030,9 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         _dirty = true;
     }
 
+    /// <summary>Solo para medidas. El receptor observa el cuadro en el hilo de render sin retenerlo ni copiar la GPU.</summary>
+    internal event Action<CompositionFrame, long>? CompleteFramePresented;
+
     private void RenderFrame()
     {
         // Consumir el aviso antes de componer. Si llega una captura, un cambio de
@@ -1019,7 +1043,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         AdvanceScrub();
         using CompositionFrame frame = _session!.Tick();
         long ticked = Stopwatch.GetTimestamp();
-        int drawn = 0;
+        CompositeResult result = default;
         if (_compositor is not null)
         {
             TimeSpan interval = _quality.Quality == PreviewQuality.Auto && _session.IsPlaying ? AutoGpuSampleInterval : GpuSampleInterval;
@@ -1032,10 +1056,19 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
             CaptureRequest? capture = Volatile.Read(ref _pendingCapture);
             ApplyViewOptions(_compositor, capture);
-            CompositeResult result = _compositor.Render(frame, Geometry);
-            drawn = result.LayersDrawn;
+            result = _compositor.Render(frame, Geometry);
             PublishTitleBoxes(frame);
-            if (capture is not null) CompleteCapture(frame, result, capture);
+            if (frame.IsHeld && !_session.IsSeekPending)
+            {
+                // La composición anterior mantiene el texto visible. Una captura de la edición
+                // debe esperar al rótulo nuevo o al límite de espera del planificador.
+                _dirty = true;
+            }
+            else if (capture is not null)
+            {
+                CompleteCapture(frame, result, capture);
+            }
+
             SubmitScope(_compositor);
             lock (_meterLock)
             {
@@ -1055,9 +1088,13 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         _metrics.Presented(_session.IsPlaying && !_session.IsSeekPending, Stopwatch.GetElapsedTime(start, presented).TotalMilliseconds);
         _metrics.SlowRefresh(_lastWaitMs, Stopwatch.GetElapsedTime(start, ticked).TotalMilliseconds,
             Stopwatch.GetElapsedTime(ticked, presented).TotalMilliseconds);
-        if (drawn > 0)
+        if (result.LayersDrawn > 0)
         {
             _metrics.Milestone("primer_cuadro");
+            if (CompleteFramePresented is { } observe && !frame.IsHeld && result.LayersSkipped == 0 && result.TitlesPending == 0 && !_session.IsSeekPending)
+            {
+                observe(frame, presented);
+            }
         }
 
         if (_awaitingPresentSince != 0)
@@ -1072,13 +1109,13 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             _resizeSince = 0;
         }
 
-        if (_reloadSince != 0)
+        if (_reloadSince != 0 && !frame.IsHeld)
         {
             _metrics.ReloadToPresent(Stopwatch.GetElapsedTime(_reloadSince, presented).TotalMilliseconds);
             _reloadSince = 0;
         }
 
-        if (_editMarkTaken != 0)
+        if (_editMarkTaken != 0 && !frame.IsHeld)
         {
             _metrics.EditToPresent(Stopwatch.GetElapsedTime(_editMarkTaken, presented).TotalMilliseconds,
                 Stopwatch.GetElapsedTime(_editAppliedAt, presented).TotalMilliseconds);

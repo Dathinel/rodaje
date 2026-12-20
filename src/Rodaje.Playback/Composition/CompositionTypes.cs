@@ -326,6 +326,9 @@ public sealed class CompositionFrame : IDisposable
 
     public Time TimelineTime { get; }
 
+    /// <summary>Se conserva la última composición completa mientras se prepara la nueva.</summary>
+    public bool IsHeld { get; init; }
+
     /// <summary>Tamaño de la secuencia en píxeles.</summary>
     public int Width { get; }
 

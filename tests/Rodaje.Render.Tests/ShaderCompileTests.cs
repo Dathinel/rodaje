@@ -31,6 +31,16 @@ public sealed class ShaderCompileTests : IDisposable
     }
 
     [Fact]
+    public void Startup_prepares_video_and_titles_first_and_still_creates_every_variant_once()
+    {
+        var order = EffectPipeline.CompilationOrder;
+        Assert.Equal(EffectShaders.IndexOf(EffectShader.Graded, 0), order[0]);
+        Assert.Equal(EffectShaders.IndexOf(EffectShader.Image, 0), order[1]);
+        Assert.Equal(EffectShaders.IndexOf(EffectShader.Transition, 0), order[2]);
+        Assert.Equal(Enumerable.Range(0, EffectShaders.All.Length), order.Order());
+    }
+
+    [Fact]
     public void Variant_indices_are_unique_and_cover_the_list()
     {
         var indices = new List<int>();
