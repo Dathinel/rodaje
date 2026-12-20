@@ -1,6 +1,6 @@
 # Conectar un agente a Rodaje
 
-Con un cliente MCP puedes pedirle a un agente que consulte la línea de tiempo, pruebe un corte, cree títulos o exporte un video. En Windows, Rodaje 1.0.7 incluye `--mcp`, `--cli` y `--guion`.
+Con un cliente MCP puedes pedirle a un agente que consulte la línea de tiempo, pruebe un corte, cree títulos o exporte un video. En Windows, Rodaje 1.0.8 incluye `--mcp`, `--cli` y `--guion`.
 
 ## Editar con la ventana abierta
 

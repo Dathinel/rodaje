@@ -37,13 +37,14 @@ public static class MotionPathView
 
         int samples = Math.Clamp(maxPoints / (times.Count - 1), 1, SamplesPerSegment);
         var points = new List<Vector2>(((times.Count - 1) * samples) + 1);
+        var position = new Position(transform, width, height);
         for (int k = 0; k + 1 < times.Count; k++)
         {
             long from = times[k].Ticks;
             long span = times[k + 1].Ticks - from;
             for (int i = k == 0 ? 0 : 1; i <= samples; i++)
             {
-                points.Add(At(transform, width, height, Time.FromTicks(from + (span * i / samples))));
+                points.Add(position.At(Time.FromTicks(from + (span * i / samples))));
             }
         }
 
@@ -54,12 +55,25 @@ public static class MotionPathView
     public static Vector2 At(EffectInstance transform, int width, int height, Time time)
     {
         ArgumentNullException.ThrowIfNull(transform);
-        Parameter x = Param(transform, T.X);
-        Parameter y = Param(transform, T.Y);
-        (double px, double py) = MotionPath.TryEvaluate(x, y, time, out double ex, out double ey) ? (ex, ey) : (x.Evaluate(time), y.Evaluate(time));
-        double ax = Param(transform, T.AnchorX).Evaluate(time);
-        double ay = Param(transform, T.AnchorY).Evaluate(time);
-        return new Vector2((float)((width / 2.0) + px + ax), (float)((height / 2.0) + py + ay));
+        return new Position(transform, width, height).At(time);
+    }
+
+    // Resolver las cuatro curvas una vez por dibujo evita crear parámetros por cada muestra sin ancla explícita.
+    private readonly struct Position(EffectInstance transform, int width, int height)
+    {
+        private readonly Parameter _x = Param(transform, T.X);
+        private readonly Parameter _y = Param(transform, T.Y);
+        private readonly Parameter _anchorX = Param(transform, T.AnchorX);
+        private readonly Parameter _anchorY = Param(transform, T.AnchorY);
+
+        public Vector2 At(Time time)
+        {
+            (double px, double py) = MotionPath.TryEvaluate(_x, _y, time, out double ex, out double ey)
+                ? (ex, ey) : (_x.Evaluate(time), _y.Evaluate(time));
+            return new Vector2(
+                (float)((width / 2.0) + px + _anchorX.Evaluate(time)),
+                (float)((height / 2.0) + py + _anchorY.Evaluate(time)));
+        }
     }
 
     /// <summary>Los keyframes con X e Y en el mismo instante, con sus manejadores.</summary>
@@ -68,16 +82,33 @@ public static class MotionPathView
         ArgumentNullException.ThrowIfNull(transform);
         List<Keyframe> xs = Keys(transform, T.X);
         List<Keyframe> ys = Keys(transform, T.Y);
+        if (xs.Count == 0 || ys.Count == 0)
+        {
+            return [];
+        }
+
+        var position = new Position(transform, width, height);
         var keys = new List<PathKey>();
+        // Las dos listas están ordenadas. El primer candidato de Y nunca retrocede, aunque falten pares.
+        int j = 0;
         for (int i = 0; i < xs.Count; i++)
         {
-            int j = ys.FindIndex(k => k.Time == xs[i].Time);
-            if (j < 0)
+            while (j < ys.Count && ys[j].Time < xs[i].Time)
+            {
+                j++;
+            }
+
+            if (j == ys.Count)
+            {
+                break;
+            }
+
+            if (ys[j].Time != xs[i].Time)
             {
                 continue;
             }
 
-            Vector2 point = At(transform, width, height, xs[i].Time);
+            Vector2 point = position.At(xs[i].Time);
             Vector2? incoming = null;
             Vector2? outgoing = null;
             if (i > 0 && j > 0 && ys[j - 1].Time == xs[i - 1].Time)

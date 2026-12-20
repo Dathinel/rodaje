@@ -97,6 +97,7 @@ internal static partial class Program
         try
         {
             AppOptions options = AppOptions.Parse(args) with { CliRun = cliRun };
+            Metrics.RecordSamples = options.MeasureSeconds is not null || options.SelfTest || options.StartupProbe;
             if (options.ChaosSeed is not null || options.ScriptPath is not null)
             {
                 // El caos no deja rastro fuera de su carpeta: sin RODAJE_DATOS escribiría en los datos del usuario.

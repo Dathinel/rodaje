@@ -305,6 +305,36 @@ public sealed class TemplateThumbnailTests(ITestOutputHelper output) : IDisposab
 
     public void Dispose() => _folder.Dispose();
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(192)]
+    public void Cada_cuadro_de_la_tira_respeta_canales_alfa_y_limites_de_fila(int width)
+    {
+        const int Count = 12;
+        const int Height = 5;
+        var rgba = new byte[width * Count * Height * 4];
+        new Random(13).NextBytes(rgba);
+        var strip = new TemplateStrip(width, Height, Count, rgba);
+        for (int index = 0; index < Count; index++)
+        {
+            var expected = new byte[width * Height * 4];
+            for (int i = 0; i < width * Height; i++)
+            {
+                int offset = ((i / width * Count + index) * width + i % width) * 4;
+                int to = i * 4;
+                expected[to] = rgba[offset + 2];
+                expected[to + 1] = rgba[offset + 1];
+                expected[to + 2] = rgba[offset];
+                expected[to + 3] = rgba[offset + 3];
+            }
+
+            Assert.Equal(expected, strip.FrameBgra(index));
+        }
+    }
+
     [Fact]
     public void La_tira_va_y_vuelve_por_el_png_y_un_archivo_ajeno_no_se_lee()
     {

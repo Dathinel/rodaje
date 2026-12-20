@@ -10,8 +10,8 @@ internal sealed class Metrics
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, double> _milestonesMs = [];
-    private readonly List<double> _presentIntervalsMs = new(8192);
-    private readonly List<double> _renderCpuMs = new(8192);
+    private readonly List<double> _presentIntervalsMs = [];
+    private readonly List<double> _renderCpuMs = [];
     private readonly List<double> _gpuComposeMs = [];
     private readonly List<double> _uiQueueLatencyMs = [];
     private readonly List<double> _inputToHandlerMs = [];
@@ -28,6 +28,10 @@ internal sealed class Metrics
     private readonly List<string> _notes = [];
     private long _lastPresent;
     private bool _frozen;
+    private (int Number, double Interval, double Wait, double Tick, double Draw) _longest;
+
+    /// <summary>Solo los modos que escriben un informe. Se fija antes de iniciar el hilo de render.</summary>
+    public bool RecordSamples { get; set; }
 
     /// <summary>Cuándo arrancó el proceso, según Windows; las marcas se miden desde ahí.</summary>
     public DateTime ProcessStartUtc { get; } = Process.GetCurrentProcess().StartTime.ToUniversalTime();
@@ -52,6 +56,11 @@ internal sealed class Metrics
 
     public void Note(string text)
     {
+        if (!RecordSamples)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             _notes.Add(text);
@@ -59,24 +68,39 @@ internal sealed class Metrics
     }
 
     /// <summary>Un <c>Present</c> del hilo de render; los intervalos solo cuentan mientras se reproduce sin cortes.</summary>
-    public void Presented(bool playing, double renderCpuMs)
+    public void Presented(bool playing, long now, double waitMs, double tickMs, double drawMs)
     {
-        long now = Stopwatch.GetTimestamp();
+        if (!RecordSamples)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             if (_frozen)
             {
+                // Tras la medida en régimen solo interesan las teclas, ediciones y redimensionados lentos.
+                if (waitMs + tickMs + drawMs > 12 && _slowRefreshes.Count < 40)
+                {
+                    _slowRefreshes.Add(string.Create(CultureInfo.InvariantCulture, $"{waitMs:0.0}/{tickMs:0.0}/{drawMs:0.0}"));
+                }
+
                 return;
             }
 
             if (playing && _lastPresent != 0)
             {
-                _presentIntervalsMs.Add(Stopwatch.GetElapsedTime(_lastPresent, now).TotalMilliseconds);
+                double interval = Stopwatch.GetElapsedTime(_lastPresent, now).TotalMilliseconds;
+                _presentIntervalsMs.Add(interval);
+                if (interval > _longest.Interval)
+                {
+                    _longest = (_presentIntervalsMs.Count, interval, waitMs, tickMs, drawMs);
+                }
             }
 
             if (playing)
             {
-                _renderCpuMs.Add(renderCpuMs);
+                _renderCpuMs.Add(tickMs + drawMs);
             }
 
             _lastPresent = playing ? now : 0;
@@ -126,24 +150,6 @@ internal sealed class Metrics
         Add(_editEngineMs, engine);
     }
 
-    /// <summary>Un refresco de más de 12 ms (espera del vsync, <c>Tick</c>, componer y presentar), para saber dónde se fue el tiempo.</summary>
-    public void SlowRefresh(double waitMs, double tickMs, double drawMs)
-    {
-        if (waitMs + tickMs + drawMs <= 12)
-        {
-            return;
-        }
-
-        lock (_lock)
-        {
-            // Solo después de la medida en régimen: teclas, ediciones y redimensionar.
-            if (_frozen && _slowRefreshes.Count < 40)
-            {
-                _slowRefreshes.Add(string.Create(CultureInfo.InvariantCulture, $"{waitMs:0.0}/{tickMs:0.0}/{drawMs:0.0}"));
-            }
-        }
-    }
-
     /// <summary>Descarta lo medido en reproducción (para empezar a contar ya en régimen).</summary>
     public void ResetSteadyState()
     {
@@ -154,6 +160,7 @@ internal sealed class Metrics
             _gpuComposeMs.Clear();
             _uiQueueLatencyMs.Clear();
             _lastPresent = 0;
+            _longest = default;
         }
     }
 
@@ -169,6 +176,11 @@ internal sealed class Metrics
             }
 
             Summary(sb, "presentacion.intervalo", _presentIntervalsMs, hitches: true);
+            if (_longest.Number > 0)
+            {
+                sb.AppendLine(c, $"presentacion.intervalo_mayor_ms: n.º {_longest.Number}, total {_longest.Interval:0.00}, espera {_longest.Wait:0.00}, tick {_longest.Tick:0.00}, dibujo {_longest.Draw:0.00}");
+            }
+
             Summary(sb, "render.cpu_por_cuadro", _renderCpuMs, hitches: false);
             Summary(sb, "gpu.composicion", _gpuComposeMs, hitches: false);
             Summary(sb, "ui.cola_dispatcher", _uiQueueLatencyMs, hitches: false);
@@ -226,6 +238,11 @@ internal sealed class Metrics
 
     private void AddSteady(List<double> list, double value)
     {
+        if (!RecordSamples)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             if (!_frozen)
@@ -237,6 +254,11 @@ internal sealed class Metrics
 
     private void Add(List<double> list, double value)
     {
+        if (!RecordSamples)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             list.Add(value);

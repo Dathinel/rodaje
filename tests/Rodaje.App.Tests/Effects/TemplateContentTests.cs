@@ -1,9 +1,12 @@
 using Rodaje.App.Services;
 using Rodaje.App.Services.Effects;
+using Rodaje.App.Services.MotionTemplates;
 using Rodaje.App.Tests.Support;
+using Rodaje.App.Views.Timeline;
 using Rodaje.Core.Effects;
 using Rodaje.Core.Model;
 using Rodaje.Core.Serialization;
+using Rodaje.Core.Timing;
 using Rodaje.Engine.Timeline;
 using Rodaje.Packages;
 using Rodaje.Packages.Content;
@@ -50,6 +53,67 @@ public sealed class TemplateContentTests : IDisposable
 
         Assert.All(scan.Find(PackageLibrary.OwnPackageId)!.Manifest.Items, i => Assert.Equal(ItemKind.MotionTemplate, i.Kind));
     }
+
+    [Fact]
+    public void Arrastrar_una_plantilla_de_transicion_al_corte_permite_crear_reemplazar_y_deshacer() => UiThread.Run(async () =>
+    {
+        _ = Loader();
+        PackageScan scan = PackageLibrary.Scan(new PackageLocations(Path.Combine(_folder.Path, "p"), Path.Combine(_folder.Path, "m"),
+            Path.Combine(_folder.Path, "propios"), []), "rodaje");
+        const string reference = "propios@0.0.0/barrido";
+        string? dropped = TemplateDrops.TransitionReference(await TemplateDrops.ReadAsync(scan, reference));
+        Assert.NotNull(dropped);
+        Assert.Equal(reference, dropped);
+        Assert.Null(TemplateDrops.TransitionReference(await TemplateDrops.ReadAsync(scan, "propios@0.0.0/zoom")));
+        Assert.Null(TemplateDrops.TransitionReference(await TemplateDrops.ReadAsync(scan, "propios@0.0.0/ausente")));
+
+        EditorSession session = await EffectCommandsTests.TwoClips();
+        Track main = session.MainTrack!;
+        Clip from = TransitionPlanning.NearestCut(main, main.Clips[0].End, Time.Zero)!.Value.From;
+        Assert.True(session.Execute(TransitionPlanning.BuildDrop(session.SequenceId, from.Id, dropped)));
+        Assert.Equal(reference, Assert.Single(main.Transitions).Options[BuiltInTransitions.PresetOptions.Preset]);
+        session.Undo();
+        Assert.Empty(session.MainTrack!.Transitions);
+        Assert.True(session.Execute(TransitionPlanning.BuildDrop(session.SequenceId, from.Id, BuiltInTransitions.Wipe)));
+        string before = ProjectSerializer.Serialize(session.Project);
+        TransitionInstance previous = Assert.Single(session.MainTrack!.Transitions);
+        var identity = (previous.Id, previous.Duration);
+        Assert.True(session.Execute(TransitionPlanning.BuildDrop(session.SequenceId, from.Id, dropped)));
+        TransitionInstance changed = Assert.Single(session.MainTrack!.Transitions);
+        Assert.Equal(identity, (changed.Id, changed.Duration));
+        Assert.Equal(reference, changed.Options[BuiltInTransitions.PresetOptions.Preset]);
+        session.Undo();
+        Assert.Equal(before, ProjectSerializer.Serialize(session.Project));
+    });
+
+    [Fact]
+    public void El_efecto_se_suelta_en_el_clip_bajo_el_puntero_y_respeta_los_bloqueos() => UiThread.Run(async () =>
+    {
+        InstalledContentLoader loader = Loader();
+        PackageScan scan = PackageLibrary.Scan(new PackageLocations(Path.Combine(_folder.Path, "p"), Path.Combine(_folder.Path, "m"),
+            Path.Combine(_folder.Path, "propios"), []), "rodaje");
+        const string reference = "propios@0.0.0/zoom";
+        MotionTemplateEntry template = Assert.IsType<MotionTemplateEntry>(await TemplateDrops.ReadAsync(scan, reference));
+        EditorSession session = await EffectCommandsTests.TwoClips();
+        Track track = session.MainTrack!;
+        Time cut = track.Clips[0].End;
+        Assert.Null(TemplateDrops.EffectTarget(null, cut));
+        Assert.Null(TemplateDrops.EffectTarget(session.Sequence.AudioTracks[0], cut));
+        Assert.Null(TemplateDrops.EffectTarget(track, track.End));
+        track.Locked = true;
+        Assert.Null(TemplateDrops.EffectTarget(track, cut));
+        track.Locked = false;
+        Assert.Same(track.Clips[0], TemplateDrops.EffectTarget(track, cut - Time.FromTicks(1)));
+        Clip target = Assert.IsType<Clip>(TemplateDrops.EffectTarget(track, cut));
+        Assert.Same(track.Clips[1], target);
+        string before = ProjectSerializer.Serialize(session.Project);
+        var applier = new ElementApplier(session, loader);
+        Assert.True(await applier.ApplyTemplateEffectAsync(template, target.Id));
+        Assert.DoesNotContain(session.MainTrack!.Clips[0].Effects, e => e.Options.GetValueOrDefault(BuiltInEffects.CommonOptions.Source) == reference);
+        Assert.Contains(session.MainTrack!.Clips[1].Effects, e => e.Options.GetValueOrDefault(BuiltInEffects.CommonOptions.Source) == reference);
+        Assert.True(session.Undo());
+        Assert.Equal(before, ProjectSerializer.Serialize(session.Project));
+    });
 
     [Fact]
     public void La_transicion_cambia_de_angulo_con_sus_valores_y_cada_combinacion_se_lee_una_vez()

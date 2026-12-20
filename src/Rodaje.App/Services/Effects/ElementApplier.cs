@@ -180,16 +180,29 @@ public sealed class ElementApplier(EditorSession session, IContentLoader loader,
             return false;
         }
 
+        return await ApplyTemplateEffectAsync(entry, clip.Id);
+    }
+
+    /// <summary>La biblioteca usa la selección y el arrastre usa el clip bajo el puntero.</summary>
+    public async Task<bool> ApplyTemplateEffectAsync(MotionTemplates.MotionTemplateEntry entry, string clipId)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Kind != TemplateKind.Effect)
+        {
+            return false;
+        }
+
+        string sequenceId = Session.SequenceId;
+        string reference = entry.Reference;
         try
         {
-            string clipId = clip.Id;
             return await Task.Run(() => _loader.LoadEffect(reference, null)) is { } effect && Session.SequenceId == sequenceId
-                && Session.Sequence.FindClip(clipId) is not null
+                && Session.Sequence.FindClip(clipId) is { Track.Kind: TrackKind.Video }
                 && Session.Execute(EffectCommands.ApplyEffect(sequenceId, clipId, effect, reference, "{}"));
         }
         catch (Exception ex) when (ex is PackageContentException or NotImplementedException or IOException or UnauthorizedAccessException)
         {
-            Session.Notify(NotificationSeverity.Warning, $"No se pudo aplicar «{element.Name}»", ex.Message);
+            Session.Notify(NotificationSeverity.Warning, $"No se pudo aplicar «{entry.Name}»", ex.Message);
             return false;
         }
     }

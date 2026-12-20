@@ -10,16 +10,27 @@
 
     <ScrollViewer Background="{StaticResource PanelBrush}" VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="0,0,0,12">
-            <StackPanel Padding="12,8,8,4" Spacing="2">
-                <TextBlock x:Name="ClipTitle" Style="{StaticResource BodyTextStyle}" />
-                <TextBlock x:Name="SourceText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
-            </StackPanel>
+            <Grid Padding="12,8,8,4" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="ClipTitle" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock x:Name="SourceText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+                <Button x:Name="ResetAll" Grid.Column="1" Content="Restablecer" Click="OnResetAllClick"
+                        AutomationProperties.Name="Restablecer todos los campos de la plantilla"
+                        ToolTipService.ToolTip="Recupera los valores originales de todos los campos. Puedes deshacerlo en un paso." />
+            </Grid>
+            <TextBlock x:Name="FontWarning" Margin="12,2,8,6" Style="{StaticResource CaptionTextStyle}"
+                       TextWrapping="Wrap" TextTrimming="None" Visibility="Collapsed" />
 
             <StackPanel x:Name="UpdateBar" Padding="12,4,8,8" Spacing="4" Visibility="Collapsed">
                 <Button x:Name="UpdateButton" Click="OnUpdateClick"
                         ToolTipService.ToolTip="Reaplica la versión instalada más nueva de esta plantilla y conserva los valores que sigan existiendo" />
                 <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None"
-                           Text="Hay una versión más nueva instalada. Tus valores se conservan si su campo sigue existiendo; los demás vuelven a su valor por defecto y se te dice cuáles." />
+                           Text="Los campos compatibles conservan tus cambios. Al actualizar verás cuáles volvieron a su valor original." />
             </StackPanel>
 
             <StackPanel x:Name="Rows" />
@@ -30,7 +41,7 @@
                 <Button x:Name="ConvertButton" Content="Convertir en títulos" Click="OnConvertClick"
                         ToolTipService.ToolTip="Cambia la plantilla por un título por capa, en pistas libres, para editarlos por dentro" />
                 <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None"
-                           Text="Al convertirla deja de ser una plantilla: cada capa queda como un título corriente con su estilo y su animación." />
+                           Text="Cada capa se convierte en un título independiente y conserva su estilo y su animación." />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

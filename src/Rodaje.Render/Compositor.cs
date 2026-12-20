@@ -230,6 +230,9 @@ public sealed unsafe partial class Compositor : IDisposable
     /// <summary>Termina cuando todos los shaders de efectos están listos. Mientras tanto los efectos se saltan y se cuentan.</summary>
     public Task ShadersReady => _effects.Ready;
 
+    /// <summary>La variante para títulos e imágenes simples ya está disponible.</summary>
+    public Task ImageShaderReady => _effects.ImageReady;
+
     /// <summary>Tope de memoria de los intermedios de efectos.</summary>
     public long PoolCapBytes => _pool.CapBytes;
 

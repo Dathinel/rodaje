@@ -8,6 +8,39 @@ namespace Rodaje.Engine.Timeline;
 // Presentación: qué cuadro de cada capa se muestra en cada refresco, seek y pre-roll.
 internal sealed partial class TimelineScheduler
 {
+    // Dos refrescos casi periódicos a ambos lados de un límite pueden repetir un cuadro y
+    // saltarse el siguiente. El visor puede tomar ese cuadro un poco antes, sin mover el reloj.
+    private Time PreviewFrame(Time position)
+    {
+        Time due = _plan.FrameStart(position);
+        if (_lastRefreshAt is { } previous && position >= previous)
+        {
+            if (due < _lastRefreshFrame)
+            {
+                // Un aviso de redibujado inmediatamente después del adelanto no debe volver atrás.
+                due = _lastRefreshFrame;
+            }
+            else if (due == _lastRefreshFrame)
+            {
+                long period = Time.FromFrames(1, _plan.FrameRate).Ticks;
+                long margin = Math.Min(Time.TicksPerSecond / 500, period / 8);
+                // Un monitor más rápido que el material debe seguir repitiendo cuadros.
+                if ((position - previous).Ticks >= period - period / 4 && (position - due).Ticks >= period - margin)
+                {
+                    long next = due.ToFrames(_plan.FrameRate) + 1;
+                    if (next < _plan.FrameCount)
+                    {
+                        due = Time.FromFrames(next, _plan.FrameRate);
+                    }
+                }
+            }
+        }
+
+        _lastRefreshAt = position;
+        _lastRefreshFrame = due;
+        return due;
+    }
+
     private void Present(LayerState layer, VideoClipPlan clip, MediaState media, long due, bool running, bool approximate,
         List<DecodedFrame> released)
     {
@@ -120,6 +153,7 @@ internal sealed partial class TimelineScheduler
     {
         Time last = _plan.Duration > Time.Zero ? _plan.Duration - Time.FromTicks(1) : Time.Zero;
         Time clamped = position < Time.Zero ? Time.Zero : position > last ? last : position;
+        _lastRefreshAt = null;
         _clock.Seek(clamped);
         if (!_seekPending)
         {

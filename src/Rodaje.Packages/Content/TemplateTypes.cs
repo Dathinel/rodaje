@@ -78,6 +78,14 @@ public sealed class TemplateDocument
     public double MinSeconds { get; }
     public JsonObject Body => (JsonObject)body.DeepClone();
     public IReadOnlyList<TemplateParameter> Parameters { get; }
+
+    // El inspector consulta un valor por fila. Solo sale una copia de ese nodo, nunca el cuerpo mutable.
+    internal JsonNode? CopyDefault(string path)
+    {
+        (JsonNode parent, string segment) = PresetReader.ResolveTemplateTarget(body, path);
+        JsonNode? value = parent is JsonObject obj ? obj[segment] : parent.AsArray()[int.Parse(segment, System.Globalization.CultureInfo.InvariantCulture)];
+        return value?.DeepClone();
+    }
 }
 
 public sealed record TemplateBox(double WidthFraction);

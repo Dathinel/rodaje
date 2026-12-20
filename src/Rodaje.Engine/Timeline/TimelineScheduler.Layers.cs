@@ -208,14 +208,20 @@ internal sealed partial class TimelineScheduler
         Time until = time + _titleLookahead;
         for (int i = lane.FirstGeneratedEndingAfter(time); i < titles.Count && titles[i].Start <= until; i++)
         {
-            bool ready = _titles.Prepare(titles[i].Start <= time ? titles[i].ContentAt(time) : titles[i].Content);
-            foreach (GeneratedContent other in titles[i].Contents)
+            GeneratedClipPlan title = titles[i];
+            GeneratedContent visible = title.Start <= time ? title.ContentAt(time) : title.Content;
+            bool ready = _titles.Prepare(visible);
+            for (int j = 0; j < title.Contents.Count; j++)
             {
-                _titles.Prepare(other);
+                GeneratedContent other = title.Contents[j];
+                if (!ReferenceEquals(other, visible))
+                {
+                    _titles.Prepare(other);
+                }
             }
 
             // Bajo un tramo del render en caché el título ya va en el fragmento: no hay que esperarlo.
-            if (titles[i].Start <= time && !ready && !(lane.Covered.Count > 0 && VideoLayerPlan.IsCovered(lane.Covered, time)))
+            if (title.Start <= time && !ready && !(lane.Covered.Count > 0 && VideoLayerPlan.IsCovered(lane.Covered, time)))
             {
                 settled = false;
                 if (running && !_seekPending)

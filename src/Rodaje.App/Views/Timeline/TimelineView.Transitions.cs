@@ -113,7 +113,7 @@ internal sealed partial class TimelineView
     }
 
     /// <summary>El corte bajo el puntero donde caería la transición arrastrada.</summary>
-    private (Track Track, Clip From, Time Cut)? PlanTransitionDrop(DragEventArgs e)
+    private (Track Track, Clip From, Time Cut)? PlanTransitionDrop(DragEventArgs e, string? reference)
     {
         if (_renderer?.Layout is not { } layout)
         {
@@ -122,7 +122,7 @@ internal sealed partial class TimelineView
 
         Point p = e.GetPosition(LanesHost);
         if (layout.RowStrictlyAt(ContentY(p.Y)) is not { } row || row.Track.Locked
-            || (BuiltInTransitions.IsAudio(_dropTransition) && row.Track.Kind != TrackKind.Audio))
+            || (BuiltInTransitions.IsAudio(reference) && row.Track.Kind != TrackKind.Audio))
         {
             return null;
         }
@@ -131,10 +131,11 @@ internal sealed partial class TimelineView
         return TransitionPlanning.NearestCut(row.Track, Viewport.XToTime(p.X), reach) is { } cut ? (row.Track, cut.From, cut.Cut) : null;
     }
 
-    private void DragOverTransition(DragEventArgs e)
+    private void DragOverTransition(DragEventArgs e, string? template = null)
     {
         e.Handled = true;
-        (Track Track, Clip From, Time Cut)? target = _dropIsTransition != false ? PlanTransitionDrop(e) : null;
+        (Track Track, Clip From, Time Cut)? target = template is not null || _dropIsTransition != false
+            ? PlanTransitionDrop(e, template ?? _dropTransition) : null;
         e.AcceptedOperation = target is null ? DataPackageOperation.None : DataPackageOperation.Copy;
         if (target is { } t)
         {
@@ -154,17 +155,12 @@ internal sealed partial class TimelineView
 
     private void DropTransition(DragEventArgs e)
     {
-        EditorSession session = Session!;
         e.Handled = true;
         try
         {
-            if (_dropTransition is { } reference && PlanTransitionDrop(e) is { } target)
+            if (_dropTransition is { } reference)
             {
-                SequenceEditCommand command = TransitionPlanning.BuildDrop(session.SequenceId, target.From.Id, reference);
-                if (session.Execute(command) && command.CreatedIds.Count > 0)
-                {
-                    session.SelectTransition(command.CreatedIds[0]);
-                }
+                ApplyTransitionDrop(e, reference);
             }
         }
         finally
@@ -173,6 +169,18 @@ internal sealed partial class TimelineView
             _dropIsTransition = null;
             ClearDragOverlay();
             Invalidate();
+        }
+    }
+
+    private void ApplyTransitionDrop(DragEventArgs e, string reference)
+    {
+        if (Session is { } session && PlanTransitionDrop(e, reference) is { } target)
+        {
+            SequenceEditCommand command = TransitionPlanning.BuildDrop(session.SequenceId, target.From.Id, reference);
+            if (session.Execute(command) && command.CreatedIds.Count > 0)
+            {
+                session.SelectTransition(command.CreatedIds[0]);
+            }
         }
     }
 }

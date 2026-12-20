@@ -9,6 +9,28 @@ namespace Rodaje.Packages.Tests;
 public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
 {
     [Fact]
+    public void Cambiar_la_familia_compartida_conserva_el_peso_y_la_cursiva_de_cada_capa()
+    {
+        JsonObject sample = TemplateReaderTests.Title();
+        JsonNode second = sample["body"]!["layers"]![1]!["style"]!["font"]!;
+        second["italic"] = true;
+        second["source"] = "rodaje-fuentes@1.0.0/inter";
+        second["fallback"] = new JsonArray("Arial");
+        TemplateDocument document = ContentReaders.ReadTemplate(sample.ToJsonString());
+        var result = TemplateInstantiator.Instantiate(document, """{"fuente":{"family":"Verdana"}}""");
+        TextStyleFont title = result.Layers[0].Style.Font;
+        TextStyleFont subtitle = result.Layers[1].Style.Font;
+        Assert.Equal(("Verdana", 700, false), (title.Family, title.Weight, title.Italic));
+        Assert.Equal(("Verdana", 400, true), (subtitle.Family, subtitle.Weight, subtitle.Italic));
+        Assert.Equal("Arial", Assert.Single(subtitle.Fallback));
+        Assert.Null(subtitle.Source);
+        Assert.Equal("Inter", TemplateInstantiator.Instantiate(document).Layers[1].Style.Font.Family);
+
+        var explicitWeight = TemplateInstantiator.Instantiate(document, """{"fuente":{"family":"Verdana","weight":600}}""");
+        Assert.All(explicitWeight.Layers, layer => Assert.Equal(600, layer.Style.Font.Weight));
+    }
+
+    [Fact]
     public void Sustituye_todos_los_tipos_y_destinos_y_conserva_los_defectos()
     {
         TemplateDocument document = ContentReaders.ReadTemplate(TemplateReaderTests.Example);
@@ -40,6 +62,18 @@ public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
         values["fuente"]!["family"] = "Otra";
         Assert.Equal("Segoe UI", first.Style.Font.Family);
         Assert.Equal("Nombre Apellido", TemplateInstantiator.Instantiate(document).Layers[0].Text);
+    }
+
+    [Fact]
+    public void El_valor_por_defecto_de_un_objeto_es_independiente_del_documento_y_de_otros_campos()
+    {
+        TemplateDocument document = ContentReaders.ReadTemplate(TemplateReaderTests.Example);
+        TemplateParameter font = document.Parameters.Single(p => p.Id == "fuente");
+        JsonNode copy = TemplateDefaults.Of(document, font)!;
+        Assert.Null(copy.Parent);
+        copy["family"] = "Otra";
+        Assert.Equal("Inter", TemplateDefaults.Of(document, font)!["family"]!.GetValue<string>());
+        Assert.Equal("Inter", TemplateInstantiator.Instantiate(document).Layers[0].Style.Font.Family);
     }
 
     [Fact]
@@ -156,6 +190,41 @@ public sealed class TemplateInstantiatorTests(ITestOutputHelper output)
         _ = TemplateInstantiator.Instantiate(document, new Dictionary<string, JsonNode?> { ["opcion"] = JsonNode.Parse(changed) });
         root["body"]!["opcion"] = 42;
         Assert.Throws<PackageContentException>(() => ContentReaders.ReadTemplate(root.ToJsonString()));
+    }
+
+    [Fact]
+    [Trait("Category", "Rendimiento")]
+    public void Consultar_16_campos_no_copia_las_16_capas_por_campo()
+    {
+        JsonObject root = TemplateReaderTests.Title(16);
+        JsonArray fields = root["parameters"]!.AsArray();
+        for (int i = 0; i < 16; i++)
+        {
+            fields.Add(new JsonObject
+            {
+                ["id"] = $"texto-{i}", ["label"] = $"Texto {i}", ["type"] = "text",
+                ["targets"] = new JsonArray($"layers/capa-{i}/text"),
+            });
+        }
+
+        TemplateDocument document = ContentReaders.ReadTemplate(root.ToJsonString());
+        long Allocated(bool copyBody)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (TemplateParameter parameter in document.Parameters)
+            {
+                GC.KeepAlive(copyBody ? document.Body : TemplateDefaults.Of(document, parameter));
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        _ = Allocated(true);
+        _ = Allocated(false);
+        long copies = Allocated(true);
+        long reads = Allocated(false);
+        output.WriteLine($"16 campos y 16 capas. Copiar el cuerpo por campo ocupa {copies} bytes. Consultar los valores ocupa {reads} bytes.");
+        Assert.True(reads < copies / 2, $"Se reservaron {reads} bytes frente a {copies} al copiar el cuerpo por campo.");
     }
 
     [Fact]

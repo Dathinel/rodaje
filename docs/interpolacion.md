@@ -73,7 +73,6 @@ De la revisión de F4 (Devin, 16-nov; el algoritmo de la GPU coincide con la ref
 - Los shaders del flujo se compilan dentro del cuadro la primera vez (siete pasadas con fxc en el hilo de render): la vista previa puede pararse un momento; hay que compilarlos de fondo como los efectos.
 - En GPU con poco presupuesto (tope de 96 MB), la reserva del flujo en un 4K puede dejar sin sitio a un efecto del mismo cuadro; al exportar daría `EffectFailed` en vez de bajar esa capa a mezcla.
 - Dos clips de tamaños distintos con flujo en el mismo cuadro recrean la pirámide dos veces por cuadro (solo se guarda un tamaño).
-- `Histogram` se despacha en una dimensión: por encima de 16,7 MP (6K, 8K) pasa de 65.535 grupos y el corte de escena no se detecta.
 - Un tamaño visible impar cae a mezcla sin aviso; la pérdida del dispositivo dentro del flujo queda tapada por la caída a mezcla; `TrimCachedViews` suelta los intermedios del flujo aunque se acaben de usar.
-- Pruebas: la de corte no exige que haya corte ni compara distancia y residuo; la paridad con la referencia se mide por PSNR y no código a código; faltan movimiento vertical, diagonal y subpíxel, t cerca de 0 y de 1, tamaños que no sean múltiplos de 8 y dos tamaños alternados.
+- La prueba de corte comprueba la distancia del histograma, el residuo y la decisión en 318×182, 6144×3456 y 7680×4320. `Histogram` trabaja en bloques de 16×16 que cubren los bordes parciales, sin superar los 65.535 grupos por eje. Para comprobar la paridad con la referencia aún faltan comparaciones código a código, movimiento vertical, diagonal y subpíxel, t cerca de 0 y 1 y dos tamaños alternados.
 - Sin medir en una GPU integrada: `Search` usa grupos de 4×4 con arreglos de 64 por hilo.

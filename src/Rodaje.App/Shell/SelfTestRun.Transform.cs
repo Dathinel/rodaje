@@ -2,6 +2,7 @@ using Rodaje.App.Services;
 using Rodaje.App.Services.Effects;
 using Rodaje.App.Services.Inspector;
 using Rodaje.App.Views.Inspector;
+using Rodaje.App.Views.Inspector.Properties;
 using Rodaje.App.Views.Player;
 using Rodaje.Core.Commands;
 using Rodaje.Core.Editing;
@@ -79,6 +80,27 @@ internal static partial class SelfTestRun
         window.InspectorPane.Properties.ShowAnimationForSelfTest(true, graphOnly: true);
         await Task.Delay(300);
         await CaptureAsync(window, "transformacion-grafica");
+        var graph = (KeyframeGraphControl)window.InspectorPane.Properties.FindName("Graph");
+        var before = graph.DrawingForSelfTest;
+        session.Seek(clip.Start);
+        for (int i = 0; i < 100 && session.Position != clip.Start; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        var after = graph.DrawingForSelfTest;
+        if (session.Position != clip.Start || before.Geometry is null || after.Geometry is null
+            || !double.IsFinite(after.Cursor) || before.Cursor == after.Cursor)
+        {
+            throw new InvalidOperationException("El cursor de la gráfica no siguió el salto al inicio del clip.");
+        }
+
+        if (before.Geometry == after.Geometry && !ReferenceEquals(before.Geometry, after.Geometry))
+        {
+            throw new InvalidOperationException("Mover solo el cursor reconstruyó la gráfica sin cambiar la vista.");
+        }
+
+        Program.Metrics.Note($"autoprueba: cursor de gráfica de {before.Cursor} a {after.Cursor} px, gráfica reutilizada: {ReferenceEquals(before.Geometry, after.Geometry)}");
         window.InspectorPane.Properties.ShowAnimationForSelfTest(false);
         int changed = 0;
         for (int i = 0; i + 3 < Math.Min(still.Rgba.Length, blurred.Rgba.Length); i += 4)

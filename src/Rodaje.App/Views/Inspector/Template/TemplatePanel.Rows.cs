@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services.Inspector;
+using Rodaje.App.Services.MotionTemplates;
 using Rodaje.App.Services.Titles;
 using Rodaje.App.Theme;
 using Rodaje.Packages.Content;
@@ -20,13 +21,43 @@ internal sealed partial class TemplatePanel
     private const double LabelWidth = 76;
     private const double NumberWidth = 56;
 
+    private sealed class Field(FrameworkElement control, Action<JsonNode?> show)
+    {
+        private bool _initialized;
+        private JsonElement _last;
+
+        public FrameworkElement Control { get; } = control;
+        public Button ResetButton { get; } = new()
+        {
+            Style = ThemeResources.Style("ToolButtonStyle"), Content = "\uE72C", Width = 24, Height = 26,
+            FontSize = ThemeResources.Size("IconFontSize"),
+        };
+
+        // Teclear en un campo no debe reabrir ni repintar el resto de los controles.
+        public bool Refresh(TemplateDocument document, TemplateParameter parameter, Dictionary<string, JsonElement> values, bool force)
+        {
+            bool changed = values.TryGetValue(parameter.Id, out JsonElement value);
+            bool wasChanged = _last.ValueKind != JsonValueKind.Undefined;
+            if (!force && _initialized && changed == wasChanged && (!changed || JsonElement.DeepEquals(value, _last)))
+            {
+                return changed;
+            }
+
+            show(TemplateInstances.Current(document, values, parameter));
+            ResetButton.IsEnabled = changed;
+            _last = value;
+            _initialized = true;
+            return changed;
+        }
+    }
+
     private void BuildRows()
     {
         Rows.Children.Clear();
-        _refreshers.Clear();
+        _fields.Clear();
         foreach (TemplateParameter parameter in _document?.Parameters ?? [])
         {
-            Rows.Children.Add(parameter.Type switch
+            Field field = parameter.Type switch
             {
                 TemplateParameterType.Text => TextRow(parameter),
                 TemplateParameterType.Color => ColorRow(parameter),
@@ -34,13 +65,27 @@ internal sealed partial class TemplatePanel
                 TemplateParameterType.Number => NumberRow(parameter),
                 TemplateParameterType.Bool => BoolRow(parameter),
                 _ => ChoiceRow(parameter),
-            });
+            };
+            _fields.Add(field);
+            var row = new Grid { Padding = new Thickness(0, 0, 6, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(field.Control);
+            Button reset = field.ResetButton;
+            string label = $"Restablecer {parameter.Label}";
+            AutomationProperties.SetName(reset, label);
+            ToolTipService.SetToolTip(reset, label);
+            reset.Click += (_, _) => Reset(parameter.Id);
+            Grid.SetColumn(reset, 1);
+            row.Children.Add(reset);
+            Rows.Children.Add(row);
         }
 
-        EmptyText.Visibility = _refreshers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = _fields.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ResetAll.Visibility = _fields.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private Grid TextRow(TemplateParameter parameter)
+    private Field TextRow(TemplateParameter parameter)
     {
         var box = new TextBox
         {
@@ -53,26 +98,40 @@ internal sealed partial class TemplatePanel
         };
         AutomationProperties.SetName(box, parameter.Label);
         bool typing = false;
+        string displayed = "";
         box.TextChanged += (_, _) =>
         {
+            string text = TitleEditor.FromTextBox(box.Text);
+            if (text == displayed)
+            {
+                return;
+            }
+
             typing = true;
-            Commit(parameter, JsonValue.Create(TitleEditor.FromTextBox(box.Text))!, single: false);
-            typing = false;
+            try
+            {
+                Commit(parameter, JsonValue.Create(text)!, single: false);
+            }
+            finally
+            {
+                typing = false;
+            }
         };
         box.LostFocus += (_, _) => EndChange();
-        _refreshers.Add(value =>
+        void Show(JsonNode? value)
         {
             // El refresco de la propia tecla no pisa el campo (el cursor saltaría); deshacer con el foco dentro sí lo actualiza.
-            string text = Text(value) ?? "";
-            if (!typing && TitleEditor.FromTextBox(box.Text) != text)
+            displayed = Text(value) ?? "";
+            if (!typing && TitleEditor.FromTextBox(box.Text) != displayed)
             {
-                box.Text = text;
+                box.Text = displayed;
             }
-        });
-        return Row(parameter.Label, box);
+        }
+
+        return new Field(Row(parameter.Label, box), Show);
     }
 
-    private Grid ColorRow(TemplateParameter parameter)
+    private Field ColorRow(TemplateParameter parameter)
     {
         var swatch = new Border { Width = 18, Height = 18, CornerRadius = ThemeResources.Corner("ControlCornerRadius"), BorderThickness = new Thickness(1), BorderBrush = ThemeResources.Brush("ControlBorderBrush") };
         var picker = new ColorPicker { IsAlphaEnabled = true, IsMoreButtonVisible = false, IsColorChannelTextInputVisible = false, IsHexInputVisible = false };
@@ -112,7 +171,7 @@ internal sealed partial class TemplatePanel
                 e.Handled = true;
             }
         };
-        _refreshers.Add(value =>
+        void Show(JsonNode? value)
         {
             string text = Text(value) ?? "#FFFFFF";
             if (hex.FocusState == FocusState.Unfocused || text != shownHex)
@@ -130,11 +189,12 @@ internal sealed partial class TemplatePanel
                 picker.Color = color;
                 fromCode = false;
             }
-        });
-        return Row(parameter.Label, hex, button);
+        }
+
+        return new Field(Row(parameter.Label, hex, button), Show);
     }
 
-    private Grid FontRow(TemplateParameter parameter)
+    private Field FontRow(TemplateParameter parameter)
     {
         var box = new ComboBox { IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 28, MinHeight = 28, FontSize = ThemeResources.Size("BodyFontSize") };
         AutomationProperties.SetName(box, parameter.Label);
@@ -152,8 +212,8 @@ internal sealed partial class TemplatePanel
                 return;
             }
 
-            // El resto del objeto (peso, cursiva, respaldos) se conserva; el archivo del paquete era de la familia anterior.
-            var font = (JsonObject)current.DeepClone();
+            // El valor inicial se lee de la primera capa. Su peso y cursiva no deben copiarse a las demás.
+            JsonObject font = parameter.Targets.Count > 1 ? [] : (JsonObject)current.DeepClone();
             font["family"] = family;
             font.Remove("source");
             Commit(parameter, font, single: true);
@@ -167,17 +227,18 @@ internal sealed partial class TemplatePanel
             }
         };
         box.TextSubmitted += (_, e) => Choose(e.Text);
-        _refreshers.Add(value =>
+        void Show(JsonNode? value)
         {
             current = value as JsonObject is { } font ? (JsonObject)font.DeepClone() : [];
             string family = Text(current["family"]) ?? "";
             box.SelectedItem = box.Items.Contains(family) ? family : null;
             box.Text = family;
-        });
-        return Row(parameter.Label, box);
+        }
+
+        return new Field(Row(parameter.Label, box), Show);
     }
 
-    private Grid NumberRow(TemplateParameter parameter)
+    private Field NumberRow(TemplateParameter parameter)
     {
         double min = parameter.Min ?? 0;
         double max = parameter.Max ?? 100;
@@ -226,26 +287,26 @@ internal sealed partial class TemplatePanel
                 Commit(parameter, Number(Math.Clamp(e.NewValue, min, max), fractional), single: true);
             }
         };
-        _refreshers.Add(value =>
+        void Show(JsonNode? value)
         {
             double shown = value?.GetValueKind() == JsonValueKind.Number && double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n) ? n : min;
             fromCode = true;
             slider.Value = Math.Clamp(shown, min, max);
             number.Value = shown;
             fromCode = false;
-        });
-        return Row(parameter.Label, slider, number);
+        }
+
+        return new Field(Row(parameter.Label, slider, number), Show);
     }
 
-    private CheckBox BoolRow(TemplateParameter parameter)
+    private Field BoolRow(TemplateParameter parameter)
     {
         var box = new CheckBox { Content = parameter.Label, FontSize = ThemeResources.Size("BodyFontSize"), Margin = new Thickness(12, 2, 6, 2) };
         box.Click += (_, _) => Commit(parameter, JsonValue.Create(box.IsChecked == true), single: true);
-        _refreshers.Add(value => box.IsChecked = value?.GetValueKind() == JsonValueKind.True);
-        return box;
+        return new Field(box, value => box.IsChecked = value?.GetValueKind() == JsonValueKind.True);
     }
 
-    private Grid ChoiceRow(TemplateParameter parameter)
+    private Field ChoiceRow(TemplateParameter parameter)
     {
         var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, Height = 28, MinHeight = 28, FontSize = ThemeResources.Size("BodyFontSize") };
         AutomationProperties.SetName(box, parameter.Label);
@@ -262,7 +323,7 @@ internal sealed partial class TemplatePanel
                 Commit(parameter, parameter.Options[box.SelectedIndex].Value, single: true);
             }
         };
-        _refreshers.Add(value =>
+        void Show(JsonNode? value)
         {
             fromCode = true;
             box.SelectedIndex = -1;
@@ -276,8 +337,9 @@ internal sealed partial class TemplatePanel
             }
 
             fromCode = false;
-        });
-        return Row(parameter.Label, box);
+        }
+
+        return new Field(Row(parameter.Label, box), Show);
     }
 
     private static JsonValue Number(double value, bool fractional) =>
@@ -292,7 +354,7 @@ internal sealed partial class TemplatePanel
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = trailing is null ? new GridLength(0) : GridLength.Auto });
-        var text = new TextBlock { Text = label, Style = ThemeResources.Style("LabelTextStyle"), VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock { Text = label, Style = ThemeResources.Style("LabelTextStyle"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(text, label);
         grid.Children.Add(text);
         Grid.SetColumn(control, 1);

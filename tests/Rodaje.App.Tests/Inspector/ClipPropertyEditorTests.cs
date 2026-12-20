@@ -269,6 +269,49 @@ public class ClipPropertyEditorTests
     });
 
     [Fact]
+    public void Un_empate_elige_la_primera_clave_y_las_flechas_saltan_el_medio_cuadro_inclusive() => UiThread.Run(async () =>
+    {
+        Harness h = await Harness.WithClip();
+        h.Drag(P.X, 2);
+        Time at = h.Editor.KeyframeTimeAtPlayhead(h.Video);
+        Time half = Time.FromTicks(Time.FromFrames(1, h.Session.Sequence.FrameRate).Ticks / 2);
+        Time tick = Time.FromTicks(1);
+        List<Keyframe> keys = h.Parameter(P.X)!.Keyframes;
+        keys.AddRange([new(at - half - tick, 0), new(at - half, 1), new(at + half, 2), new(at + half + tick, 3)]);
+        ParameterState state = h.Read(P.X);
+        Assert.Same(keys[1], state.KeyframeHere);
+        Assert.Equal(keys[0].Time, state.Previous);
+        Assert.Equal(keys[3].Time, state.Next);
+        keys.RemoveAt(1);
+        Assert.Same(keys[1], h.Read(P.X).KeyframeHere);
+        keys.RemoveAt(1);
+        Assert.Null(h.Read(P.X).KeyframeHere);
+    });
+
+    [Fact]
+    public void Navegar_por_miles_de_claves_coincide_con_el_recorrido_lineal() => UiThread.Run(async () =>
+    {
+        Harness h = await Harness.WithClip();
+        h.Drag(P.X, 2);
+        List<Keyframe> keys = h.Parameter(P.X)!.Keyframes;
+        for (int i = 0; i < 5000; i++)
+        {
+            keys.Add(new Keyframe(S(i * 0.002), i));
+        }
+
+        Time half = Time.FromTicks(Time.FromFrames(1, h.Session.Sequence.FrameRate).Ticks / 2);
+        foreach (double position in new[] { 0, 0.01, 1.123, 2, 4.879, 7.997, 9.99, 10 })
+        {
+            h.At(position);
+            Time at = h.Editor.KeyframeTimeAtPlayhead(h.Video);
+            var state = h.Read(P.X);
+            Assert.Same(keys.MinBy(k => Math.Abs((k.Time - at).Ticks)), state.KeyframeHere);
+            Assert.Equal(keys.FindLast(k => k.Time < at - half)?.Time, state.Previous);
+            Assert.Equal(keys.Find(k => k.Time > at + half)?.Time, state.Next);
+        }
+    });
+
+    [Fact]
     public void Curva_YNavegacionEntreKeyframes() => UiThread.Run(async () =>
     {
         Harness h = await Harness.WithClip();

@@ -125,6 +125,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     private long _editMarkTaken;
     private long _editAppliedAt;
     private double _lastWaitMs;
+    private bool _firstFrameReported;
 
     private readonly Lock _meterLock = new();
     private TimelineSession? _meterSession;
@@ -177,6 +178,8 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
     /// títulos y los efectos no se dibujan y el visor sigue andando como si nada. Lo mira la autoprueba.
     /// </summary>
     public string? ShaderFailure => Volatile.Read(ref _shaderFailure);
+
+    internal bool ImageShaderReady => Volatile.Read(ref _compositor)?.ImageShaderReady.IsCompletedSuccessfully == true;
 
     /// <summary>Los proxies de la vista previa, cuando el hilo de render ya los creó; para la pestaña Trabajos.</summary>
     public Rodaje.Media.Proxies.MediaSourceResolver? ProxyResolver => Volatile.Read(ref _proxies)?.Resolver;
@@ -552,6 +555,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
     private void Loop()
     {
+        TimelineSession? reserved = null;
         while (!_stop)
         {
             // Un TDR o un controlador que se actualiza no siempre lanza: a veces solo deja de dibujar.
@@ -575,6 +579,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
             if (_session is null || !HasViewer)
             {
+                reserved = null;
                 PublishSnapshot();
                 _wake.WaitOne(IdleWaitMs);
                 continue;
@@ -584,9 +589,14 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             if (active)
             {
                 // Uno por refresco: la cadena tiene latencia máxima 1, así que esto marca el ritmo del vsync.
-                long waitStart = Stopwatch.GetTimestamp();
-                WaitForRefresh();
-                _lastWaitMs = Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+                if (!ReferenceEquals(reserved, _session))
+                {
+                    long waitStart = Stopwatch.GetTimestamp();
+                    WaitForRefresh();
+                    _lastWaitMs = Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+                }
+
+                reserved = null;
 
                 // Una edición que llegó durante la espera entra en este mismo cuadro y no en el siguiente.
                 ApplyProject();
@@ -595,7 +605,13 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
                     continue;
                 }
 
-                RenderFrame();
+                if (!TryRenderFrame())
+                {
+                    // Present no consumió el turno. El rótulo, una tecla o la reproducción despiertan
+                    // al motor. El plazo corto permite comprobar también el tope de la espera.
+                    reserved = _session;
+                    _wake.WaitOne(ScopeWaitMs);
+                }
             }
             else
             {
@@ -763,6 +779,7 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             _session = TimelineSession.Open(_project, _sequenceId, _gpu, new TimelineSessionOptions
             {
                 EnableAudio = _enableAudio,
+                StabilizePreviewCadence = true,
                 UseProxies = _proxyUsage,
                 ProxyResolver = _proxyUsage == ProxyUsage.Never ? null : _proxies?.Resolver,
                 Content = _content,
@@ -977,12 +994,31 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         _compositor.Resources = _content;
         _compositor.Titles = _titles;
         _compositor.ColorSpace = _session.ColorSpace;
-        _compositor.ShadersReady.ContinueWith(ready =>
+        Volatile.Write(ref _shaderFailure, null);
+        _compositor.ImageShaderReady.ContinueWith(OnShadersReady, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _compositor.ShadersReady.ContinueWith(OnShadersReady, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void OnShadersReady(Task ready)
+    {
+        Exception? failure = ready.Exception?.GetBaseException();
+        Compositor? current = Volatile.Read(ref _compositor);
+        if (ready.IsCanceled || current is null || (ready != current.ImageShaderReady && ready != current.ShadersReady))
         {
-            string message = ready.Exception?.GetBaseException().Message ?? "error desconocido";
-            Volatile.Write(ref _shaderFailure, message);
-            _metrics.Note("shaders de efectos: " + message);
-        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return;
+        }
+
+        if (failure is not null)
+        {
+            Volatile.Write(ref _shaderFailure, failure.Message);
+            _metrics.Note("shaders de efectos: " + failure.Message);
+            return;
+        }
+
+        // En pausa un rótulo puede estar listo antes que el shader que lo dibuja. Despertar el render
+        // cuando ya se puede mostrar y otra vez cuando estén disponibles todos los efectos.
+        _dirty = true;
+        Wake();
     }
 
     /// <summary>Una LUT terminó de cargar o cambiaron los paquetes: en pausa también hay que volver a componer.</summary>
@@ -1009,7 +1045,10 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         _dirty = true;
     }
 
-    private void RenderFrame()
+    /// <summary>Solo para medidas. El receptor observa el cuadro en el hilo de render sin retenerlo ni copiar la GPU.</summary>
+    internal event Action<CompositionFrame, long>? CompleteFramePresented;
+
+    private bool TryRenderFrame()
     {
         // Consumir el aviso antes de componer. Si llega una captura, un cambio de
         // máscara o una comparación durante Present, queda pendiente otro cuadro.
@@ -1018,8 +1057,16 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         CollectGpuSample();
         AdvanceScrub();
         using CompositionFrame frame = _session!.Tick();
+        if (frame.IsHeld && !_session.IsSeekPending)
+        {
+            // En pausa ya está en pantalla la última composición. Volver a enviarla ocuparía
+            // un refresco entero y entregaría el texto anterior a una captura pendiente.
+            _dirty = true;
+            return false;
+        }
+
         long ticked = Stopwatch.GetTimestamp();
-        int drawn = 0;
+        CompositeResult result = default;
         if (_compositor is not null)
         {
             TimeSpan interval = _quality.Quality == PreviewQuality.Auto && _session.IsPlaying ? AutoGpuSampleInterval : GpuSampleInterval;
@@ -1032,10 +1079,13 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
 
             CaptureRequest? capture = Volatile.Read(ref _pendingCapture);
             ApplyViewOptions(_compositor, capture);
-            CompositeResult result = _compositor.Render(frame, Geometry);
-            drawn = result.LayersDrawn;
+            result = _compositor.Render(frame, Geometry);
             PublishTitleBoxes(frame);
-            if (capture is not null) CompleteCapture(frame, result, capture);
+            if (capture is not null)
+            {
+                CompleteCapture(frame, result, capture);
+            }
+
             SubmitScope(_compositor);
             lock (_meterLock)
             {
@@ -1052,12 +1102,24 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
         PresentViewer();
         PresentExternal();
         long presented = Stopwatch.GetTimestamp();
-        _metrics.Presented(_session.IsPlaying && !_session.IsSeekPending, Stopwatch.GetElapsedTime(start, presented).TotalMilliseconds);
-        _metrics.SlowRefresh(_lastWaitMs, Stopwatch.GetElapsedTime(start, ticked).TotalMilliseconds,
-            Stopwatch.GetElapsedTime(ticked, presented).TotalMilliseconds);
-        if (drawn > 0)
+        if (_metrics.RecordSamples)
         {
-            _metrics.Milestone("primer_cuadro");
+            _metrics.Presented(_session.IsPlaying && !_session.IsSeekPending, presented, _lastWaitMs,
+                Stopwatch.GetElapsedTime(start, ticked).TotalMilliseconds, Stopwatch.GetElapsedTime(ticked, presented).TotalMilliseconds);
+        }
+
+        if (result.LayersDrawn > 0)
+        {
+            if (!_firstFrameReported)
+            {
+                _metrics.Milestone("primer_cuadro");
+                _firstFrameReported = true;
+            }
+
+            if (CompleteFramePresented is { } observe && !frame.IsHeld && result.LayersSkipped == 0 && result.TitlesPending == 0 && !_session.IsSeekPending)
+            {
+                observe(frame, presented);
+            }
         }
 
         if (_awaitingPresentSince != 0)
@@ -1072,18 +1134,20 @@ internal sealed partial class PlayerEngine : IPlaybackEngine, IDisposable
             _resizeSince = 0;
         }
 
-        if (_reloadSince != 0)
+        if (_reloadSince != 0 && !frame.IsHeld)
         {
             _metrics.ReloadToPresent(Stopwatch.GetElapsedTime(_reloadSince, presented).TotalMilliseconds);
             _reloadSince = 0;
         }
 
-        if (_editMarkTaken != 0)
+        if (_editMarkTaken != 0 && !frame.IsHeld)
         {
             _metrics.EditToPresent(Stopwatch.GetElapsedTime(_editMarkTaken, presented).TotalMilliseconds,
                 Stopwatch.GetElapsedTime(_editAppliedAt, presented).TotalMilliseconds);
             _editMarkTaken = 0;
         }
+
+        return true;
     }
 
     private void CollectGpuSample()

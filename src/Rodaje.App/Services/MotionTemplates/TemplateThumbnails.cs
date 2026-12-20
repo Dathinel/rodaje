@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
 using System.Text;
 using Rodaje.Core.Model;
@@ -23,12 +25,28 @@ public sealed record TemplateStrip(int FrameWidth, int FrameHeight, int Frames, 
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Frames);
         var frame = new byte[FrameWidth * FrameHeight * 4];
-        int stride = FrameWidth * Frames * 4;
+        int rowBytes = FrameWidth * 4;
+        int stride = rowBytes * Frames;
+        Vector128<byte> bgra = Vector128.Create((byte)2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
         for (int y = 0; y < FrameHeight; y++)
         {
-            int from = (y * stride) + (index * FrameWidth * 4);
-            int to = y * FrameWidth * 4;
-            for (int x = 0; x < FrameWidth * 4; x += 4)
+            int from = (y * stride) + (index * rowBytes);
+            int to = y * rowBytes;
+            int x = 0;
+            if (Vector128.IsHardwareAccelerated)
+            {
+                // Cuatro píxeles por bloque. Los que sobran al final de cada fila van por el camino escalar.
+                var source = MemoryMarshal.Cast<byte, Vector128<byte>>(Rgba.AsSpan(from, rowBytes));
+                var target = MemoryMarshal.Cast<byte, Vector128<byte>>(frame.AsSpan(to, rowBytes));
+                for (int i = 0; i < source.Length; i++)
+                {
+                    target[i] = Vector128.Shuffle(source[i], bgra);
+                }
+
+                x = source.Length * Vector128<byte>.Count;
+            }
+
+            for (; x < rowBytes; x += 4)
             {
                 frame[to + x] = Rgba[from + x + 2];
                 frame[to + x + 1] = Rgba[from + x + 1];

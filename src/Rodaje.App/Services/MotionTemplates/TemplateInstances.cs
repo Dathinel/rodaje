@@ -52,7 +52,7 @@ public static class TemplateInstances
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(values);
-        TemplateInstance instance = TemplateInstantiator.Instantiate(document, values.ToDictionary(p => p.Key, p => JsonNode.Parse(p.Value.GetRawText())));
+        TemplateInstance instance = TemplateInstantiator.Instantiate(document, values.ToDictionary(p => p.Key, p => AsNode(p.Value)));
         return [.. instance.Layers.Select(l => new TemplateLayer
         {
             Id = l.Id,
@@ -71,8 +71,7 @@ public static class TemplateInstances
     {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(value);
-        using JsonDocument parsed = JsonDocument.Parse(value.ToJsonString());
-        return new Dictionary<string, JsonElement>(values) { [id] = parsed.RootElement.Clone() };
+        return new Dictionary<string, JsonElement>(values) { [id] = JsonElement.Parse(value.ToJsonString()) };
     }
 
     /// <summary>Lo que vale hoy un parámetro: el valor puesto o, si no hay, el de la plantilla.</summary>
@@ -80,7 +79,7 @@ public static class TemplateInstances
     {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(parameter);
-        return values.TryGetValue(parameter.Id, out JsonElement value) ? JsonNode.Parse(value.GetRawText()) : TemplateDefaults.Of(document, parameter);
+        return values.TryGetValue(parameter.Id, out JsonElement value) ? AsNode(value) : TemplateDefaults.Of(document, parameter);
     }
 
     /// <summary>
@@ -111,11 +110,21 @@ public static class TemplateInstances
         return (Create(newer.Document, newer.DocumentText, newer.ProjectSource, newer.Name, kept), reset);
     }
 
+    // Los valores del clip son JsonElement independientes. No hace falta escribirlos como texto y
+    // volver a analizarlos en cada refresco. Cada consumidor recibe un nodo nuevo que puede modificar.
+    private static JsonNode? AsNode(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => JsonObject.Create(value),
+        JsonValueKind.Array => JsonArray.Create(value),
+        JsonValueKind.Null => null,
+        _ => JsonValue.Create(value),
+    };
+
     private static bool IsValid(TemplateDocument document, Dictionary<string, JsonElement> values)
     {
         try
         {
-            _ = TemplateInstantiator.Instantiate(document, values.ToDictionary(p => p.Key, p => JsonNode.Parse(p.Value.GetRawText())));
+            _ = TemplateInstantiator.Instantiate(document, values.ToDictionary(p => p.Key, p => AsNode(p.Value)));
             return true;
         }
         catch (PackageContentException)

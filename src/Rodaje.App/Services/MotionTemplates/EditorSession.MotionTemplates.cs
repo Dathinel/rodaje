@@ -11,6 +11,25 @@ namespace Rodaje.App.Services;
 /// <summary>Plantillas de movimiento de títulos (D-064): ponerlas en la línea de tiempo, cambiar un valor, actualizarlas y convertirlas en títulos.</summary>
 public sealed partial class EditorSession
 {
+    private string? _lastTemplateText;
+    private TemplateDocument? _lastTemplate;
+
+    // El inspector y cada pulsación comparten el documento. El texto identifica también las versiones
+    // que guarda el historial para un mismo clip. Un error de lectura no reemplaza la última copia válida.
+    internal TemplateDocument ReadTemplateDocument(string text)
+    {
+        VerifyAccess();
+        if (_lastTemplate is not null && _lastTemplateText == text)
+        {
+            return _lastTemplate;
+        }
+
+        TemplateDocument document = ContentReaders.ReadTemplate(text);
+        _lastTemplateText = text;
+        _lastTemplate = document;
+        return document;
+    }
+
     /// <summary>El primer clip de plantilla seleccionado, si hay.</summary>
     public Clip? SelectedTemplate => SelectedTitle is { Generator.Template: not null } clip ? clip : null;
 
@@ -65,10 +84,15 @@ public sealed partial class EditorSession
 
         try
         {
-            TemplateDocument document = ContentReaders.ReadTemplate(template.Document);
+            TemplateDocument document = ReadTemplateDocument(template.Document);
+            // Al actualizar el clip puede desaparecer un campo que todavía tenía el foco.
+            if (document.Parameters.FirstOrDefault(p => p.Id == parameterId) is not { } parameter)
+            {
+                return false;
+            }
+
             // Salir de un campo sin tocarlo no es un paso del historial.
-            if (document.Parameters.FirstOrDefault(p => p.Id == parameterId) is { } parameter
-                && JsonNode.DeepEquals(TemplateInstances.Current(document, template.Values, parameter), value))
+            if (JsonNode.DeepEquals(TemplateInstances.Current(document, template.Values, parameter), value))
             {
                 return false;
             }
@@ -80,6 +104,43 @@ public sealed partial class EditorSession
         catch (PackageContentException ex)
         {
             Notify(NotificationSeverity.Warning, "No se pudo cambiar la plantilla", ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Recupera un campo o todos los campos publicados en un solo paso de deshacer.</summary>
+    public bool ResetTemplateValues(string clipId, string? parameterId = null)
+    {
+        VerifyAccess();
+        if (Sequence.FindClip(clipId) is not { Clip.Generator.Template: { } template } || template.Values.Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            TemplateDocument document = ReadTemplateDocument(template.Document);
+            var values = new Dictionary<string, JsonElement>(template.Values);
+            foreach (TemplateParameter parameter in document.Parameters)
+            {
+                if (parameterId is null || parameter.Id == parameterId)
+                {
+                    // Quitar la sustitución recupera el valor original de CADA destino de un parámetro compartido.
+                    values.Remove(parameter.Id);
+                }
+            }
+
+            if (values.Count == template.Values.Count)
+            {
+                return false;
+            }
+
+            List<TemplateLayer> layers = TemplateInstances.Layers(document, values, template.Source);
+            return Execute(Edits.SetTemplateValues(SequenceId, clipId, values, layers, _ids));
+        }
+        catch (PackageContentException ex)
+        {
+            Notify(NotificationSeverity.Warning, "No se pudo restablecer la plantilla", ex.Message);
             return false;
         }
     }

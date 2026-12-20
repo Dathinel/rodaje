@@ -1040,6 +1040,8 @@ internal sealed partial class TimelineView
 
     private void OnLanesDragLeave(object sender, DragEventArgs e)
     {
+        _dropTemplate = null;
+        _dropTitle = null;
         ClearDragOverlay();
         Invalidate();
     }

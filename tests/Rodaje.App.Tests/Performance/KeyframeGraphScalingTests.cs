@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Rodaje.App.Services.Inspector;
+using Rodaje.App.Views.Player;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
 
@@ -65,5 +66,30 @@ public class KeyframeGraphScalingTests(Xunit.Abstractions.ITestOutputHelper outp
         double ms = sw.Elapsed.TotalMilliseconds;
         output.WriteLine($"recorrido de 1000 keyframes: {points.Count} puntos, {ms:F1} ms (antes ~24.000 puntos)");
         Assert.InRange(points.Count, 999, 2600);
+    }
+
+    [Trait("Categoria", "Rendimiento")]
+    [Theory]
+    [InlineData(1250)]
+    [InlineData(5000)]
+    public void Medir_los_manejadores_del_visor_con_posicion_animada(int count)
+    {
+        var transform = new EffectInstance { Id = "t", Type = BuiltInEffects.Transform };
+        transform.Parameters[BuiltInEffects.TransformParameters.X] = Wobble(count);
+        transform.Parameters[BuiltInEffects.TransformParameters.Y] = Wobble(count);
+        MotionPathView.Handles(transform, 1920, 1080);
+        var times = new double[11];
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < times.Length; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            var keys = MotionPathView.Handles(transform, 1920, 1080);
+            times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            Assert.Equal(count, keys.Count);
+        }
+
+        long bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / times.Length;
+        Array.Sort(times);
+        output.WriteLine($"{count} posiciones, mediana de {times.Length} dibujos: {times[times.Length / 2]:F3} ms, {bytes} bytes por dibujo");
     }
 }

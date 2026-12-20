@@ -1,52 +1,33 @@
-Rodaje {{VERSION}} ({{FECHA}}): editor de video nativo para Windows, compilado de antemano (Native AOT). No necesita .NET ni nada instalado aparte.
+# Rodaje {{VERSION}} · {{FECHA}}
 
-## Novedades de la {{VERSION}}
+**Este programa deriva de un proyecto libre y gratuito.** [Repositorio oficial de Rodaje](https://github.com/Dathinel/rodaje)
 
-- **Montaje automático local (beta)**. Abre **Herramientas › Montaje automático**. Elige entre vlog y entrevistas, voz en off, gameplay, guía paso a paso, vídeo vertical, mejores momentos, humor o viajes. Rodaje propone cortes y crea una secuencia editable. Puedes revisar la selección antes de montarla y volver al original. [Guía de montaje](https://github.com/Dathinel/rodaje/blob/v1.0.7/docs/guia/montaje-automatico.md).
-- **Imagen y sonido**. Los cortes de diálogo tienen en cuenta la puntuación y las pausas. En vertical se acortan las líneas de los subtítulos y puedes subirlas si el vídeo ya trae rótulos. El análisis de movimiento aprovecha varios núcleos en tomas compatibles.
-- **Controles con relieve suave**. La luz y el borde responden al tema y al estado del control. Puedes probar el aspecto plano en **Preferencias › Personalización**. Con **Ctrl+Mayús+P** puedes buscar acciones por nombre, tarea o atajo.
-- **Material en bruto**. Crea y ordena carpetas, arrastra tomas y usa **F2** para cambiar su nombre dentro del proyecto. El archivo original conserva su nombre y ubicación.
-- **Complementos**. Revisa los hablantes, asigna voces para el doblaje, usa glosarios y sigue a una persona entre planos. El gestor permite buscar por tarea, comprobar modelos y abrir catálogos comunitarios.
-- **Edición y colaboración**. Menos recorridos de la línea de tiempo, correcciones de intercambio y recuperación, y mejoras en las reservas de Sala. [El servidor MCP local](https://github.com/Dathinel/rodaje/blob/v1.0.7/docs/guia/agentes.md) permite editar mediante herramientas con carpetas autorizadas.
+Esta actualización para Windows x64 agiliza la edición de rótulos y curvas. Si tienes la 1.0.7, usa el instalador para actualizar. La edición portátil se puede descomprimir en una carpeta nueva.
 
-### Para probar la edición autónoma
+## Novedades
 
-El montaje básico usa sonido y movimiento. La edición completa incorpora los módulos de IA y modelos de voz, transcripción y visión. El modelo Qwen de más de 2 GiB se descarga aparte. Para valorar el contenido de las frases, instala `modulo-traducir-1.1.0.paquete` desde **Complementos** y pulsa **Bajar modelos**. El archivo se adjunta a esta versión. Las grabaciones se procesan en el equipo. Revisa el sentido de los cortes y los nombres transcritos antes de exportar.
+- **Rótulos.** Restablece solo el nombre sin perder el color o devuelve la plantilla completa a sus valores originales. Puedes deshacer cada operación. Si falta una fuente, el inspector te avisa. Al cambiar de clip ya no se arrastra el texto del anterior.
+- **Biblioteca.** Desplázate por tus plantillas y las instaladas por separado. Arrastra una transición al corte, un efecto al clip o un título al hueco que quieras ocupar. Consulta la [guía de plantillas](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/docs/guia/plantillas-de-movimiento.md).
+- **Visor y animación.** Al escribir en pausa, el visor conserva la composición mientras prepara el texto. Las trayectorias con muchos fotogramas clave se calculan más rápido y la gráfica conserva la curva al mover el cursor.
+- **Proyectos grandes.** Se reduce el trabajo para calcular qué partes de los clips superpuestos quedan visibles. El flujo óptico vuelve a reconocer cortes en material 6K y 8K.
+- **Accesibilidad y automatización.** Se corrigieron las etiquetas de zonas seguras, el inspector de transiciones, el relieve en alto contraste y la cancelación de solicitudes MCP en cola.
 
-## Qué trae
-
-- **Edición por capas** al cuadro exacto: cuchilla, ripple, roll, slip, slide y rango; edición de tres y cuatro puntos con insertar, sobrescribir, reemplazar, ajustar y superponer; grupos, colores de clip, búsqueda y cierre de huecos, aviso y arreglo de desincronía; multicámara y sincronía de audio externo por forma de onda. Todo se deshace con Ctrl+Z, con autoguardado y recuperación.
-- **Velocidad y reversa:** constante o por curva, congelar cuadro y reversa exacta, con el tono del audio conservado.
-- **Color e imagen en la GPU:** ruedas, curvas (también de tono y saturación), corrección secundaria por tono/saturación/luma, monitores en tiempo real (forma de onda, desfile RGB, vectorscopio e histograma), LUT `.cube`, croma, desenfoques de lente, direccional y radial, grano, resplandor, aberración, reducción de ruido temporal, y pila de efectos con A/B y presets.
-- **Transformación y animación:** ancla, inclinación y volteo, keyframes con curvas Bézier, rebote y elástico, trayectorias en el visor, desenfoque de movimiento, editor de gráficas y animaciones de un clic.
-- **Máscaras y seguimiento:** pluma Bézier y formas, borde por vértice, combinaciones y máscara por efecto; tracker de 1, 2 o 4 puntos con precisión subpíxel para pegar títulos, anclar esquinas con perspectiva, pixelar caras o estabilizar.
-- **Audio profesional:** mezclador con buses, envíos, paneo y automatización; compresor con sidechain, anticipación y multibanda, limitador de pico verdadero, puerta, de-esser, reverb, delay, saturación, ecualizadores, cambio de tono y medidores LUFS.
-- **Títulos y subtítulos:** tipografía completa, degradados, varios bordes y sombras, texto en arco, animación por letra, palabra o línea, karaoke; subtítulos SRT/VTT escritos a mano o generados por la IA.
-- **Transiciones:** 45 en el catálogo, con alineación, curva de avance, borde, desenfoque de movimiento y cruces de audio de potencia constante.
-- **Exportación:** MP4, MOV, MKV, MXF y WebM; H.264, HEVC y AV1 por GPU (NVIDIA, AMD e Intel), VP9, ProRes, DNxHR y FFV1; copia directa sin recodificar cuando se puede; LUFS, capítulos, entrelazado, video 360 y verificación del archivo final; cola con varias exportaciones a la vez.
-- **IA local que se adapta al equipo:** subtítulos (Whisper), traducción, texto a voz, reducción de ruido, silencios y ritmo, estabilización, color automático, quitar fondo y reencuadre. Elige modelo y memoria según la GPU y la RAM, y avisa el tiempo estimado. Nada se envía a internet.
-- **Complementos:** transiciones, filtros, looks de cámara log, sonidos, preajustes profesionales, video 360, fuentes, títulos, zonas seguras y módulos de IA, con catálogo firmado y la huella de cada archivo verificada.
-- **Biblioteca:** carpetas, colecciones inteligentes, valoración, etiquetas, subclips, metadatos de cámara y avisos de medios repetidos o sin conexión.
-- **Flujo de trabajo:** proxies automáticos, aceleración según la GPU, espacios de trabajo, atajos configurables, segunda pantalla y recorrido inicial.
+En las pruebas de reproducción con cuatro capas de texto a 1080p60 todavía se observaron uno o dos cuadros perdidos en diez segundos. [Mediciones y condiciones de prueba](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/docs/propuestas/plantillas-movimiento.md#24-rendimiento-cifras-objetivo) · [Historial de cambios](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/CHANGELOG.md)
 
 ## Descargas
 
-| Archivo | Para quién | Tamaño |
+| Archivo | Uso | Tamaño |
 |---|---|---:|
 {{ARTEFACTOS}}
 
-- **Instalador:** por usuario y sin permisos de administrador, en `%LOCALAPPDATA%\Programs\Rodaje`. Crea el acceso en Inicio (y, si se elige, en el escritorio), abre los `.rodaje` con Rodaje y lo añade a «Abrir con» de videos. Se desinstala desde Configuración → Aplicaciones; tus proyectos no se tocan y los ajustes solo se borran si lo eliges.
-- **Portable:** descomprime y abre `Rodaje.exe`. No toca el registro; para quitarlo, borra la carpeta.
-- **Completo:** el portable con los complementos y los modelos de IA ya dentro. Los modelos de más de 2 GiB se bajan desde Complementos.
+Para empezar con el [montaje automático local en beta](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/docs/guia/montaje-automatico.md), abre **Herramientas › Montaje automático**. Puedes revisar los cortes y conservar el original. El paquete completo trae los módulos y los modelos incluidos en la distribución. Qwen supera los 2 GiB y se descarga aparte. Para usarlo, instala el archivo adjunto `modulo-traducir-1.1.0.paquete` desde **Complementos** y pulsa **Bajar modelos**.
 
-Comprueba la descarga con `SHA256SUMS.txt` (`Get-FileHash <archivo>` en PowerShell).{{AVISO_FIRMA}}
+Compara la salida de `Get-FileHash` con `SHA256SUMS.txt` para verificar la descarga.{{AVISO_FIRMA}}
 
-## Requisitos
+## Requisitos y código fuente
 
-- Windows 10 versión 2004 (19041) o posterior, u 11, de 64 bits (x64).
-- GPU con DirectX 11.
-- Recomendado: GPU NVIDIA, AMD o Intel con decodificación de video por hardware (H.264 y HEVC). Sin ella, la decodificación va por CPU.
+Windows 10 versión 2004 (19041) o posterior, o Windows 11 de 64 bits (x64), con GPU DirectX 11. No requiere instalar .NET.
 
-## Licencia
+El archivo `Rodaje-{{VERSION}}-fuentes.zip` incluye el [código del editor](https://github.com/Dathinel/rodaje/tree/v{{VERSION}}) y el submódulo Sala de esta versión. También están disponibles las [fuentes de FFmpeg para Windows](https://github.com/Dathinel/rodaje/releases/download/ffmpeg-n9.0.2-17-g2a571b6068-rodaje1/rodaje-ffmpeg-lgpl-fuente.tar).
 
-Software libre bajo la GNU GPLv3 con términos adicionales (Sección 7): este programa deriva de un proyecto libre y gratuito, https://github.com/Dathinel/rodaje. El nombre «Rodaje» y sus logotipos no se licencian con el código (`TRADEMARK.md`). Licencias de terceros en `THIRD-PARTY-NOTICES.txt`.
+Rodaje se distribuye bajo la [GNU GPLv3 con términos adicionales](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/LICENSE). El nombre y los logotipos se rigen por [TRADEMARK.md](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/TRADEMARK.md). Las licencias de terceros figuran en `THIRD-PARTY-NOTICES.txt`.

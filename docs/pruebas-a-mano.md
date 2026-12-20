@@ -291,12 +291,18 @@ Con una toma real con cielo o ventanas que se quemen (o la carta sintética si n
 
 **Clase:** mixta — Automatizable: pasos 3 y 5–10 en deshacer, duración mínima, copias independientes, conversión, guardado, instalación y actualización de valores, y 12 en valores guardados sin el paquete; persona: pasos 1–12 en miniaturas, arrastres, inspector, menús, avisos, aspecto y fluidez.
 
-Hace falta al menos un paquete con plantillas instalado (el `.paquete` de `Complementos\rodaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso 7.
+Para probar el visor en Windows sin instalar un paquete, usa un perfil de pruebas con `RODAJE_DATOS` y una carpeta vacía de capturas con `RODAJE_AUTOPRUEBA_CAPTURAS`. Ejecuta `Rodaje.exe --autoprueba --sin-audio toma.mp4` con una de estas opciones de entorno.
+
+- `RODAJE_MEDIR_PLANTILLAS=1` mide por separado 15 ediciones con nombres diferentes hasta la presentación del cuadro completo. Para comparar con el objetivo de 33 ms usa video de 1920 × 1080 a 30 fps. El tiempo de dos cambios más la lectura de la GPU se registra aparte. Abre `Rotulo.rodaje` desde las capturas para repetir los cambios.
+- `RODAJE_MEDIR_PLANTILLAS=4` necesita un video de al menos 12 segundos a 1920 × 1080 y 60 fps. Espera a tener imagen y cuatro capas visibles antes de reproducir diez segundos. Comprueba los cuadros perdidos, las llegadas tardías y el avance en `autoprueba.txt` dentro del perfil.
+- `RODAJE_MEDIR_PLANTILLAS=50` usa un perfil de pruebas con 50 plantillas de títulos en `complementos/propios`. Prepara sus tiras y vuelve a abrir tres veces la categoría. Mide el primer render de XAML con la primera ficha visible y su miniatura, y cuándo se asignan las 50 miniaturas. Comprueba que se pueda alcanzar la última ficha y volver a la primera. Revisa también que el botón para conseguir más complementos quede accesible.
+
+Quita la variable de medición para volver al recorrido completo. Para la comprobación manual hace falta al menos un paquete con plantillas instalado (el `.paquete` de `Complementos\rodaje-plantillas`, soltándolo en la biblioteca) o una plantilla propia del paso 7.
 
 1. Biblioteca › **Plantillas**: las miniaturas aparecen solas, se animan al pasar el ratón y vuelven al cuadro quieto al salir. ¿Se entiende el cuadro quieto (es el del medio)? ¿Sirve el ícono del carril?
 2. Doble clic pone la plantilla en el cursor; arrastrarla a una pista concreta la deja ahí. La etiqueta del clip es el nombre de la plantilla.
 3. Inspector con la plantilla seleccionada: escribe en un campo de texto (el cursor no debe saltar), cambia un color con el selector y con el código hexadecimal, mueve un deslizador y teclea el número, escribe una fuente a mano, prueba una casilla y un desplegable. **Ctrl+Z** deshace una tanda de tecleo o un arrastre entero, no letra a letra.
-4. Fluidez: ¿el visor sigue al deslizador y al tecleo sin retraso visible? (objetivo: un cuadro, 33 ms).
+4. Cambia el nombre y el acento. Restablece solo el nombre y comprueba que queda el nuevo color. Deshaz, pulsa **Restablecer** en la cabecera y verifica que ambos campos vuelven al original. **Ctrl+Z** debe recuperar ambos. En pausa, comprueba que el texto se mantiene visible al teclear y que el visor responde al deslizador en un cuadro de 33 ms.
 5. Recorta el clip: se para en la duración mínima de la plantilla. Divídelo en plena entrada, copia, pega y duplica: las dos mitades se ven como antes y las copias no comparten valores.
 6. **Convertir en títulos** desde el inspector y desde el menú del clip: se ve igual y quedan seleccionados los títulos; **Ctrl+Z** vuelve a la plantilla. En un trozo donde no se ve ninguna capa, avisa y no borra nada.
 7. **Guardar como plantilla…** con un título y con tres en pistas distintas y con desfase: marca «Expuesto», cambia nombres y guarda. Aparece en la biblioteca sin reiniciar y al usarla cae en el mismo sitio, también en un proyecto 9:16 y en 4K.

@@ -9,6 +9,8 @@ public sealed class ActionFinderTests
     [InlineData("  exportar  ", ActionIds.Export)]
     [InlineData("CTRL+I", ActionIds.Import)]
     [InlineData("cache GPU", "view.preferences.performance")]
+    [InlineData("proxies", "view.preferences.performance")]
+    [InlineData("proxy", "view.preferences.performance")]
     [InlineData("escala acento", "view.preferences.personalization")]
     [InlineData("relieve suave en los controles", "view.preferences.personalization")]
     [InlineData("marcadores regiones", ShellShortcuts.MarkersPanel)]

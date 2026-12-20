@@ -383,6 +383,74 @@ public sealed class TimelineTitleTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Reload_queues_only_visible_titles_before_the_next_tick()
+    {
+        var backend = new FakeTimelineBackend();
+        var titles = new FakeTitles();
+        var b = new TimelineBuilder(3, 0);
+        Clip clip = b.AddTitle(0, S(1), S(2), "Antes");
+        b.AddTitle(0, S(3), S(2), "Después");
+        b.AddTitle(1, S(1), S(2), "Subtítulo");
+        b.AddTitle(2, S(1), S(2), "Oculto");
+        b.Sequence.VideoTracks[2].Hidden = true;
+        using TimelineSession session = TimelineSessionTests.Open(b, backend,
+            new TimelineSessionOptions { Titles = titles, EnableAudio = false });
+        session.Seek(S(2));
+        titles.Requested.Clear();
+
+        clip.Generator!.Text = "Ahora";
+        session.Reload(b.Project);
+
+        Assert.Equal(["Ahora", "Subtítulo"], titles.Requested.Order(StringComparer.Ordinal));
+        Assert.Equal(0, session.Stats.LateTitles);
+    }
+
+    [Theory]
+    [InlineData("ready")]
+    [InlineData("timeout")]
+    [InlineData("play")]
+    public void Paused_title_edits_keep_the_previous_picture_until_ready_but_never_block_playback(string finish)
+    {
+        var time = new ManualTimeProvider();
+        var backend = new FakeTimelineBackend();
+        var titles = new FakeTitles();
+        titles.Ready.Add("Inicial");
+        var b = new TimelineBuilder(1, 0);
+        Clip clip = b.AddTitle(0, Time.Zero, S(4), "Inicial");
+        using TimelineSession session = TimelineSessionTests.Open(b, backend,
+            new TimelineSessionOptions { Titles = titles, EnableAudio = false, TimeProvider = time, PartialFrameTimeout = TimeSpan.FromMilliseconds(100) });
+
+        void Expect(string text, bool held)
+        {
+            using CompositionFrame frame = session.Tick();
+            Assert.Equal(text, Assert.Single(frame.Layers).Generated!.Text);
+            Assert.Equal(held, frame.IsHeld);
+            Assert.False(session.IsSeekPending);
+        }
+
+        Expect("Inicial", false);
+        clip.Generator!.Text = "A";
+        session.Reload(b.Project);
+        Expect("Inicial", true);
+        time.Advance(TimeSpan.FromMilliseconds(99));
+        clip.Generator.Text = "Ana";
+        session.Reload(b.Project);
+        titles.Ready.Add("A");
+        Expect("Inicial", true);
+
+        switch (finish)
+        {
+            case "ready": titles.Ready.Add("Ana"); break;
+            case "timeout": time.Advance(TimeSpan.FromMilliseconds(1)); break;
+            case "play": session.Play(); break;
+        }
+
+        Expect("Ana", false);
+        Assert.Equal(0, session.Stats.HeldRefreshes);
+        Assert.Equal(finish == "play" ? 1 : 0, session.Stats.LateTitles);
+    }
+
+    [Fact]
     public void After_a_seek_the_composition_waits_for_the_visible_title_and_playing_counts_it_late()
     {
         var backend = new FakeTimelineBackend();

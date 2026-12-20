@@ -14,20 +14,26 @@ using Windows.Foundation;
 
 namespace Rodaje.App.Views.Timeline;
 
-/// <summary>Soltar un estilo de texto de la biblioteca: un título nuevo de 5 s donde cae (o en la pista libre más alta).</summary>
+/// <summary>Soltar un estilo o una plantilla en la pista, el corte o el clip según su contenido.</summary>
 internal sealed partial class TimelineView
 {
     private string? _dropTitle;
+    private MotionTemplateEntry? _dropTemplate;
 
     private static bool CarriesTitle(DataPackageView view) => view.Contains(TitleDrag.DragFormat);
 
     private async Task ReadDroppedTitleAsync(DragEventArgs e)
     {
         _dropTitle = null;
+        _dropTemplate = null;
         DragOperationDeferral deferral = e.GetDeferral();
         try
         {
             _dropTitle = (await e.DataView.GetDataAsync(TitleDrag.DragFormat))?.ToString();
+            if (_services is { } services)
+            {
+                _dropTemplate = await TemplateDrops.ReadAsync(services.Packages.Installed, _dropTitle);
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
@@ -39,6 +45,9 @@ internal sealed partial class TimelineView
         }
     }
 
+    private Time DropTitleDuration => _dropTemplate is { Kind: TemplateKind.Title } title
+        ? Time.FromSeconds(title.Document.DurationSeconds) : TitleEdits.DefaultDuration;
+
     /// <summary>La pista (o nula: la libre más alta) y el instante donde caería el título.</summary>
     private (Track? Track, Time At)? PlanTitleDrop(DragEventArgs e)
     {
@@ -49,17 +58,46 @@ internal sealed partial class TimelineView
 
         Point p = e.GetPosition(LanesHost);
         Time at = Time.Max(Time.Zero, Viewport.XToTime(p.X)).SnapToFrame(session.Sequence.FrameRate);
-        return (TitleDrag.TargetTrack(session.Sequence, layout.RowAt(ContentY(p.Y))?.Track, at), at);
+        return (TitleDrag.TargetTrack(session.Sequence, layout.RowAt(ContentY(p.Y))?.Track, at, DropTitleDuration), at);
+    }
+
+    private (Track Track, Clip Clip)? PlanEffectDrop(DragEventArgs e)
+    {
+        Point p = e.GetPosition(LanesHost);
+        Track? track = _renderer?.Layout?.RowStrictlyAt(ContentY(p.Y))?.Track;
+        return track is not null && TemplateDrops.EffectTarget(track, Viewport.XToTime(p.X)) is { } clip
+            ? (track, clip) : null;
     }
 
     private void DragOverTitle(DragEventArgs e)
     {
+        if (TemplateDrops.TransitionReference(_dropTemplate) is { } transition)
+        {
+            DragOverTransition(e, transition);
+            return;
+        }
+
         e.Handled = true;
+        if (_dropTemplate?.Kind == TemplateKind.Effect)
+        {
+            var target = PlanEffectDrop(e);
+            ClearDragOverlay();
+            e.AcceptedOperation = target is null ? DataPackageOperation.None : DataPackageOperation.Copy;
+            if (target is { } t)
+            {
+                e.DragUIOverride.Caption = "Aplicar efecto";
+                _overlay.Ghost = (t.Track.Id, t.Clip.Start, t.Clip.End);
+            }
+
+            Invalidate();
+            return;
+        }
+
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = "Texto";
         if (PlanTitleDrop(e) is { Track: { } track, At: var at })
         {
-            _overlay.Ghost = (track.Id, at, at + TitleEdits.DefaultDuration);
+            _overlay.Ghost = (track.Id, at, at + DropTitleDuration);
         }
         else
         {
@@ -89,21 +127,39 @@ internal sealed partial class TimelineView
             if (PackageReference.TryParse(reference, out PackageReference? parsed)
                 && installed.Find(parsed.PackageId)?.Manifest.FindItem(parsed.ItemId, ItemKind.MotionTemplate) is not null)
             {
-                if (await Task.Run(() => MotionTemplateCatalog.Find(installed, reference)) is not { } template || session.SequenceId != droppedOn)
+                MotionTemplateEntry? template = _dropTemplate ?? await TemplateDrops.ReadAsync(installed, reference);
+                if (session.SequenceId != droppedOn)
                 {
                     return;
                 }
 
-                if (template.Kind != TemplateKind.Title)
+                if (template is null)
                 {
-                    session.Notify(NotificationSeverity.Informational, $"«{template.Name}» no se suelta en una pista",
-                        template.Kind == TemplateKind.Transition
-                            ? "Es una plantilla de transición: selecciona un clip pegado a otro y haz doble clic en ella."
-                            : "Es una plantilla de efecto: selecciona un clip de video y haz doble clic en ella.");
+                    session.Notify(NotificationSeverity.Warning, "No se pudo soltar", "La plantilla ya no está instalada o no se puede leer.");
                     return;
                 }
 
-                // La pista bajo el puntero se eligió con la duración de un título; si la plantilla dura más y no cabe, va a la libre más alta.
+                if (TemplateDrops.TransitionReference(template) is { } transition)
+                {
+                    ApplyTransitionDrop(e, transition);
+                    return;
+                }
+
+                if (template.Kind == TemplateKind.Effect)
+                {
+                    if (PlanEffectDrop(e) is { Clip: var targetClip })
+                    {
+                        var effects = new ElementApplier(session, new InstalledContentLoader(() => services.Packages.Installed));
+                        if (await effects.ApplyTemplateEffectAsync(template, targetClip.Id))
+                        {
+                            session.Select([targetClip.Id]);
+                        }
+                    }
+
+                    return;
+                }
+
+                // Si no hubo DragEnter, acabamos de conocer la duración real. Comprobar que el hueco sigue libre.
                 session.AddTemplate(template, TemplateDrops.FitsIn(t.Track, t.At, template.Document.DurationSeconds) ? t.Track!.Id : null, t.At);
 
                 return;
@@ -126,6 +182,7 @@ internal sealed partial class TimelineView
         finally
         {
             _dropTitle = null;
+            _dropTemplate = null;
             ClearDragOverlay();
             Invalidate();
             deferral.Complete();
