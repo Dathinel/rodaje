@@ -1000,17 +1000,39 @@ internal static partial class SelfTestRun
         await Task.Delay(350);
         var query = (TextBox)view.FindName("Query");
         var results = (ListView)view.FindName("Results");
+
+        // WinUI puede despachar TextChanged después de los 150 ms que esperábamos con el equipo ocupado.
+        // El buscador ya está suscrito y actualiza la lista en ese evento. Comprobarla tras el evento.
+        async Task SearchAsync(string text)
+        {
+            if (query.Text == text) return;
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnChanged(object sender, TextChangedEventArgs args)
+            {
+                if (query.Text == text) changed.TrySetResult();
+            }
+
+            query.TextChanged += OnChanged;
+            try
+            {
+                query.Text = text;
+                await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            finally
+            {
+                query.TextChanged -= OnChanged;
+            }
+        }
+
         await CaptureElementAsync(view, "buscar-inicio");
-        query.Text = "proxies";
-        await Task.Delay(150);
+        await SearchAsync("proxies");
         if (results.SelectedItem is not ActionResult { Id: "view.preferences.performance" })
         {
             throw new InvalidOperationException("El buscador no encontró la configuración de proxies.");
         }
         await CaptureElementAsync(view, "buscar-acciones");
         view.TogglePin();
-        query.Text = "";
-        await Task.Delay(150);
+        await SearchAsync("");
         if (results.SelectedItem is not ActionResult { Id: "view.preferences.performance", PinVisibility: Visibility.Visible }
             || view.Pinned is not ["view.preferences.performance"])
         {
@@ -1022,21 +1044,19 @@ internal static partial class SelfTestRun
         {
             throw new InvalidOperationException("Al desfijar no se recuperó la primera sugerencia.");
         }
-        query.Text = "muletillas";
-        await Task.Delay(150);
+        await SearchAsync("muletillas");
         if (results.SelectedItem is not ActionResult { Id: TranscriptShortcuts.RemoveFillers })
         {
             throw new InvalidOperationException("El buscador no encontró «Quitar muletillas…».");
         }
-        query.Text = "zz-orden-inexistente";
-        await Task.Delay(100);
+        await SearchAsync("zz-orden-inexistente");
         view.TogglePin();
         if (results.Items.Count != 0 || results.SelectedItem is not null || view.Pinned.Count != 0
             || ((Button)view.FindName("PinAction")).IsEnabled)
         {
             throw new InvalidOperationException("Una búsqueda vacía dejó seleccionada la acción anterior.");
         }
-        query.Text = "";
+        await SearchAsync("");
         view.SetProjectMode(true);
         await Task.Delay(200);
         await CaptureElementAsync(view, "buscar-proyecto");
@@ -1061,8 +1081,7 @@ internal static partial class SelfTestRun
             if (session.Project.Media.FirstOrDefault() is { } media)
             {
                 string name = organization.DisplayName(media);
-                query.Text = name;
-                await Task.Delay(150);
+                await SearchAsync(name);
                 results.SelectedItem = results.Items.OfType<ActionResult>().FirstOrDefault(r =>
                     r.Hit is { Target: ProjectTarget.Media, At: null } item && item.Id == media.Id && item.Label == name)
                     ?? throw new InvalidOperationException("El buscador no encontró el medio por su nombre en la biblioteca.");
