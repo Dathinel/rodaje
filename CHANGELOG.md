@@ -8,7 +8,17 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ## [Sin publicar]
 
+## [1.0.8] - 2026-12-20
+
+### Añadido
+
+- El inspector permite restablecer un campo de una plantilla o todos a la vez. Cada operación se deshace en un paso. Si falta una fuente, el inspector indica la familia y su sustituta.
+
 ### Mejorado
+
+- Los rótulos responden antes al escribir. En pausa, el visor conserva la última composición completa mientras prepara el texto nuevo.
+- La biblioteca permite recorrer por separado los elementos propios y los instalados. Las miniaturas animadas aprovechan la aceleración del procesador.
+- El visor reduce las repeticiones causadas por pequeñas variaciones del refresco. Las sesiones normales ya no acumulan tiempos de cada cuadro y cada edición. Los informes de diagnóstico detallan el intervalo más largo.
 
 - Las trayectorias con miles de fotogramas clave se calculan más rápido. Durante la reproducción, el cursor de la gráfica se mueve sin volver a dibujar la curva y la sección desplegada se desplaza a la vista.
 - Arrastra las plantillas de la biblioteca a su destino. Las transiciones se ajustan al corte y los efectos van al clip bajo el puntero. Los títulos muestran su duración real al buscar espacio en una pista.
@@ -16,6 +26,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 
 ### Corregido
 
+- Cambiar de plantilla justo después de deshacer ya no traslada el nombre anterior al clip nuevo.
 - Buscar «proxy» o «proxies» encuentra la configuración de medios. La prueba de interfaz espera a que se actualicen los resultados.
 - Cambiar la familia de una fuente compartida en una plantilla conserva el peso y la cursiva de cada capa.
 - El flujo óptico vuelve a detectar cortes de escena en imágenes 6K y 8K.
