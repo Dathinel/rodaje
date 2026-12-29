@@ -8,31 +8,39 @@ namespace Rodaje.Core.Serialization;
 /// <summary>Una copia de autoguardado: su archivo, su número de versión y cuándo se escribió.</summary>
 public sealed record AutosaveSnapshot(string Path, int Number, DateTimeOffset SavedAt);
 
+/// <summary>Nombre y ruta del proyecto en una copia concreta de autoguardado.</summary>
+internal sealed record SnapshotMetadata(string ProjectName, string? ProjectPath);
+
 /// <summary>
 /// Una sesión de autoguardado que terminó con un cierre inesperado y tiene cambios sin guardar. Mientras este objeto
 /// vive tiene su bloqueo, así que otra ejecución que arranque a la vez no la ofrece también.
 /// </summary>
 public sealed class RecoverableSession : IDisposable
 {
+    private readonly string? _fallbackName;
+    private readonly string? _fallbackPath;
+    private readonly IReadOnlyDictionary<int, SnapshotMetadata> _metadata;
     private FileStream? _lock;
 
-    internal RecoverableSession(string directory, FileStream claimedLock, string projectName, string? projectPath,
-        IReadOnlyList<AutosaveSnapshot> snapshots)
+    internal RecoverableSession(string directory, FileStream claimedLock, string? fallbackName, string? fallbackPath,
+        IReadOnlyDictionary<int, SnapshotMetadata> metadata, IReadOnlyList<AutosaveSnapshot> snapshots)
     {
         Directory = directory;
         _lock = claimedLock;
-        ProjectName = projectName;
-        ProjectPath = projectPath;
+        _fallbackName = fallbackName;
+        _fallbackPath = fallbackPath;
+        _metadata = metadata;
         Snapshots = snapshots;
+        ApplyMetadata(snapshots[0].Number);
     }
 
     public string Directory { get; }
 
-    /// <summary>Nombre del proyecto en la última copia.</summary>
-    public string ProjectName { get; }
+    /// <summary>Nombre del proyecto en la última copia ofrecida; tras <see cref="LoadNewest"/> corresponde a la copia abierta.</summary>
+    public string ProjectName { get; private set; } = "";
 
-    /// <summary>El <c>.rodaje</c> del proyecto, o <c>null</c> si nunca se guardó.</summary>
-    public string? ProjectPath { get; }
+    /// <summary>El <c>.rodaje</c> del proyecto, o <c>null</c> si nunca se guardó; tras <see cref="LoadNewest"/> corresponde a la copia abierta.</summary>
+    public string? ProjectPath { get; private set; }
 
     /// <summary>Las copias, de la más nueva a la más vieja; al menos una.</summary>
     public IReadOnlyList<AutosaveSnapshot> Snapshots { get; }
@@ -40,7 +48,8 @@ public sealed class RecoverableSession : IDisposable
     public AutosaveSnapshot Latest => Snapshots[0];
 
     /// <summary>
-    /// Abre la copia más nueva que se pueda leer; si la última está dañada, prueba con las anteriores.
+    /// Abre la copia más nueva que se pueda leer; si la última está dañada, prueba con las anteriores. Al abrir una
+    /// copia, <see cref="ProjectName"/> y <see cref="ProjectPath"/> pasan a ser los de esa copia concreta.
     /// </summary>
     /// <exception cref="ProjectFormatException">Si ninguna copia se puede abrir; el mensaje es el de la más nueva.</exception>
     public (Project Project, AutosaveSnapshot Snapshot) LoadNewest()
@@ -50,7 +59,9 @@ public sealed class RecoverableSession : IDisposable
         {
             try
             {
-                return (ProjectSerializer.Load(snapshot.Path), snapshot);
+                Project project = ProjectSerializer.Load(snapshot.Path);
+                ApplyMetadata(snapshot.Number);
+                return (project, snapshot);
             }
             catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException)
             {
@@ -62,22 +73,62 @@ public sealed class RecoverableSession : IDisposable
             $"No se pudo abrir ninguna copia de autoguardado de «{ProjectName}». {first?.Message}", first);
     }
 
+    private void ApplyMetadata(int snapshotNumber)
+    {
+        SnapshotMetadata? specific = _metadata.GetValueOrDefault(snapshotNumber);
+        ProjectName = specific?.ProjectName ?? _fallbackName ?? "Proyecto";
+        ProjectPath = specific is not null ? specific.ProjectPath : _fallbackPath;
+    }
+
     /// <summary>
     /// No se va a recuperar (o ya se recuperó): quita el bloqueo para que no se vuelva a ofrecer. Las copias quedan
-    /// como historial hasta que la limpieza de arranque las borre por antiguas.
+    /// como historial hasta que la limpieza de arranque las borre por antiguas. Si en Unix no se puede desenlazar el
+    /// bloqueo mientras se posee, se suelta sin reintentar y se conservan el bloqueo y el historial.
     /// </summary>
-    public void Discard()
+    public void Discard() => DiscardWithHooks(null, null);
+
+    internal void DiscardWithHooks(Func<string, bool>? tryDeleteLockFile, Action? afterLockReleased)
     {
+        if (_lock is null)
+        {
+            // Ya no posee el bloqueo: no debe borrar el que pueda haber reclamado otro arranque.
+            return;
+        }
+
+        string lockPath = System.IO.Path.Combine(Directory, AutosaveSession.LockFileName);
+        Func<string, bool> deleteLock = tryDeleteLockFile ?? TryDeleteLockFile;
+        // En Unix se puede desenlazar el archivo con el bloqueo aún abierto. Si falla, se suelta sin reintentar:
+        // otro arranque puede reclamarlo y en Unix File.Delete desenlazaría su bloqueo abierto. En Windows el
+        // primer intento falla mientras siga abierto; se suelta y se reintenta, y si otro lo reclamó, su bloqueo
+        // impide borrarlo.
+        if (deleteLock(lockPath))
+        {
+            Dispose();
+            return;
+        }
+
         Dispose();
+        afterLockReleased?.Invoke();
+        if (OperatingSystem.IsWindows())
+        {
+            _ = deleteLock(lockPath);
+        }
+    }
+
+    private static bool TryDeleteLockFile(string path)
+    {
         try
         {
-            File.Delete(System.IO.Path.Combine(Directory, AutosaveSession.LockFileName));
+            File.Delete(path);
+            return true;
         }
         catch (IOException)
         {
+            return false;
         }
         catch (UnauthorizedAccessException)
         {
+            return false;
         }
     }
 
@@ -133,7 +184,8 @@ public static class AutosaveRecovery
                 continue;
             }
 
-            found.Add(new RecoverableSession(directory, claimed, info.ProjectName ?? "Proyecto", info.ProjectPath, snapshots));
+            // Los metadatos van por número de copia; las sesiones antiguas sin ellos usan los datos generales.
+            found.Add(new RecoverableSession(directory, claimed, info.ProjectName, info.ProjectPath, info.SnapshotMetadata, snapshots));
         }
 
         found.Sort((a, b) => b.Latest.SavedAt.CompareTo(a.Latest.SavedAt));
@@ -146,7 +198,9 @@ public static class AutosaveRecovery
     /// </summary>
     public static int Prune(string root, TimeSpan maxAge) => Prune(root, maxAge, DateTimeOffset.UtcNow);
 
-    internal static int Prune(string root, TimeSpan maxAge, DateTimeOffset now)
+    internal static int Prune(string root, TimeSpan maxAge, DateTimeOffset now) => Prune(root, maxAge, now, null);
+
+    internal static int Prune(string root, TimeSpan maxAge, DateTimeOffset now, Action<string>? afterLastActivity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         int deleted = 0;
@@ -154,12 +208,6 @@ public static class AutosaveRecovery
         {
             string lockPath = Path.Combine(directory, AutosaveSession.LockFileName);
             if (!AutosaveSession.IsSessionName(Path.GetFileName(directory)))
-            {
-                continue;
-            }
-
-            DateTimeOffset lastActivity = LastActivity(directory);
-            if (now - lastActivity < CreationGrace)
             {
                 continue;
             }
@@ -175,40 +223,107 @@ public static class AutosaveRecovery
                 }
             }
 
-            using (claimed)
+            if (OperatingSystem.IsWindows())
             {
-                // Sin copias no hay nada que guardar; con copias se quedan como historial hasta que sean viejas.
-                if (now - lastActivity < maxAge && ListSnapshots(directory).Count > 0)
+                bool contentDeleted = false;
+                using (claimed)
                 {
-                    continue;
-                }
-            }
+                    if (ShouldKeepSession(directory, maxAge, now, afterLastActivity))
+                    {
+                        continue;
+                    }
 
-            try
-            {
-                if (DeleteSessionFiles(directory))
+                    // En Windows no se puede borrar sesion.lock mientras claimed sigue abierto: se borra el
+                    // resto con el bloqueo todavía reclamado y se suelta justo antes de quitar el lock.
+                    contentDeleted = TryDeleteSessionContent(directory);
+                }
+
+                if (contentDeleted && TryDeleteRemainingSession(directory))
                 {
                     deleted++;
                 }
+
+                continue;
             }
-            catch (IOException)
+
+            // En Unix se puede borrar la carpeta con el bloqueo aún abierto; así nadie puede reclamarla entre medias.
+            using (claimed)
             {
-            }
-            catch (UnauthorizedAccessException)
-            {
+                if (ShouldKeepSession(directory, maxAge, now, afterLastActivity))
+                {
+                    continue;
+                }
+
+                if (TryDeleteDeadSession(directory))
+                {
+                    deleted++;
+                }
             }
         }
 
         return deleted;
     }
 
+    private static bool ShouldKeepSession(string directory, TimeSpan maxAge, DateTimeOffset now,
+        Action<string>? afterLastActivity)
+    {
+        // La actividad se lee con el bloqueo ya reclamado (si existe): si otro proceso escribió o actualizó y
+        // soltó su bloqueo antes, su actividad reciente queda reflejada aquí.
+        DateTimeOffset lastActivity = LastActivity(directory);
+        afterLastActivity?.Invoke(directory);
+        if (now - lastActivity < CreationGrace)
+        {
+            return true;
+        }
+
+        // Sin copias no hay nada que guardar; con copias se quedan como historial hasta que sean viejas.
+        return now - lastActivity < maxAge && ListSnapshots(directory).Count > 0;
+    }
+
+    private static bool TryDeleteDeadSession(string directory)
+    {
+        try
+        {
+            return DeleteSessionFiles(directory);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     // Si alguien guardó un archivo propio en Autoguardado, ni el cierre ni la limpieza deben llevárselo.
     // El borrado final sin recursión protege también los archivos creados después de enumerar.
     internal static bool DeleteSessionFiles(string directory)
     {
-        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+        string[]? files = ListDeletableSessionFiles(directory);
+        if (files is null)
         {
             return false;
+        }
+
+        File.Delete(Path.Combine(directory, AutosaveSession.LockFileName));
+        foreach (string file in files)
+        {
+            if (Path.GetFileName(file) != AutosaveSession.LockFileName)
+            {
+                File.Delete(file);
+            }
+        }
+
+        Directory.Delete(directory);
+        return true;
+    }
+
+    private static string[]? ListDeletableSessionFiles(string directory)
+    {
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+        {
+            return null;
         }
 
         string[] files = Directory.GetFileSystemEntries(directory);
@@ -228,21 +343,59 @@ public static class AutosaveRecovery
 
             if (!TrySnapshotNumber(name, out _))
             {
+                return null;
+            }
+        }
+
+        return files;
+    }
+
+    private static bool TryDeleteSessionContent(string directory)
+    {
+        try
+        {
+            string[]? files = ListDeletableSessionFiles(directory);
+            if (files is null)
+            {
                 return false;
             }
-        }
 
-        File.Delete(Path.Combine(directory, AutosaveSession.LockFileName));
-        foreach (string file in files)
-        {
-            if (Path.GetFileName(file) != AutosaveSession.LockFileName)
+            foreach (string file in files)
             {
-                File.Delete(file);
+                if (Path.GetFileName(file) != AutosaveSession.LockFileName)
+                {
+                    File.Delete(file);
+                }
             }
-        }
 
-        Directory.Delete(directory);
-        return true;
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryDeleteRemainingSession(string directory)
+    {
+        try
+        {
+            File.Delete(Path.Combine(directory, AutosaveSession.LockFileName));
+            Directory.Delete(directory);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool TrySnapshotNumber(string name, out int number)
@@ -350,7 +503,8 @@ public static class AutosaveRecovery
         return new DateTimeOffset(DateTime.SpecifyKind(latest, DateTimeKind.Utc), TimeSpan.Zero);
     }
 
-    private sealed record SessionInfo(string? ProjectName, string? ProjectPath, bool UnsavedChanges, int FirstSnapshot);
+    private sealed record SessionInfo(string? ProjectName, string? ProjectPath, bool UnsavedChanges, int FirstSnapshot,
+        IReadOnlyDictionary<int, SnapshotMetadata> SnapshotMetadata);
 
     private static SessionInfo? ReadInfo(string directory)
     {
@@ -374,12 +528,33 @@ public static class AutosaveRecovery
                 ReadString(root, "projectName"),
                 ReadString(root, "projectPath"),
                 root["unsavedChanges"] is JsonValue value && value.TryGetValue(out bool unsaved) && unsaved,
-                first);
+                first,
+                ReadSnapshotMetadata(root));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    private static Dictionary<int, SnapshotMetadata> ReadSnapshotMetadata(JsonObject root)
+    {
+        var metadata = new Dictionary<int, SnapshotMetadata>();
+        if (root[AutosaveSession.SnapshotMetadataField] is not JsonObject snapshots)
+        {
+            return metadata;
+        }
+
+        foreach ((string key, JsonNode? node) in snapshots)
+        {
+            if (int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0
+                && node is JsonObject entry && ReadString(entry, "projectName") is { } name)
+            {
+                metadata[number] = new SnapshotMetadata(name, ReadString(entry, "projectPath"));
+            }
+        }
+
+        return metadata;
     }
 
     private static string? ReadString(JsonObject root, string name) =>

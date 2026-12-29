@@ -563,6 +563,12 @@ public sealed partial class EditorSession
         }
     }
 
+    /// <summary>
+    /// Sonda opcional por instancia para las pruebas de conflicto de guardado: se ejecuta en el hilo del trabajador
+    /// justo después de comprobar la marca en disco y antes de entrar en ProjectSerializer.Save. Sin asignar no hace nada.
+    /// </summary>
+    internal Action? BeforeSaveProbe { get; set; }
+
     private async Task<bool> SaveToAsync(string path, bool overwrite = false)
     {
         VerifyAccess();
@@ -615,9 +621,22 @@ public sealed partial class EditorSession
                     return;
                 }
 
-                ProjectSerializer.Save(copy, path);
-                written = LastWriteOf(path);
+                BeforeSaveProbe?.Invoke();
+
+                ProjectSerializer.SaveResult saved = ProjectSerializer.SaveIfUnchanged(copy, path,
+                    !rename && !overwrite ? expected : null);
+                changedOutside = !saved.Saved;
+                written = saved.LastWrite;
             });
+        }
+        catch (SaveAcquisitionTimeoutException)
+        {
+            // En el código de producto solo la adquisición lanza este tipo, antes de SaveLocked: no se escribió nada
+            // desde esta ventana. Se avisa sin dar el guardado por bueno y se conserva el estado sucio, la ruta y la marca.
+            Notify(NotificationSeverity.Error, "No se pudo guardar",
+                $"No se pudo guardar «{Path.GetFileName(path)}» a tiempo: el archivo puede estar ocupado por otro guardado o programa. " +
+                "No se escribió nada desde esta ventana y tus cambios siguen sin guardar; espera unos segundos y vuelve a intentarlo.");
+            return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ProjectFormatException or ArgumentException or NotSupportedException)
         {
@@ -628,7 +647,7 @@ public sealed partial class EditorSession
         if (changedOutside)
         {
             Notify(NotificationSeverity.Warning, "El proyecto cambió fuera de esta ventana",
-                $"Otra ventana o programa guardó «{Path.GetFileName(path)}» después de abrirlo aquí. Guardar encima borra esos cambios; «Guardar como…» los conserva.",
+                $"No se pudo confirmar que «{Path.GetFileName(path)}» siga como al abrirlo (pudo cambiar, desaparecer o no se pudo leer su marca). Guardar encima lo reemplaza o lo crea de nuevo; «Guardar como…» guarda en otro archivo.",
                 new NotificationAction("Guardar encima", () => UiTask.Run(SaveToAsync(path, overwrite: true))),
                 new NotificationAction("Guardar como…", () => UiTask.Run(SaveAsAsync())));
             return false;

@@ -166,6 +166,15 @@ public class TimeTests
     }
 
     [Fact]
+    public void FromSeconds_RejectsNonFiniteAndOutOfRangeValues()
+    {
+        foreach (double seconds in (double[])[double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e20, -1e20])
+        {
+            Assert.Throws<OverflowException>(() => Time.FromSeconds(seconds));
+        }
+    }
+
+    [Fact]
     public void ToSeconds_DividesByTicksPerSecond()
     {
         Assert.Equal(0.0, Time.Zero.ToSeconds());

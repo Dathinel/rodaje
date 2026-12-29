@@ -834,8 +834,13 @@ public static partial class TimelineEdits
             parameter.Keyframes = [.. Enumerable.Range(0, n).Select(k =>
             {
                 Keyframe source = old[n - 1 - k];
-                Interpolation ease = old[k < n - 1 ? n - 2 - k : n - 1].Interpolation;
-                return new Keyframe(sum - source.Time, source.Value, Mirror(ease));
+                Keyframe guide = old[k < n - 1 ? n - 2 - k : n - 1];
+                return new Keyframe(sum - source.Time, source.Value, Mirror(guide.Interpolation))
+                {
+                    Ease = MirrorEase(guide.Ease),
+                    SpatialIn = source.SpatialOut,
+                    SpatialOut = source.SpatialIn,
+                };
             })];
         }
     }
@@ -846,4 +851,7 @@ public static partial class TimelineEdits
         Interpolation.EaseOut => Interpolation.EaseIn,
         _ => interpolation,
     };
+
+    private static BezierEase? MirrorEase(BezierEase? ease) =>
+        ease is null ? null : new BezierEase(1 - ease.X2, 1 - ease.Y2, 1 - ease.X1, 1 - ease.Y1);
 }

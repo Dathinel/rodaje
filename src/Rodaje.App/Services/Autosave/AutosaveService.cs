@@ -450,7 +450,7 @@ public sealed partial class AutosaveService : IDisposable
                     $"El proyecto tiene un valor que no se puede escribir: {ex.Message} No se harán copias hasta que se corrija.");
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
         {
             if (!_failureNotified)
             {

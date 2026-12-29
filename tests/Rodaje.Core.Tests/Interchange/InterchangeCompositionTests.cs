@@ -192,4 +192,25 @@ public sealed class InterchangeCompositionTests
         Assert.Equal(S(12), issue.Time);
         Assert.Equal(IssueSeverity.Lost, issue.Severity);
     }
+
+    [Fact]
+    public void Fully_covered_slow_motion_is_not_reported_as_lost()
+    {
+        Clip slow = Take("slow", 0, 0, 2);
+        slow.Speed = new ClipSpeed { Rate = new Rational(1, 2) };
+        slow.Duration = S(4);
+        Sequence inner = Cut("inner", slow);
+        Track overlay = Picture(Take("cutaway", 0, 0, 4));
+        overlay.Id = "overlay";
+        inner.VideoTracks.Add(overlay);
+        Sequence main = Cut("main", Nested("compound", "inner", 12, 4));
+        var project = new Project { Sequences = [main, inner], Media = [Camera("toma.mov")] };
+        var report = new InterchangeReport();
+
+        WalkTrack flat = Assert.Single(TimelineWalk.Of(project, main, true, InterchangeLimits.Default, report));
+
+        WalkClip kept = Assert.Single(flat.Items.OfType<WalkClip>());
+        Assert.Equal("cutaway", kept.Clip.Id);
+        Assert.Empty(report.Issues);
+    }
 }
