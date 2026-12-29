@@ -1,6 +1,7 @@
 using Rodaje.App.Services;
 using Rodaje.App.Tests.Support;
 using Rodaje.Core.Commands;
+using Rodaje.Core.Model;
 using Rodaje.Core.Serialization;
 
 namespace Rodaje.App.Tests.Session;
@@ -31,7 +32,7 @@ public class SaveTimeoutTests
         Assert.Contains("ocupado", notice.Message, StringComparison.Ordinal);
         Assert.Contains("No se escribió nada", notice.Message, StringComparison.Ordinal);
         Assert.False(notice.Message.Contains("exclusión", StringComparison.OrdinalIgnoreCase));
-        Assert.False(notices.Any(n => n.Title == "Algo falló"));
+        Assert.DoesNotContain(notices, n => n.Title == "Algo falló");
     }
 
     [Fact]
@@ -179,7 +180,7 @@ public class SaveTimeoutTests
         await Assert.ThrowsAsync<TimeoutException>(async () => { await session.SaveAsync(); });
 
         Assert.True(session.IsDirty);
-        Assert.False(notices.Any(n => n.Title == "No se pudo guardar"));
+        Assert.DoesNotContain(notices, n => n.Title == "No se pudo guardar");
         Assert.False(File.Exists(path));
     });
 
