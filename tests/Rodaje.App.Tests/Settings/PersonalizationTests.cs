@@ -641,4 +641,18 @@ public sealed class PersonalizationTests
         Assert.NotNull(store.Find("Tema.."));
     }
 
+    [Fact]
+    public void Un_perfil_con_espacio_nulo_no_modifica_ajustes_ni_temas()
+    {
+        using var dir = new TempDirectory();
+        var themes = new ThemeStore(dir.Path);
+        var settings = new AppSettings();
+        string theme = settings.Theme;
+        int scale = settings.UiScale;
+        Assert.False(PersonalProfile.Apply("""{"version":1,"theme":"Claro","uiScale":125,"activeTheme":{"name":"Malo","colors":{}},"workspaces":[null]}""",
+            settings, ShortcutCatalog.CreateRegistry(), themes));
+        Assert.Equal(theme, settings.Theme);
+        Assert.Equal(scale, settings.UiScale);
+        Assert.Empty(themes.Own);
+    }
 }

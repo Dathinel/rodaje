@@ -50,7 +50,7 @@ public static class ModuleMedia
             int factor = AudioDecoder.OutputSampleRate / sampleRate;
             long sourceFrames = sourceEnd.ToSamples(AudioDecoder.OutputSampleRate) - sourceStart.ToSamples(AudioDecoder.OutputSampleRate);
             long frames = sourceFrames / factor;
-            long bytes = frames * channels * sizeof(float);
+            long bytes = Math.Max(frames, 1) * channels * sizeof(float);
             SharedMemoryRegion region = call.CreateRegion(Math.Max(bytes, 1));
             using AudioDecoder decoder = AudioDecoder.Open(path);
             decoder.Seek(sourceStart);

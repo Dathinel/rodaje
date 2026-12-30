@@ -498,4 +498,105 @@ public sealed class ModuleRetireTests : IDisposable
             await Task.Delay(10);
         }
     }
+    [Fact]
+    public async Task Cerrar_una_conexion_con_llamada_no_suelta_la_VRAM_de_su_reemplazo()
+    {
+        using EchoModules gpu = new EchoModules().Add("vision", vramMb: 1500).Add("voz-gpu", vramMb: 1200);
+        await using ModuleManager manager = gpu.Manager(new ModuleManagerOptions { DedicatedVideoMemory = () => 4L << 30 });
+        var (started, finish, first) = HeldCall(manager);
+        await started;
+        object old = Connection(manager, "vision");
+        var gate = (SemaphoreSlim)GetField(old, "_gate")!;
+        await gate.WaitAsync();
+        Task closing = manager.CloseModuleAsync("vision");
+        var (nextStarted, nextFinish, next) = HeldCall(manager);
+        try
+        {
+            await nextStarted.WaitAsync(DefaultTimeout);
+        }
+        finally
+        {
+            gate.Release();
+        }
+        try
+        {
+            await closing;
+            Assert.Equal(["vision"], manager.Budget.Resident);
+            Assert.False(manager.Budget.TryReserve("voz-gpu", 1200));
+            finish.SetResult(0);
+            await first;
+            Assert.Equal(["vision"], manager.Budget.Resident);
+        }
+        finally
+        {
+            finish.TrySetResult(0);
+            nextFinish.TrySetResult(0);
+            await Task.WhenAll(first, next);
+        }
+    }
+
+    [Fact]
+    public async Task El_retiro_de_una_conexion_quitada_no_suelta_la_VRAM_de_su_reemplazo()
+    {
+        using EchoModules gpu = new EchoModules().Add("vision", vramMb: 1500).Add("voz-gpu", vramMb: 1200);
+        await using ModuleManager manager = gpu.Manager(new ModuleManagerOptions { DedicatedVideoMemory = () => 4L << 30 });
+        await manager.InvokeAsync("vision", "eco", null, "Abrir");
+        object old = Connection(manager, "vision");
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        SetProperty(old, "KillProcess", (Action<ModuleProcess>)(p =>
+        {
+            entered.Set();
+            release.Wait(DefaultTimeout);
+            p.Kill();
+        }));
+        Task? retiring = null;
+        try
+        {
+            Invoke(old, "OnExited", GetField(old, "_process")!);
+            Assert.True(entered.Wait(DefaultTimeout));
+            retiring = (Task)GetField(old, "_retiring")!;
+            await manager.CloseModuleAsync("vision");
+            await manager.InvokeAsync("vision", "eco", null, "Reabrir");
+            release.Set();
+            await retiring;
+            Assert.Equal(["vision"], manager.Budget.Resident);
+            Assert.False(manager.Budget.TryReserve("voz-gpu", 1200));
+        }
+        finally
+        {
+            release.Set();
+            if (retiring is not null) await retiring;
+        }
+    }
+
+    [Fact]
+    public async Task Morir_tras_el_saludo_da_error_de_modulo_y_permite_reabrir()
+    {
+        await using ModuleManager manager = _modules.Manager();
+        var connection = new ModuleConnection(manager.Find("eco-a")!, new ModuleManagerOptions(), null, _ => { });
+        Func<CancellationToken, Task<ModuleProcess>> start = connection.StartProcess;
+        connection.StartProcess = async ct =>
+        {
+            ModuleProcess process = await start(ct);
+            process.Kill();
+            await process.Exited;
+            return process;
+        };
+        connection.BeginCall();
+        try
+        {
+            await Assert.ThrowsAnyAsync<ModuleException>(() => connection.EnsureStartedAsync(CancellationToken.None));
+            await Retired(connection);
+            connection.StartProcess = start;
+            Assert.NotNull(await connection.EnsureStartedAsync(CancellationToken.None));
+        }
+        finally
+        {
+            connection.EndCall();
+            await connection.CloseAsync();
+            connection.Dispose();
+        }
+    }
+
 }

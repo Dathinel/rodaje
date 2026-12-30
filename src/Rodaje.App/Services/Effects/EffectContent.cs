@@ -29,7 +29,7 @@ public sealed class EffectContent : IAwaitableEffectContent
 {
     private readonly IContentLoader _loader;
     private readonly ConcurrentDictionary<string, LutEntry> _luts = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, TransitionCurves?> _transitions = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, TransitionCurves?> _transitions = new(StringComparer.Ordinal);
     private volatile string? _projectFolder;
     private readonly MatteReader _mattes;
     private int _generation;
@@ -144,8 +144,8 @@ public sealed class EffectContent : IAwaitableEffectContent
 
         // El salto de línea no puede ir en una referencia: separa la clave sin ambigüedad.
         return string.IsNullOrEmpty(values)
-            ? _transitions.GetOrAdd(reference, r => LoadTransition(r, null))
-            : _transitions.GetOrAdd(reference + "\n" + values, _ => LoadTransition(reference, values));
+            ? Volatile.Read(ref _transitions).GetOrAdd(reference, r => LoadTransition(r, null))
+            : Volatile.Read(ref _transitions).GetOrAdd(reference + "\n" + values, _ => LoadTransition(reference, values));
     }
 
     /// <summary>Sube con cada <see cref="Invalidate"/>: las transiciones del plan ya armado pueden haber cambiado.</summary>
@@ -156,7 +156,7 @@ public sealed class EffectContent : IAwaitableEffectContent
     {
         Interlocked.Increment(ref _generation);
         _luts.Clear();
-        _transitions.Clear();
+        Interlocked.Exchange(ref _transitions, new ConcurrentDictionary<string, TransitionCurves?>(StringComparer.Ordinal));
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

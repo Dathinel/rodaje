@@ -874,15 +874,14 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
 
     private void Revert(Pending pending, string text, string? unsettledReason = null)
     {
+        bool removed;
         lock (_m)
         {
-            if (!_pending.Remove(pending))
-            {
-                return;
-            }
+            removed = _pending.Remove(pending);
         }
 
         Done(pending);
+        if (!removed) return;
         SaveUnsettled(pending.Patch, unsettledReason ?? "El envío del cambio no se pudo completar. Puedes conservarlo como un cambio nuevo o descartarlo.");
         if (Remount() is not { } lost)
         {
@@ -969,6 +968,7 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
             foreach (Pending pending in _pending.Where(p => !p.Confirmed && !(p.Sent.Task.IsCompletedSuccessfully && p.Sent.Task.Result != Guid.Empty)).ToArray())
             {
                 _pending.Remove(pending);
+                Done(pending);
                 SaveUnsettled(pending.Patch, "Otra persona cambió lo mismo. Puedes conservar tu cambio como uno nuevo o descartarlo.");
             }
             _generation++;   // los envíos que esperaban una reserva ya no salen (revisión B12, hallazgo 6)

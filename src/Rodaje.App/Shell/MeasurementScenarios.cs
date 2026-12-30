@@ -113,7 +113,7 @@ internal static class MeasurementScenarios
             for (int k = 1; k <= 4; k++)
             {
                 Time at = (first.Start + Time.FromTicks(length.Ticks / 5 * k)).SnapToFrame(rate);
-                Run(session, Edits.Split(seq, main.Clips[^1].Id, at));
+                Run(session, Edits.Split(seq, main.Clips[k - 1].Id, at));
             }
 
             string[] transitions = [BuiltInTransitions.Crossfade, BuiltInTransitions.Dip, BuiltInTransitions.Wipe, BuiltInTransitions.Push];
@@ -122,7 +122,7 @@ internal static class MeasurementScenarios
                 Run(session, Edits.AddTransition(seq, main.Clips[i].Id, transitions[i]));
             }
 
-            foreach (Clip clip in main.Clips.ToList())
+            foreach (Clip clip in main.Clips.Take(5).ToList())
             {
                 AddEffect(session, clip.Id, BuiltInEffects.Color, (C.Saturation, 0.2), (C.Contrast, 0.1));
             }

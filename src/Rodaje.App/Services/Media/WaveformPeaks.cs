@@ -208,6 +208,11 @@ public sealed class WaveformPeaks
         }
 
         var peaks = new WaveformPeaks(rate, (long)count * BaseSamplesPerPeak);
+        if (count > peaks._min.Length)
+        {
+            peaks._min = new short[count];
+            peaks._max = new short[count];
+        }
         for (int i = 0; i < count; i++)
         {
             peaks._min[i] = BinaryPrimitives.ReadInt16LittleEndian(data[(HeaderBytes + (i * 4))..]);

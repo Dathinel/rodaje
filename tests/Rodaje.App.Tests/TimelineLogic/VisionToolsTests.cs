@@ -81,4 +81,28 @@ public class VisionToolsTests
         Assert.False(QuickTools.State(QuickTools.Reframe, project, sequence, ["c"], false, false).Available);
         Assert.True(QuickTools.State(QuickTools.Reframe, project, sequence, ["c"], false, true).Available);
     }
+    [Fact]
+    public void Las_cajas_nulas_se_descartan_y_un_plan_nulo_da_error_de_protocolo()
+    {
+        using JsonDocument detections = JsonDocument.Parse("""{"cuadros":[{"cajas":[null,{"x":0,"y":0,"w":1,"h":1}]}]}""");
+        Assert.Single(Assert.Single(VisionTools.ReadDetections(detections.RootElement, 1)));
+        using JsonDocument plan = JsonDocument.Parse("""{"keyframes":[null]}""");
+        Assert.Throws<ModuleProtocolException>(() => VisionTools.ReadPlan(plan.RootElement, 1));
+    }
+    [Fact]
+    public async Task Un_medio_invalido_no_aborta_el_lote_ni_pierde_la_mascara_que_se_puede_aplicar()
+    {
+        using var dir = new Rodaje.App.Tests.Support.TempDirectory();
+        string path = dir.File("fondo.mkv");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        var ready = new MatteVideo(path, Time.Zero, 1, 64, 64);
+        var errors = new List<Exception>();
+        Assert.Same(ready, await VisionTools.TryBackgroundAsync(() => Task.FromResult(ready), errors.Add));
+        Assert.Null(await VisionTools.TryBackgroundAsync(() => throw new Rodaje.Media.MediaException("No es vídeo."), errors.Add));
+        Assert.IsType<Rodaje.Media.MediaException>(Assert.Single(errors));
+        Assert.True(File.Exists(path));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            VisionTools.TryBackgroundAsync(() => throw new OperationCanceledException(), errors.Add));
+    }
+
 }

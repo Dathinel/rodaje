@@ -345,7 +345,7 @@ public sealed partial class ExportShareHost : IDisposable
         if (type == ExportShareMessages.Ask && _room.State is { IsHost: true, Phase: RoomPhase.Hosting })
         {
             // Clonado: el documento del mensaje puede dejar de vivir al volver el manejador.
-            UiTask.Run(Task.Run(() => HandleAskAsync(from, message.Clone())));
+            UiTask.Run(HandleAskAsync(from, message.Clone()));
         }
         else if (type == ExportShareMessages.Cancel && _room.State.IsHost)
         {
@@ -431,7 +431,7 @@ public sealed partial class ExportShareHost : IDisposable
 
         try
         {
-            await ServeAsync(tracked, ask, member).ConfigureAwait(false);
+            await Task.Run(() => ServeAsync(tracked, ask, member)).ConfigureAwait(false);
         }
         catch (AskException ex)
         {
@@ -480,6 +480,7 @@ public sealed partial class ExportShareHost : IDisposable
                 }
             }
 
+            withdrawn.Token.ThrowIfCancellationRequested();
             accepted = Approve is { } approve && await approve(approval).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
@@ -834,22 +835,7 @@ public static class ExportShareGuest
                 ExportShareMessages.MakeAsk(id, sequenceId,
                     suggestedName.Length > 0 ? suggestedName : "exportacion", settings, range), host, cancellationToken)
                 .ConfigureAwait(false);
-            while (!done.Task.IsCompleted)
-            {
-                // WhenAny no propaga la cancelación del Delay: se comprueba el token en cada vuelta.
-                cancellationToken.ThrowIfCancellationRequested();
-                TimeSpan left = SilenceTimeout - TimeSpan.FromMilliseconds(Environment.TickCount64 - lastSign);
-                if (left <= TimeSpan.Zero)
-                {
-                    throw new CollabException("Quien hospeda la sala no contestó a tiempo. Vuelve a pedir la exportación.");
-                }
-
-                await Task.WhenAny(done.Task, Task.Delay(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), cancellationToken))
-                    .ConfigureAwait(false);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            string fileName = await done.Task.ConfigureAwait(false);
+            string fileName = await WaitForResultAsync(done.Task, () => Interlocked.Read(ref lastSign), cancellationToken).ConfigureAwait(false);
             progress?.Complete();
             return fileName;
         }
@@ -864,6 +850,31 @@ public static class ExportShareGuest
             room.DirectReceived -= OnDirect;
             room.StateChanged -= OnState;
         }
+    }
+
+    internal static async Task<string> WaitForResultAsync(Task<string> done, Func<long> lastSign, CancellationToken cancellationToken)
+    {
+        while (!done.IsCompleted)
+        {
+            // Un resultado ya recibido prevalece sobre la cancelación o el vencimiento de la espera local.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                if (done.IsCompleted) break;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            TimeSpan left = SilenceTimeout - TimeSpan.FromMilliseconds(Environment.TickCount64 - lastSign());
+            if (left <= TimeSpan.Zero)
+            {
+                if (done.IsCompleted) break;
+                throw new CollabException("Quien hospeda la sala no contestó a tiempo. Vuelve a pedir la exportación.");
+            }
+
+            await Task.WhenAny(done, Task.Delay(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), cancellationToken))
+                .ConfigureAwait(false);
+        }
+
+        return await done.ConfigureAwait(false);
     }
 
     /// <summary>Avisa a quien hospeda de que se canceló, sin que un fallo del aviso estropee la cancelación.</summary>

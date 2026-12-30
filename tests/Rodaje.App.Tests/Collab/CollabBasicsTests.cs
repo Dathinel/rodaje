@@ -102,4 +102,14 @@ public sealed class CollabBasicsTests
 
         Assert.Equal("Mensaje de Sala.", CollabMessages.For(new SalaException("version", "Mensaje de Sala.")));
     }
+    [Fact]
+    public void Un_anclado_nulo_aparta_el_archivo_danado()
+    {
+        using var dir = new Rodaje.App.Tests.Support.TempDirectory();
+        string path = dir.File(AnchoredStore.FileName);
+        File.WriteAllText(path, "[null]");
+        Assert.Empty(AnchoredStore.Load(dir.Path));
+        Assert.False(File.Exists(path));
+        Assert.Contains(Directory.GetFiles(dir.Path), f => f.Contains("danado", StringComparison.Ordinal));
+    }
 }

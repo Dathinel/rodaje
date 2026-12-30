@@ -21,7 +21,8 @@ internal static partial class StartupTrace
         try
         {
             File.WriteAllText(path, metrics.Report(failure() is { } f ? ["error: " + f] : []), new System.Text.UTF8Encoding(false));
-            if (failure() is not null || !metrics.HasMilestone("interfaz_usable"))
+            if (failure() is not null || !metrics.HasMilestone("interfaz_usable")
+                || (waitForFrame && !metrics.HasMilestone("primer_cuadro")))
             {
                 setExitCode(1);
             }

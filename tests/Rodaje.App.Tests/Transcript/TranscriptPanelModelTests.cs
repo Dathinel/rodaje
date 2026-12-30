@@ -503,4 +503,15 @@ public sealed class TranscriptPanelModelTests
         // La primera pausa (0,2–1 s) queda en lo que se deja, ajustado al cuadro: 0,6 s menos.
         Assert.Equal(S(5.4), project.Sequences[0].Duration);
     }
+    [Fact]
+    public void Un_parrafo_viejo_sin_clip_vecino_no_falla_al_leer_lo_quitado()
+    {
+        Project project = Talk();
+        var span = new RemovedTranscriptSpan(1, project.Transcripts[0].Id, 0, 2, S(0), S(2));
+        Sequence sequence = project.Sequences[0];
+        Assert.Equal(project.Transcripts[0].Words.Take(2), TranscriptPanelModel.RemovedSpanWords(project, sequence, span, "c"));
+        sequence.AudioTracks[0].Clips.Clear();
+        Assert.Empty(TranscriptPanelModel.RemovedSpanWords(project, sequence, span, "c"));
+    }
+
 }

@@ -197,4 +197,43 @@ public class EffectContentTests
         Assert.Equal(0.2, curves.MixParameters["softness"]);
         Assert.Equal("up", curves.MixOptions["direction"]);
     }
+    [Fact]
+    public async Task Invalidar_durante_la_lectura_no_reinserta_la_transicion_anterior()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var loader = new HeldTransitionLoader(entered, release);
+        var content = new EffectContent(loader);
+        Task<TransitionCurves?> first = Task.Run(() => content.FindTransition("p@1.0.0/zoom"));
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            content.Invalidate();
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await first;
+        Assert.Null(content.FindTransition("p@1.0.0/zoom"));
+    }
+
+    private sealed class HeldTransitionLoader(ManualResetEventSlim entered, ManualResetEventSlim release) : IContentLoader
+    {
+        private int _reads;
+        public TransitionPreset? LoadTransition(string reference)
+        {
+            if (Interlocked.Increment(ref _reads) != 1) return null;
+            entered.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("No se soltó la lectura.");
+            return new TransitionPreset("zoom", "Zoom", 1, BuiltInTransitions.Crossfade, 1920, 1080, [], []);
+        }
+        public LutTable? LoadLut(string reference) => null;
+        public LutTable LoadLutFile(string path) => throw new NotSupportedException();
+        public FilterPreset? LoadFilter(string reference) => null;
+        public EffectPreset? LoadEffect(string reference) => null;
+        public TextStylePreset? LoadTextStyle(string reference) => null;
+    }
+
 }

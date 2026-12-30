@@ -519,4 +519,33 @@ public sealed class CollabConvergenceTests
         await CollabHarness.Until(() => !ClipOf(host.Live, "c3").Enabled && host.HashOnUi() == guest.HashOnUi(), "el deshacer llega a todos");
         Assert.Empty(guest.Desyncs);
     }
+    [SalaFact]
+    public async Task Converger_suelta_la_reserva_de_un_pendiente_en_vuelo()
+    {
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        var reserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.Engine.EnsureReservations = async (keys, ct) =>
+        {
+            ReservationBlock? block = await guest.Presence.EnsureAsync(keys, ct);
+            reserved.SetResult();
+            await release.Task.WaitAsync(ct);
+            return block;
+        };
+        try
+        {
+            await guest.Edit(p => p.Sequences[0].Name = "Cambio propio", "Renombrar");
+            await reserved.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await guest.Ui.Post(() => typeof(CollabEngine).GetMethod("ConvergeToConfirmed",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(guest.Engine, null));
+            await CollabHarness.Until(() => !host.Room.Reservations.ContainsKey(PatchReservations.Project), "la reserva suelta al apartar el pendiente", seconds: 3);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
 }

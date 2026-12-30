@@ -429,4 +429,70 @@ public sealed class ExportShareTests
         Assert.DoesNotContain("outputPath", raw);
         Assert.DoesNotContain("carpeta", raw);
     }
+    [SalaFact]
+    public async Task Cancelar_antes_de_arrancar_el_trabajo_no_pide_aprobacion()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        using ExportJobList jobs = new(new SimulatedExportRunner(), null);
+        int approvals = 0;
+        using ExportShareHost share = new(host, jobs, Confirmed, host.RoomFolder)
+        {
+            Approve = _ => { Interlocked.Increment(ref approvals); return Task.FromResult(false); },
+        };
+        string id = Guid.NewGuid().ToString("N");
+        Task<JsonElement> reply = ReplyAsync(guest, ExportShareMessages.Failed, id);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        object gate = typeof(ExportShareHost).GetField("_gate", flags)!.GetValue(share)!;
+        var onDirect = typeof(ExportShareHost).GetMethod("OnDirect", flags)!;
+        lock (gate)
+        {
+            onDirect.Invoke(share, [guest.State.MyKey, AskMessage(id)]);
+            onDirect.Invoke(share, [guest.State.MyKey, ExportShareMessages.MakeCancel(id)]);
+        }
+        JsonElement error = await reply.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("cancelada-invitado", ErrorMotivo(error));
+        Assert.Equal(0, Volatile.Read(ref approvals));
+    }
+
+    [SalaFact]
+    public async Task Un_resultado_recibido_prevalece_sobre_la_cancelacion_local()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        using var cancel = new CancellationTokenSource();
+        Task? sent = null;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.DirectReceived += (from, message) =>
+        {
+            if (ShareMessages.Type(message) != ExportShareMessages.Ask) return;
+            string id = message.GetProperty("id").GetString()!;
+            sent = Reply();
+            async Task Reply()
+            {
+                await release.Task;
+                await host.SendDirectAsync(ExportShareMessages.MakeDone(id, "terminado.mp4"), from);
+            }
+        };
+        Task<string> request = AskAsync(guest, cancellationToken: cancel.Token);
+        guest.DirectReceived += (_, message) =>
+        {
+            if (ShareMessages.Type(message) == ExportShareMessages.Done) cancel.Cancel();
+        };
+        release.SetResult();
+        Assert.Equal("terminado.mp4", await request.WaitAsync(TimeSpan.FromSeconds(30)));
+        await sent!;
+    }
+
+    [Fact]
+    public async Task Un_resultado_completo_no_se_pierde_con_token_cancelado_y_plazo_vencido()
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Equal("terminado.mp4", await ExportShareGuest.WaitForResultAsync(Task.FromResult("terminado.mp4"),
+            () => Environment.TickCount64 - (long)TimeSpan.FromHours(1).TotalMilliseconds, cancel.Token));
+    }
+
 }

@@ -75,6 +75,7 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     private int _completed;
     private long _lastCleanup;
     private bool _disposed;
+    private long _coverageVersion;
 
     public RenderCacheHost(IRenderCachePlayer player, RenderCacheMode mode, string? folder, double? capGb, IEffectContent? content,
         Func<IReadOnlyList<string>>? fontFiles, Func<GeneratedContent, bool> fontMissing, Func<FfmpegExecutable?>? findFfmpeg = null,
@@ -254,6 +255,7 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
         long freed;
         lock (_gate)
         {
+            _coverageVersion++;
             _service.Cancel();
             if (_scanPlan is { } shown)
             {
@@ -273,10 +275,13 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     {
         lock (_gate)
         {
-            if (!IsInside(path, _store.Directory) || !_store.Forget(path))
+            if (!IsInside(path, _store.Directory))
             {
                 return;
             }
+
+            _coverageVersion++;
+            _store.Forget(path);
         }
 
         Rescan();
@@ -459,16 +464,18 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     private void Publish(RenderCachePlan plan, RenderCacheScan scan, bool setPlan)
     {
         RenderCacheStore store;
+        long version;
         lock (_gate)
         {
             store = _store;
+            version = _coverageVersion;
         }
 
         CacheCoverage coverage = CacheCoverage.Find(scan.Revision, scan.Keys, store, scan.FrameRate);
         IReadOnlyList<CacheStripSpan> strip = scan.Strip(coverage, _player.LateFrames.ToHashSet());
         lock (_gate)
         {
-            if (_disposed || !ReferenceEquals(_plan, plan) || !ReferenceEquals(_store, store))
+            if (_disposed || version != _coverageVersion || !ReferenceEquals(_plan, plan) || !ReferenceEquals(_store, store))
             {
                 return;
             }
@@ -487,9 +494,8 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
             Strip = strip;
             StripRate = scan.FrameRate;
             StripSequenceId = plan.SequenceId;
+            _player.ApplyCoverage(plan.Generation, coverage);
         }
-
-        _player.ApplyCoverage(plan.Generation, coverage);
         StripChanged?.Invoke(this, EventArgs.Empty);
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }

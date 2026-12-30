@@ -64,11 +64,13 @@ public sealed partial class ProjectShareHost : IDisposable
     private readonly string _folder;
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
+    private readonly CancellationToken _token;
     private readonly Lock _gate = new();
     private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
 
     public ProjectShareHost(RoomService room, ICollabProjectSource source, string roomFolder)
     {
+        _token = _stop.Token;
         _room = room;
         _source = source;
         _folder = Path.Combine(Path.GetFullPath(roomFolder), "compartido");
@@ -164,7 +166,7 @@ public sealed partial class ProjectShareHost : IDisposable
     {
         try
         {
-            while (!await _one.WaitAsync(QueueSignal, _stop.Token).ConfigureAwait(false))
+            while (!await _one.WaitAsync(QueueSignal, _token).ConfigureAwait(false))
             {
                 // Quien espera turno oye que su pedido sigue vivo: sin esto su espera caducaba mientras se preparaba
                 // la copia de otra persona.
@@ -189,7 +191,7 @@ public sealed partial class ProjectShareHost : IDisposable
                 return;
             }
 
-            ProjectSnapshot snapshot = await _source.CaptureAsync(new ThrottledProgress(this, to), _stop.Token).ConfigureAwait(false);
+            ProjectSnapshot snapshot = await _source.CaptureAsync(new ThrottledProgress(this, to), _token).ConfigureAwait(false);
             if (snapshot.Json.Length is 0 or > (int)ShareMessages.MaxProjectBytes)
             {
                 await Fail(to, "El proyecto es demasiado grande para compartirlo así. Comprime o simplifica el proyecto e inténtalo de nuevo.").ConfigureAwait(false);
@@ -200,12 +202,12 @@ public sealed partial class ProjectShareHost : IDisposable
             Directory.CreateDirectory(_folder);
             string file = Path.Combine(_folder, hash + ".rodaje");
             await DropOlderAsync(file).ConfigureAwait(false);
-            if (!File.Exists(file))
+            if (!File.Exists(file) || new FileInfo(file).Length != snapshot.Json.Length)
             {
-                await File.WriteAllBytesAsync(file, snapshot.Json, _stop.Token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(file, snapshot.Json, _token).ConfigureAwait(false);
             }
 
-            await _room.OfferBlobAsync(file, hash, snapshot.Json.Length, _stop.Token).ConfigureAwait(false);
+            await _room.OfferBlobAsync(file, hash, snapshot.Json.Length, _token).ConfigureAwait(false);
             await _room.SendDirectAsync(ShareMessages.Make(ShareMessages.Project, w =>
             {
                 w.WriteString("nombre", snapshot.Name);
@@ -224,7 +226,7 @@ public sealed partial class ProjectShareHost : IDisposable
                 }
 
                 w.WriteEndArray();
-            }), to, _stop.Token).ConfigureAwait(false);
+            }), to, _token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -276,7 +278,7 @@ public sealed partial class ProjectShareHost : IDisposable
                 {
                     w.WriteBoolean("espera", true);
                 }
-            }), to, _stop.Token).ConfigureAwait(false);
+            }), to, _token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException or ObjectDisposedException)
         {
@@ -288,7 +290,7 @@ public sealed partial class ProjectShareHost : IDisposable
     {
         try
         {
-            await _room.SendDirectAsync(ShareMessages.Make(ShareMessages.Failed, w => w.WriteString("texto", text)), to, _stop.Token).ConfigureAwait(false);
+            await _room.SendDirectAsync(ShareMessages.Make(ShareMessages.Failed, w => w.WriteString("texto", text)), to, _token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is CollabException or OperationCanceledException)
         {

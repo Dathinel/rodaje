@@ -42,4 +42,20 @@ public sealed class StartupTraceTests
         Assert.Contains("interfaz_usable", File.ReadAllText(path), StringComparison.Ordinal);
         if (failed) Assert.Contains("error: falló el motor", File.ReadAllText(path), StringComparison.Ordinal);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task El_primer_cuadro_es_obligatorio_solo_si_se_pide(bool frame)
+    {
+        using var dir = new TempDirectory();
+        var metrics = new Metrics();
+        metrics.Milestone("interfaz_usable");
+        if (frame) metrics.Milestone("primer_cuadro");
+        int exitCode = 0;
+        bool closed = false;
+        await StartupTrace.FinishProbeAsync(metrics, dir.File("arranque.txt"), true, () => null,
+            () => closed = true, code => exitCode = code);
+        Assert.True(closed);
+        Assert.Equal(frame ? 0 : 1, exitCode);
+    }
 }

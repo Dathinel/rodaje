@@ -235,6 +235,50 @@ public sealed class RenderCacheHostTests : IDisposable
         Assert.True(RenderCacheHost.FreeBytes(@"\\servidor-que-no-existe\compartida\render") >= RenderCacheService.MinimumFreeBytes);
     }
 
+    [Fact]
+    public async Task Borrar_el_cache_impide_publicar_una_cobertura_anterior()
+    {
+        Project project = Titles(seconds: 3);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+        string movie = Commit(new RenderCacheStore(_folder), scan, first: 0, count: 60);
+        var player = new FakePlayer();
+        using var host = new RenderCacheHost(player, RenderCacheMode.Manual, _folder, 10, null, null, _ => false,
+            () => null, tick: Timeout.InfiniteTimeSpan);
+        var plan = new RenderCachePlan(project, "sec", 1, 0, 0);
+        host.OnPlan(plan);
+        await player.NextAsync();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        int reads = 0;
+        player.ReadLateFrames = () =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("No se soltó Publish.");
+            }
+            return [];
+        };
+        Task stale = Task.Run(() => typeof(RenderCacheHost).GetMethod("Publish",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(host, [plan, scan, false]));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        try
+        {
+            host.Clear();
+            Assert.Empty((await player.NextAsync()).Item2.Spans);
+            Assert.Empty((await player.NextAsync()).Item2.Spans);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await stale;
+        Assert.DoesNotContain(host.Strip, s => s.State == CacheStripState.Cached);
+        host.OnSourceFailed(movie);
+        Assert.Empty((await player.NextAsync()).Item2.Spans);
+    }
+
     private static string Commit(RenderCacheStore store, RenderCacheScan scan, long first, int count)
     {
         string temporary = store.CreateTemporaryPath();
@@ -277,7 +321,9 @@ public sealed class RenderCacheHostTests : IDisposable
 
         public PlaybackSnapshot Snapshot { get; set; } = new(Time.Zero, Time.FromSeconds(4), false, 0, 120, "");
 
-        public IReadOnlyList<long> LateFrames { get; set; } = [];
+        public Func<IReadOnlyList<long>>? ReadLateFrames { get; set; }
+        private IReadOnlyList<long> _lateFrames = [];
+        public IReadOnlyList<long> LateFrames { get => ReadLateFrames?.Invoke() ?? _lateFrames; set => _lateFrames = value; }
 
         public bool HasGpu => true;
 

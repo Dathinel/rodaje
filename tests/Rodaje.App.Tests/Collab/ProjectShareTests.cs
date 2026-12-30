@@ -320,4 +320,21 @@ public sealed class ProjectShareTests
         gate.TrySetResult();
         Assert.Equal(7, (await waiting.WaitAsync(TimeSpan.FromSeconds(30))).Seq);
     }
+    [SalaFact]
+    public async Task Una_copia_truncada_se_reescribe_antes_de_ofrecer_el_proyecto()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        ProjectSnapshot snapshot = Snapshot();
+        string folder = Path.Combine(host.RoomFolder, "compartido");
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, ShareMessages.Sha256(snapshot.Json) + ".rodaje");
+        File.WriteAllBytes(file, [1]);
+        using ProjectShareHost share = new(host, new FakeSource(() => snapshot), host.RoomFolder);
+        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(snapshot.Json, File.ReadAllBytes(file));
+        await ProjectShareGuest.ReceiveAsync(guest, guest.RoomFolder).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
 }

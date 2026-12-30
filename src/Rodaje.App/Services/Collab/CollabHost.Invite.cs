@@ -54,7 +54,7 @@ public sealed partial class CollabHost
             cancellationToken.ThrowIfCancellationRequested();
             return invitation;
         }
-        catch (OperationCanceledException) when (opened)
+        catch (Exception) when (opened)
         {
             _cancelledInviteLeave = Room.LeaveAsync();
             await _cancelledInviteLeave;
