@@ -22,9 +22,9 @@
 
 ## Descargar
 
-La última versión es la **[1.0.8](https://github.com/Dathinel/rodaje/releases/latest)**. Puedes elegir el **instalador** por usuario, el **portable** para abrirlo sin instalar o el **completo** con complementos y módulos de IA. Detalle en [Instalar Rodaje](docs/guia/instalar.md).
+La última versión es la **[1.0.9](https://github.com/Dathinel/rodaje/releases/latest)**. Puedes elegir el **instalador** por usuario, el **portable** para abrirlo sin instalar o el **completo** con complementos y módulos de IA. Detalle en [Instalar Rodaje](docs/guia/instalar.md).
 
-La 1.0.8 agiliza la edición de [plantillas de movimiento](docs/guia/plantillas-de-movimiento.md) y de curvas con muchos fotogramas clave. Puedes restablecer el nombre de un rótulo sin perder el color y arrastrar una transición directamente al corte.
+La 1.0.9 es una versión de correcciones: guardado y recuperación, curvas y fotogramas clave, subtítulos, intercambio EDL, FCPXML y OTIO, exportación y colaboración. El detalle está en el [historial de cambios](CHANGELOG.md).
 
 Explora los controles con [relieve opcional y búsqueda de acciones](docs/guia/personalizacion.md), [carpetas de material en bruto](docs/guia/edicion.md#organizar-el-material-en-bruto), [MCP local](docs/guia/agentes.md), [complementos](docs/guia/complementos.md) y [mejoras para líneas de tiempo largas](docs/rendimiento-linea-tiempo.md).
 
@@ -88,7 +88,7 @@ Medidas en banco de pruebas estándar (AMD Ryzen 7 7435HS, NVIDIA RTX 3050 Lapto
 ## Documentación
 
 - **[Guía de usuario completa](docs/guia/README.md):** [Instalación](docs/guia/instalar.md), [Primer proyecto](docs/guia/primer-proyecto.md), [Edición](docs/guia/edicion.md), [Color e imagen](docs/guia/imagen.md), [Audio](docs/guia/audio.md), [Títulos y subtítulos](docs/guia/titulos-y-subtitulos.md), [IA local](docs/guia/ia-local.md), [Exportación](docs/guia/exportar.md), [Atajos](docs/guia/atajos.md) y [Solución de problemas](docs/guia/solucion-de-problemas.md).
-- **[Historial de cambios](CHANGELOG.md):** Novedades de la versión 1.0.8 y versiones previas.
+- **[Historial de cambios](CHANGELOG.md):** Novedades de la versión 1.0.9 y versiones previas.
 - **[Cómo contribuir](CONTRIBUTING.md):** Entorno de trabajo, convención de commits, firma DCO y flujo de pull requests.
 - **[Arquitectura interna](docs/README.md):** Documentación técnica detallada de cada capa (`Core`, `Media`, `Engine`, `Audio`, `Playback`, `Render`, `Export`, `App`).
 
