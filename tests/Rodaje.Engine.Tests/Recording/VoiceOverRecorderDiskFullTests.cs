@@ -24,7 +24,7 @@ public sealed class VoiceOverRecorderDiskFullTests : IDisposable
     {
         string path = LinkToDevFull("toma.wav");
         var capture = new FakeCapture();
-        var recorder = new VoiceOverRecorder(capture, path, Time.Zero, _ => Time.Zero);
+        var recorder = new VoiceOverRecorder(capture, path, Time.Zero, _ => Time.Zero, write: null, overwrite: true); // El enlace ya existe.
         recorder.Begin();
         capture.Push(new float[4800]);
 
