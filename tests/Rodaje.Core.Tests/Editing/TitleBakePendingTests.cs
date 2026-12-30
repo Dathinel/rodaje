@@ -63,4 +63,33 @@ public class TitleBakeAxisInterpolationTests
         Assert.Equal(100, y.Evaluate(Time.FromSeconds(1)), 9);
         f.AssertValid();
     }
+
+    [Fact]
+    public void La_clave_de_otra_curva_no_parte_el_suavizado_de_la_posicion()
+    {
+        TrimFixture f = new TrimFixture().AddTitle("v2", "t", 0, 125, 0);
+        Clip clip = f.Clip("t");
+        clip.Generator!.Edges.Out = false;
+        clip.Generator.Style!.In = new StyleAnimation
+        {
+            DurationSeconds = 0.5,
+            Curves =
+            {
+                ["y"] = [new StyleKey(0, 60, Interpolation.EaseOut), new StyleKey(0.5, 0)],
+                ["opacity"] = [new StyleKey(0, 0, Interpolation.EaseOut), new StyleKey(0.3, 1)],
+            },
+        };
+        var curve = new Parameter { Keyframes = [new Keyframe(Time.Zero, 1, Interpolation.EaseOut), new Keyframe(Time.FromSeconds(0.5), 0)] };
+
+        TitleEdits.ConvertAnimationToKeyframes(f.Ctx, "t");
+
+        Parameter y = Assert.Single(clip.Effects).Parameters["y"];
+        Assert.Equal(2, y.Keyframes.Count);
+        foreach (double seconds in new[] { 0.15, 0.4 })
+        {
+            Time at = Time.FromSeconds(seconds);
+            Assert.Equal(curve.Evaluate(at) * y.Keyframes[0].Value, y.Evaluate(at), 3);
+        }
+        f.AssertValid();
+    }
 }

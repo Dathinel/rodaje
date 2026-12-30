@@ -294,35 +294,39 @@ public static class TitleEdits
         }
 
         Time end = origin + span;
-        var samples = new SortedSet<Time>();
-        foreach (Parameter? curve in curves)
-        {
-            foreach (Keyframe key in curve?.Keyframes ?? [])
-            {
-                samples.Add(origin + Time.FromTicks((long)Math.Round(key.Time.Ticks * stretch)));
-            }
-        }
 
-        foreach (Parameter parameter in original.Values)
+        // Cada parámetro se muestrea en las claves que lo mueven: la de otro partiría su suavizado.
+        // La posición depende además del giro y de la escala.
+        Time[] SamplesFor(int i)
         {
-            foreach (Keyframe key in parameter.Keyframes)
+            var samples = new SortedSet<Time>();
+            foreach (int feed in i < 2 ? (int[])[0, 1, 2, 3] : [i])
             {
-                if (key.Time > origin && key.Time < end)
+                foreach (Keyframe key in curves[feed]?.Keyframes ?? [])
                 {
-                    samples.Add(key.Time);
+                    samples.Add(origin + Time.FromTicks((long)Math.Round(key.Time.Ticks * stretch)));
+                }
+
+                foreach (Keyframe key in original.GetValueOrDefault(Motion[feed])?.Keyframes ?? [])
+                {
+                    if (key.Time > origin && key.Time < end)
+                    {
+                        samples.Add(key.Time);
+                    }
                 }
             }
-        }
 
-        foreach (Time edge in (Time[])[first, last])
-        {
-            if (edge > origin && edge < end)
+            foreach (Time edge in (Time[])[first, last])
             {
-                samples.Add(edge);
+                if (edge > origin && edge < end)
+                {
+                    samples.Add(edge);
+                }
             }
-        }
 
-        samples.RemoveWhere(t => t < first || t > last || t < origin || t > end);
+            samples.RemoveWhere(t => t < first || t > last || t < origin || t > end);
+            return [.. samples];
+        }
 
         // Las curvas están en el tiempo del estilo; si se encogieron, se recorren más rápido.
         Time Local(Time at)
@@ -355,10 +359,10 @@ public static class TitleEdits
             return values;
         }
 
-        Time[] times = [.. samples];
-        double[][] valuesAt = [.. times.Select(ValuesAt)];
         for (int i = 0; i < Motion.Length; i++)
         {
+            Time[] times = SamplesFor(i);
+            double[][] valuesAt = [.. times.Select(ValuesAt)];
             double neutral = BuiltInEffects.TransformParameters.DefaultValue(Motion[i]);
             Parameter? before = original.GetValueOrDefault(Motion[i]);
             if (!times.Where((at, j) => Math.Abs(valuesAt[j][i] - (before?.Evaluate(at) ?? neutral)) > 1e-9).Any())
@@ -379,20 +383,21 @@ public static class TitleEdits
                     ? own
                     : before?.Keyframes.FindLast(k => k.Time <= at) ?? own;
 
-                // El giro y la escala animados curvan la trayectoria: una sola recta entre claves no la sigue.
-                if (i < 2 && j + 1 < times.Length && source?.Interpolation != Interpolation.Hold
-                    && (valuesAt[j][2] != valuesAt[j + 1][2] || valuesAt[j][3] != valuesAt[j + 1][3]))
+                var written = new Keyframe(at, valuesAt[j][i], source?.Interpolation ?? Interpolation.Linear) { Ease = source?.Ease };
+
+                // Si una sola clave no reproduce la animación (trayectoria curvada por giro o escala, suavizado
+                // partido por la clave de otra curva), el tramo se sigue con rectas.
+                if (j + 1 < times.Length && written.Interpolation != Interpolation.Hold)
                 {
-                    var path = new List<Keyframe>();
-                    Follow(at, valuesAt[j][i], times[j + 1], valuesAt[j + 1][i], path);
-                    if (path.Count > 1)
+                    var segment = new Parameter { Keyframes = [written, new Keyframe(times[j + 1], valuesAt[j + 1][i])] };
+                    if (!Matches(at, times[j + 1], segment.Evaluate))
                     {
-                        baked.AddRange(path);
+                        Follow(at, valuesAt[j][i], times[j + 1], valuesAt[j + 1][i], baked);
                         continue;
                     }
                 }
 
-                baked.Add(new Keyframe(at, valuesAt[j][i], source?.Interpolation ?? Interpolation.Linear) { Ease = source?.Ease });
+                baked.Add(written);
             }
 
             if (!transform.Parameters.TryGetValue(Motion[i], out Parameter? parameter))
@@ -406,13 +411,23 @@ public static class TitleEdits
                 Upsert(parameter, key);
             }
 
+            bool Matches(Time a, Time b, Func<Time, double> candidate)
+            {
+                long ticks = (b - a).Ticks;
+                return ((double[])[0.25, 0.5, 0.75]).All(f =>
+                {
+                    Time at = a + Time.FromTicks((long)(ticks * f));
+                    // Un 1 % de opacidad o de escala no se ve; la posición se sigue más fino.
+                    return Math.Abs(candidate(at) - ValuesAt(at)[i]) <= (i < 2 ? 0.005 : 0.01);
+                });
+            }
+
             // Parte el tramo hasta que las rectas sigan la trayectoria, sin bajar de 1/60 s.
             void Follow(Time a, double va, Time b, double vb, List<Keyframe> path)
             {
                 long ticks = (b - a).Ticks;
-                bool straight = ((double[])[0.25, 0.5, 0.75]).All(f =>
-                    Math.Abs(va + ((vb - va) * f) - ValuesAt(a + Time.FromTicks((long)(ticks * f)))[i]) <= 0.005);
-                if (straight || ticks <= Time.FromSeconds(1.0 / 60).Ticks)
+                if (ticks <= Time.FromSeconds(1.0 / 60).Ticks
+                    || Matches(a, b, at => va + ((vb - va) * (double)(at - a).Ticks / ticks)))
                 {
                     path.Add(new Keyframe(a, va));
                     return;
