@@ -313,37 +313,41 @@ public sealed partial class CollabEngine
         }
         foreach (JournalEntry entry in deliveries)
         {
-            try
+            bool resend;
+            do
             {
-                using MemoryStream stream = new();
-                using (Utf8JsonWriter writer = new(stream))
+                try
                 {
-                    writer.WriteStartObject();
-                    writer.WriteString("tipo", "cambio-separado");
-                    writer.WritePropertyName("patch");
-                    writer.WriteRawValue(PatchWire.ToJson(entry.Patch));
-                    writer.WriteEndObject();
+                    using MemoryStream stream = new();
+                    using (Utf8JsonWriter writer = new(stream))
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("tipo", "cambio-separado");
+                        writer.WritePropertyName("patch");
+                        writer.WriteRawValue(PatchWire.ToJson(entry.Patch));
+                        writer.WriteEndObject();
+                    }
+                    using JsonDocument message = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = WireLimits.Default.MaxDepth + 4 });
+                    string target = _room.State.IsHost ? entry.Patch.Author : _room.HostKey;
+                    await (SendRecoveryForTests?.Invoke(message.RootElement, target, _stopToken)
+                        ?? _room.SendDirectAsync(message.RootElement, target, _stopToken)).ConfigureAwait(false);
                 }
-                using JsonDocument message = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = WireLimits.Default.MaxDepth + 4 });
-                string target = _room.State.IsHost ? entry.Patch.Author : _room.HostKey;
-                await (SendRecoveryForTests?.Invoke(message.RootElement, target, _stopToken)
-                    ?? _room.SendDirectAsync(message.RootElement, target, _stopToken)).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is CollabException or OperationCanceledException)
-            {
-                // Se conserva hasta el acuse; el próximo cambio de conexión vuelve a intentarlo.
-            }
-            finally
-            {
-                bool resend;
-                lock (_m)
+                catch (Exception ex) when (ex is CollabException or OperationCanceledException)
                 {
-                    _sendingSeparated.Remove(entry.Patch.Id);
-                    resend = _resendSeparated.Remove(entry.Patch.Id);
+                    // Se conserva hasta el acuse; el próximo cambio de conexión vuelve a intentarlo.
                 }
-                // La reconexión pudo pedir otro envío mientras el anterior aún usaba la conexión que se cerraba.
-                if (resend) UiTask.Run(SendSeparatedAsync());
+                finally
+                {
+                    lock (_m)
+                    {
+                        // La reconexión pudo pedirlo otra vez mientras este envío usaba la conexión que se cerraba.
+                        // Se repite solo este cambio: relanzar todos encadena reenvíos entre sí sin fin.
+                        resend = _resendSeparated.Remove(entry.Patch.Id) && _separated.Any(e => e.Patch.Id == entry.Patch.Id);
+                        if (!resend) _sendingSeparated.Remove(entry.Patch.Id);
+                    }
+                }
             }
+            while (resend);
         }
     }
 
