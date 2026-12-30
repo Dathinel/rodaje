@@ -9,6 +9,7 @@ namespace Rodaje.Core.Tests.Serialization;
 /// SaveFileSystem inyectable (el mismo mecanismo de SamePathWritersTests) solo añade una barrera en Replace o
 /// registra la marca recién publicada, sin sustituir la escritura ni la comprobación bajo lock.
 /// </summary>
+[Collection(nameof(TimingSensitiveTestGroup))]
 public sealed class SaveIfUnchangedUnderLockTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "Rodaje pruebas", $"SaveIfUnchanged bajo lock ñ {Guid.NewGuid():N}");
@@ -48,29 +49,42 @@ public sealed class SaveIfUnchangedUnderLockTests : IDisposable
         using var barrierA = new BarrierFileSystem();
         Task<ProjectSerializer.SaveResult> taskA = Task.Run(() => ProjectSerializer.SaveIfUnchanged(
             a, path, barrierA, TimeSpan.FromSeconds(10), expected, CancellationToken.None));
-        Assert.True(barrierA.Entered.Wait(TimeSpan.FromSeconds(5)), "A no llegó a la barrera de Replace.");
+        Task<ProjectSerializer.SaveResult>? taskB = null;
+        try
+        {
+            Assert.True(barrierA.Entered.Wait(TimeSpan.FromSeconds(5)), "A no llegó a la barrera de Replace.");
 
-        var filesB = new NoDelay();
-        Task<ProjectSerializer.SaveResult> taskB = Task.Run(() => ProjectSerializer.SaveIfUnchanged(
-            b, path, filesB, TimeSpan.FromSeconds(10), expected, CancellationToken.None));
-        await Task.Delay(150);
-        Assert.False(taskB.IsCompleted, "B debió quedar esperando la exclusión de A.");
+            var filesB = new NoDelay();
+            taskB = Task.Run(() => ProjectSerializer.SaveIfUnchanged(
+                b, path, filesB, TimeSpan.FromSeconds(10), expected, CancellationToken.None));
+            await Task.Delay(150);
+            Assert.False(taskB.IsCompleted, "B debió quedar esperando la exclusión de A.");
 
-        barrierA.Release.Set();
-        ProjectSerializer.SaveResult resultA = await Completes(taskA);
-        Assert.True(resultA.Saved);
-        Assert.NotNull(resultA.LastWrite);
-        Assert.True(resultA.LastWrite is { } published && published != expected);
-        Assert.Equal(Expected(a), File.ReadAllBytes(path));
-        Assert.Equal(bytesO, File.ReadAllBytes(path + ProjectSerializer.BackupSuffix));
+            barrierA.Release.Set();
+            ProjectSerializer.SaveResult resultA = await Completes(taskA);
+            Assert.True(resultA.Saved);
+            Assert.NotNull(resultA.LastWrite);
+            Assert.True(resultA.LastWrite is { } published && published != expected);
+            Assert.Equal(Expected(a), File.ReadAllBytes(path));
+            Assert.Equal(bytesO, File.ReadAllBytes(path + ProjectSerializer.BackupSuffix));
 
-        ProjectSerializer.SaveResult resultB = await Completes(taskB);
-        Assert.False(resultB.Saved, "B debió detectar el conflicto bajo la exclusión, no publicar encima de A.");
-        Assert.Equal(resultA.LastWrite, resultB.LastWrite);
-        Assert.Equal(0, filesB.ReplaceCalls);
-        Assert.Equal(Expected(a), File.ReadAllBytes(path));
-        Assert.Equal(bytesO, File.ReadAllBytes(path + ProjectSerializer.BackupSuffix));
-        Assert.False(File.Exists(path + ProjectSerializer.TempSuffix));
+            ProjectSerializer.SaveResult resultB = await Completes(taskB);
+            Assert.False(resultB.Saved, "B debió detectar el conflicto bajo la exclusión, no publicar encima de A.");
+            Assert.Equal(resultA.LastWrite, resultB.LastWrite);
+            Assert.Equal(0, filesB.ReplaceCalls);
+            Assert.Equal(Expected(a), File.ReadAllBytes(path));
+            Assert.Equal(bytesO, File.ReadAllBytes(path + ProjectSerializer.BackupSuffix));
+            Assert.False(File.Exists(path + ProjectSerializer.TempSuffix));
+        }
+        finally
+        {
+            barrierA.Release.Set();
+            await Completes(taskA);
+            if (taskB is not null)
+            {
+                await Completes(taskB);
+            }
+        }
     }
 
     /// <summary>

@@ -13,6 +13,7 @@ namespace Rodaje.Core.Tests.Serialization;
 /// separan con <see cref="WindowsOnlyFactAttribute"/>: dueño vivo con liberación tardía, abandono controlado,
 /// vencimiento del presupuesto de adquisición y cancelación antes de escribir.
 /// </summary>
+[Collection(nameof(TimingSensitiveTestGroup))]
 public sealed class SamePathWritersTests : IDisposable
 {
     private static readonly TimeSpan BarrierTimeout = TimeSpan.FromSeconds(5);
@@ -616,7 +617,8 @@ public sealed class SamePathWritersTests : IDisposable
 
             // Observador diagnóstico externo de 5 s: no es un plazo del producto, solo evidencia que B sigue esperando.
             await Task.Delay(DiagnosticWait);
-            Assert.False(saveTask.IsCompleted, "B terminó mientras el proceso propietario vivo mantenía el mutex.");
+            Assert.False(saveTask.IsCompleted,
+                $"B terminó mientras el proceso propietario vivo mantenía el mutex. Resultado: {(saveTask.IsCompleted ? Describe(await saveTask) : "pendiente")}.");
             Assert.False(holder.HasExited, "El auxiliar propietario terminó antes de liberar el mutex.");
             AssertUntouchedWhileWaiting(path, bytesO, "dueño vivo");
 
@@ -664,7 +666,8 @@ public sealed class SamePathWritersTests : IDisposable
 
             // Mismo observador diagnóstico de 5 s: B sigue pendiente y no toca archivos mientras el dueño vive.
             await Task.Delay(DiagnosticWait);
-            Assert.False(saveTask.IsCompleted, "B terminó mientras el proceso propietario vivo mantenía el mutex.");
+            Assert.False(saveTask.IsCompleted,
+                $"B terminó mientras el proceso propietario vivo mantenía el mutex. Resultado: {(saveTask.IsCompleted ? Describe(await saveTask) : "pendiente")}.");
             Assert.False(holder.HasExited, "El auxiliar propietario terminó antes del abandono controlado.");
             AssertUntouchedWhileWaiting(path, bytesO, "dueño abandonado");
 
