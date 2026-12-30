@@ -184,6 +184,20 @@ public sealed class ExportPlanLimitsTests
         Assert.InRange(ExportJob.EstimateBytes(plan)!.Value, 4_000_000_000, 4_000_000_100);
     }
 
+    [Fact]
+    public void The_disk_estimate_saturates_at_long_max_instead_of_wrapping()
+    {
+        ExportSettings settings = new()
+        {
+            Container = ExportContainer.WebM,
+            Video = new VideoExportSettings { Codec = ExportCodec.Av1, EncoderId = "libaom-av1", RateControl = RateControl.TargetSize(long.MaxValue) },
+            Audio = new AudioExportSettings { Codec = ExportCodec.Opus, RateControl = new RateControl { Mode = RateControlMode.Vbr, BitrateKbps = 192 } },
+        };
+        ExportPlan plan = ExportPlan.Create(Request(Sized(1920, 1080), settings, new ExportRange(Time.Zero, Time.FromSeconds(1))), Encoders);
+
+        Assert.Equal(long.MaxValue, ExportJob.EstimateBytes(plan));
+    }
+
     /// <summary>
     /// Cada preajuste y cada codificador del catálogo, por cada tamaño, tasa, duración y rango extremo: o se planifica
     /// cumpliendo los invariantes, o falla con <see cref="ExportErrorCode.InvalidSettings"/> y su motivo; nunca otra excepción.

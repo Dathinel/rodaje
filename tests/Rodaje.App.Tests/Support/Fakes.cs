@@ -106,7 +106,9 @@ internal sealed class FakeDialogs : IEditorDialogs
 
     public void ProjectSavedAs(string path) => SavedAs.Add(path);
 
-    public Task<IReadOnlyList<string>> PickMediaFilesAsync() => Task.FromResult(MediaFiles);
+    public Func<Task<IReadOnlyList<string>>>? PickMedia { get; set; }
+
+    public Task<IReadOnlyList<string>> PickMediaFilesAsync() => PickMedia?.Invoke() ?? Task.FromResult(MediaFiles);
 
     /// <summary>Lo que contesta <see cref="ConfirmAsync"/>; por defecto no confirma, como quien cierra el diálogo.</summary>
     public bool ConfirmAnswer { get; set; }

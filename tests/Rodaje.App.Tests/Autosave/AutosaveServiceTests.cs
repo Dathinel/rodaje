@@ -41,6 +41,28 @@ public class AutosaveServiceTests
     });
 
     [Fact]
+    public void Abrir_ConValoresAcotados_AutoguardaSinPedirOtraEdicion() => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        string path = h.Temp.File("Antiguo.rodaje");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(ProjectSerializer.Serialize(h.Session.Project))!;
+        json["sequences"]![0]!["frameRate"]!["num"] = 2000;
+        File.WriteAllText(path, json.ToJsonString());
+        Assert.True(await h.Session.OpenProjectAsync(path));
+        Assert.True(h.Session.IsDirty);
+        await h.Drain();
+
+        h.Clock.Advance(TimeSpan.FromMinutes(10));
+        h.Service.Tick();
+        await h.Drain();
+
+        AutosaveSnapshot snapshot = Assert.Single(h.Snapshots);
+        Assert.Equal(h.Session.Sequence.FrameRate, ProjectSerializer.Load(snapshot.Path).Sequences[0].FrameRate);
+        Assert.True(AutosaveHarness.ReadUnsaved(h.Service.SessionDirectory!));
+    });
+
+    [Fact]
     public void Tick_EsperaLaCalmaYEscribeUnaCopia() => UiThread.Run(async () =>
     {
         using var h = new AutosaveHarness();

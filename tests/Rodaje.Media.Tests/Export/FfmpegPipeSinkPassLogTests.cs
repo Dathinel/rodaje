@@ -18,6 +18,84 @@ public sealed class FfmpegPipeSinkPassLogTests
     private const int MaxPath = 260;
 
     [Fact]
+    [Trait("Categoria", "SoloWindows")]
+    public void An_unwritable_journal_during_cleanup_does_not_fail_the_completed_export()
+    {
+        using var scratch = new ExportScratch();
+        var journal = new ExportJournal(scratch.Combine("registro"));
+        ExportSinkRequest request = Request(scratch, "diario-bloqueado.mkv") with { Pass = 2 };
+        using FfmpegPipeSink sink = FakeFfmpeg.Sink(new FfmpegPipeSinkOptions { Journal = journal });
+        sink.Start(request, CancellationToken.None);
+        WriteAll(sink, request);
+        File.SetAttributes(journal.Path, FileAttributes.ReadOnly);
+        try
+        {
+            ExportSinkResult result = sink.Complete(CancellationToken.None);
+            Assert.True(File.Exists(result.OutputPath));
+            Assert.Single(journal.Entries());
+        }
+        finally
+        {
+            File.SetAttributes(journal.Path, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    [Trait("Categoria", "SoloWindows")]
+    public void A_locked_kept_log_stays_in_the_journal_and_dispose_can_retry()
+    {
+        using var scratch = new ExportScratch();
+        var journal = new ExportJournal(scratch.Combine("registro"));
+        ExportSinkRequest request = Request(scratch, "bloqueada.mkv");
+        string passLog = FfmpegPipeArguments.PassLogFile(request.PassLogPath!);
+        using FfmpegPipeSink sink = FakeFfmpeg.Sink(new FfmpegPipeSinkOptions { Journal = journal });
+        try
+        {
+            RunAnalysis(sink, request, passLog);
+            using (File.OpenRead(LogFiles(passLog)[0]))
+            {
+                sink.Dispose();
+                Assert.Single(journal.Entries());
+            }
+
+            sink.Dispose();
+            Assert.Empty(LogFiles(passLog));
+            Assert.Empty(journal.Entries());
+        }
+        finally
+        {
+            Cleanup(passLog);
+        }
+    }
+
+    [Fact]
+    [Trait("Categoria", "SoloWindows")]
+    public void A_locked_final_log_stays_in_the_journal_after_success()
+    {
+        using var scratch = new ExportScratch();
+        var journal = new ExportJournal(scratch.Combine("registro"));
+        ExportSinkRequest request = Request(scratch, "final-bloqueada.mkv");
+        string passLog = FfmpegPipeArguments.PassLogFile(request.PassLogPath!);
+        using FfmpegPipeSink sink = FakeFfmpeg.Sink(new FfmpegPipeSinkOptions { Journal = journal });
+        try
+        {
+            RunAnalysis(sink, request, passLog);
+            var second = request with { Pass = 2 };
+            sink.Start(second, CancellationToken.None);
+            WriteAll(sink, second);
+            using (File.OpenRead(LogFiles(passLog)[0]))
+            {
+                sink.Complete(CancellationToken.None);
+                Assert.Single(journal.Entries());
+            }
+        }
+        finally
+        {
+            Cleanup(passLog);
+        }
+    }
+
+    [Fact]
     public void A_long_pass_log_path_becomes_a_short_one_in_the_temporary_folder()
     {
         string requested = LongPassLogPath(Path.GetTempPath());

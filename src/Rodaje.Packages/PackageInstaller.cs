@@ -191,7 +191,6 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
             string? movedAside = null;
             PackageVersion? previous = null;
             InstallOutcome outcome = InstallOutcome.Installed;
-            beforeCommit?.Invoke(manifest);
             if (Directory.Exists(target))
             {
                 previous = ManifestReader.ReadFile(Path.Combine(target, PackageManifest.FileName), checkFiles: false, options: readOptions).Manifest?.Version;
@@ -208,6 +207,11 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
 
                 outcome = order > 0 ? InstallOutcome.Updated : order == 0 ? InstallOutcome.Reinstalled : InstallOutcome.Downgraded;
                 movedAside = Path.Combine(root, PreviousPrefix + NewTag() + "-" + manifest.Id);
+            }
+
+            beforeCommit?.Invoke(manifest);
+            if (movedAside is not null)
+            {
                 MoveDirectory(target, movedAside);
             }
 

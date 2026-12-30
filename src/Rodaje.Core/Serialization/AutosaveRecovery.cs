@@ -548,6 +548,7 @@ public static class AutosaveRecovery
         foreach ((string key, JsonNode? node) in snapshots)
         {
             if (int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0
+                && key == number.ToString(CultureInfo.InvariantCulture)
                 && node is JsonObject entry && ReadString(entry, "projectName") is { } name)
             {
                 metadata[number] = new SnapshotMetadata(name, ReadString(entry, "projectPath"));

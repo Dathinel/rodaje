@@ -409,8 +409,10 @@ public sealed partial class EditorSession
     public async Task<ImportResult> ImportMediaAsync()
     {
         VerifyAccess();
+        Project target = Project;
         IReadOnlyList<string> files = await _dialogs.PickMediaFilesAsync();
-        return files.Count == 0 ? ImportResult.Empty : await ImportUserMediaAsync(files);
+        VerifyAccess();
+        return files.Count == 0 || !ReferenceEquals(target, Project) ? ImportResult.Empty : await ImportUserMediaAsync(files);
     }
 
     /// <summary>Importación desde el selector o al soltar; el portapapeles y los agentes no reciben este aviso.</summary>

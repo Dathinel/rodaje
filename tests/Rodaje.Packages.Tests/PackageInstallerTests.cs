@@ -258,6 +258,22 @@ public sealed class PackageInstallerTests : IDisposable
         Assert.Equal(["rodaje-transiciones"], Directory.GetDirectories(_locations.Packages).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refused_install_does_not_close_the_running_module(bool downgrade)
+    {
+        _installer.Install(Samples.ValidPackage(_folder.Combine("actual.paquete"), version: "2.0.0"));
+        string archive = Samples.ValidPackage(_folder.Combine("rechazado.paquete"), version: downgrade ? "1.0.0" : "2.0.0");
+        bool closed = false;
+
+        Assert.ThrowsAny<PackageInstallException>(() => _installer.Install(archive, allowReplace: downgrade,
+            beforeCommit: _ => closed = true));
+
+        Assert.False(closed);
+        Assert.Equal("2.0.0", InstalledVersion());
+    }
+
     [Fact]
     public void Another_process_holding_the_operation_lock_makes_every_change_wait()
     {

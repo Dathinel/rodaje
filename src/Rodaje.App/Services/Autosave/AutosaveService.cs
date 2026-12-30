@@ -386,7 +386,13 @@ public sealed partial class AutosaveService : IDisposable
         for (int i = 1; i < 1000; i++)
         {
             string suffix = i == 1 ? " (recuperado)" : $" (recuperado {i})";
-            string candidate = Path.Combine(folder, WindowsFileNames.AvoidReserved(baseName + suffix + ProjectSerializer.FileExtension));
+            string fileName = WindowsFileNames.AvoidReserved(baseName + suffix + ProjectSerializer.FileExtension);
+            if (fileName.Length > 255)
+            {
+                return null;
+            }
+
+            string candidate = Path.Combine(folder, fileName);
             // Path.Exists y no File.Exists: una carpeta con ese nombre también impide guardar ahí, y elegirla hacía que
             // «Recuperar» fallara siempre.
             if (!Path.Exists(candidate))
@@ -520,6 +526,11 @@ public sealed partial class AutosaveService : IDisposable
         _schedule.NoteCaughtUp(Now);
         LastCopyAt = null;
         _wasDirty = _session.IsDirty;
+        if (_wasDirty)
+        {
+            _schedule.NoteEdit(Now);
+        }
+
         string name = _session.ProjectName;
         string? path = _session.FilePath;
         EnqueueQuiet(store => store.Clear(name, path));
