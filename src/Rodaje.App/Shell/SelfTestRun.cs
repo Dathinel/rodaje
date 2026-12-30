@@ -868,7 +868,7 @@ internal static partial class SelfTestRun
             finally
             {
                 popup?.Hide();
-                await details;
+                await details.WaitAsync(TimeSpan.FromSeconds(5));
             }
         }
     }

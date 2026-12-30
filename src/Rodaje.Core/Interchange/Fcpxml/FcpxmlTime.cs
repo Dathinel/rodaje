@@ -61,7 +61,7 @@ internal static class FcpxmlTime
                 if (inverse && value == a) return ParseTime(node["start"]);
                 continue;
             }
-            if ((value >= Time.Min(a, b) && value <= Time.Max(a, b)) || i == points.Count - 1 || (i == 1 && value < a && a < b))
+            if ((value >= Time.Min(a, b) && value <= Time.Max(a, b)) || i == points.Count - 1 || (i == 1 && (a < b ? value < a : value > a)))
                 return Y(points[i - 1]) + Scale(value - a, (Y(points[i]) - Y(points[i - 1])).Ticks, (b - a).Ticks);
         }
         return Y(points[0]);

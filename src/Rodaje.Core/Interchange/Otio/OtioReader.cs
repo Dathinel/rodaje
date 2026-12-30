@@ -223,6 +223,7 @@ public static class OtioReader
                 string? sharedId = itemElem.TryGetProperty("metadata", out JsonElement stackMeta) && stackMeta.ValueKind == JsonValueKind.Object
                     && stackMeta.TryGetProperty("rodaje", out JsonElement stackRodaje) && stackRodaje.ValueKind == JsonValueKind.Object
                     && stackRodaje.TryGetProperty("secuencia", out JsonElement sharedElem) && sharedElem.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(sharedElem.GetString())
                     ? "compuesto_r_" + sharedElem.GetString() : null;
                 Sequence? existingInner = sharedId is null ? null : project.FindSequence(sharedId);
 

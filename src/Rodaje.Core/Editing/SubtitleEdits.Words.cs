@@ -144,11 +144,18 @@ public static partial class SubtitleEdits
             throw new EditException("Esa palabra empieza fuera del subtítulo: no se puede dividir ahí.");
         }
 
-        List<string> tokens = TokenTexts(clip.Generator!.Text, words);
+        string text = clip.Generator!.Text;
+        WordRange split = WordRanges(text, words)[index];
+        if (!split.Found)
+        {
+            throw new EditException("La palabra elegida ya no se encuentra en el texto del subtítulo.");
+        }
+        List<string> leftText = TokenTexts(text[..split.Start], []);
+        List<string> rightText = TokenTexts(text[split.Start..], []);
         Clip right = TrackOps.SplitOff(ctx, clip, at, tidy: false);
         track.Clips.Insert(track.Clips.IndexOf(clip) + 1, right);
-        Reset(clip.Generator!, words.Take(index), tokens.Take(index));
-        Reset(right.Generator!, words.Skip(index), tokens.Skip(index));
+        Reset(clip.Generator!, words.Take(index), leftText);
+        Reset(right.Generator!, words.Skip(index), rightText);
         ctx.EnsureValid();
         return right.Id;
     }
@@ -168,7 +175,7 @@ public static partial class SubtitleEdits
             throw new EditException("No hay otro subtítulo después de este en la pista.");
         }
 
-        List<string> texts = [.. TokenTexts(left.Text, left.Words ?? []), .. TokenTexts(right.Text, right.Words ?? [])];
+        List<string> texts = [.. TokenTexts(left.Text, []), .. TokenTexts(right.Text, [])];
         Time shift = (next.Start - next.SourceIn) - (clip.Start - clip.SourceIn);
         left.Words = left.Words is null || right.Words is null
             ? null

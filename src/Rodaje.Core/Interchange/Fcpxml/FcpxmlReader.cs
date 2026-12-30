@@ -158,7 +158,7 @@ public static class FcpxmlReader
 
     private static XmlNode? FindMainSequence(XmlNode root)
     {
-        XmlNode? seq = root.Element("library")?.Element("event")?.Element("project")?.Element("sequence");
+        XmlNode? seq = FindDescendant(root, "project")?.Element("sequence");
         if (seq is not null) return seq;
 
         seq = root.Element("event")?.Element("project")?.Element("sequence");
@@ -325,7 +325,6 @@ public static class FcpxmlReader
             {
                 Time clipDuration = FcpxmlTime.ParseDuration(node["duration"]);
                 Time clipOffset = node["offset"] is not null ? FcpxmlTime.ParseTime(node["offset"]) : cursor;
-                cursor = clipOffset + clipDuration;
                 Time clipStart = clipOffset - seqTcStart;
 
                 int lane = 0;
@@ -344,6 +343,7 @@ public static class FcpxmlReader
 
                 if (lane == 0)
                 {
+                    cursor = clipOffset + clipDuration;
                     if (pendingTransition is not null && lastSpineClip is not null)
                     {
                         Time cutTime = lastSpineClip.Start + lastSpineClip.Duration;

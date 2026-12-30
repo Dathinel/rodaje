@@ -52,7 +52,7 @@ internal sealed unsafe class PlaneViewCache(ID3D11Device* device, TimeProvider? 
     /// <summary>Vistas para <paramref name="payload"/>; <paramref name="owned"/> indica que quien llama debe liberarlas.</summary>
     public PlaneViews Get(D3D11TexturePayload payload, out bool owned)
     {
-        if (!payload.IsDecoderSurface && payload.PixelFormat is not (FramePixelFormat.Bgra8 or FramePixelFormat.Rgba16))
+        if (!payload.IsDecoderSurface)
         {
             owned = true;
             return Create(payload);

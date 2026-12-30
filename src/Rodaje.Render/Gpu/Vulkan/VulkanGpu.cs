@@ -718,12 +718,25 @@ public sealed unsafe partial class VulkanGpu : IGpu
             {
                 lock (s_validationErrors)
                 {
-                    File.AppendAllText(report, message + Environment.NewLine);
+                    AppendValidationReport(report, message);
                 }
             }
         }
 
         return VK_FALSE;
+    }
+
+    internal static void AppendValidationReport(string report, string message)
+    {
+        try
+        {
+            File.AppendAllText(report, message + Environment.NewLine);
+        }
+#pragma warning disable CA1031 // Un fallo del registro no puede escapar al callback nativo; el error queda en ValidationErrors.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     private static VkDebugUtilsMessengerEXT CreateMessenger(VkInstance instance)

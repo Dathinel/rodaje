@@ -57,7 +57,7 @@ internal static class VisionTools
         double fps = Fps(frameRate);
         long first = (long)Math.Floor((clip.SourceIn.ToSeconds() * fps) + 1e-6);
         long end = (long)Math.Ceiling((clip.SourceOut.ToSeconds() * fps) - 1e-6);
-        return (first, (int)Math.Max(1, end - first));
+        return (first, checked((int)Math.Max(1, end - first)));
     }
 
     public static double Fps(Rational rate) => rate.Num > 0 && rate.Den > 0 ? (double)rate.Num / rate.Den : 30;

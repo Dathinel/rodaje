@@ -538,6 +538,7 @@ internal sealed unsafe partial class LayerRenderer
         if (incomingPayload is null)
         {
             stats.LayersSkipped++;
+            return DrawSingle(outgoing, outgoingPayload, GeometryOf(outgoing, outgoingPayload, geometry), destination, outgoing.Blend, ref stats);
         }
 
         GpuEffectKind kind = GpuEffectRegistry.Find(transition.Code)?.Kind ?? GpuEffectKind.Preset;

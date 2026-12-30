@@ -406,6 +406,10 @@ public static class OtioWriter
                 if (clip.Speed.Curve is not null)
                 {
                     scalar = (double)(clip.SourceOut.Ticks - clip.SourceIn.Ticks) / clip.Duration.Ticks;
+                    if (clip.Speed.Reverse)
+                    {
+                        scalar = -scalar;
+                    }
                 }
                 else
                 {

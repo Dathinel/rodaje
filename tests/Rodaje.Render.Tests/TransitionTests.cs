@@ -1,5 +1,6 @@
 using Rodaje.Core.Effects;
 using Rodaje.Core.Model;
+using Rodaje.Core.Timing;
 using Rodaje.Media.Gpu;
 using Rodaje.Media.Video;
 using Rodaje.Playback.Composition;
@@ -17,6 +18,21 @@ public sealed class TransitionTests
 
     public static TheoryData<string> Kinds() =>
         [T.Crossfade, T.Dip, T.Wipe, T.Push, T.ZoomDissolve, T.BlurDissolve, T.Preset];
+
+    [EngineTheory]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    public void A_missing_incoming_texture_keeps_the_outgoing_image(float progress)
+    {
+        using TestGpu gpu = TestGpu.Create();
+        using Compositor compositor = Ready(gpu);
+        byte[] expected = Render(compositor, Outgoing(gpu));
+        var missing = new LayerFrame(1, "sin-textura", new Rodaje.Playback.DecodedFrame(0, Time.Zero, Time.FromTicks(1), null, 0), LayerTransform.Identity);
+        LayerFrame outgoing = Outgoing(gpu, transition: new LayerTransition(EffectRegistry.Find(T.Crossfade)!.Code, progress, Fx.Transition(T.Crossfade), missing));
+        using CompositionFrame frame = Layers.Frame(Width, Height, outgoing);
+        compositor.RenderStrict(frame);
+        Assert.Equal(expected, compositor.ReadbackRgba());
+    }
 
     /// <summary>En 0 se ve exactamente el clip que sale y en 1 exactamente el que entra, byte a byte.</summary>
     [EngineTheory]

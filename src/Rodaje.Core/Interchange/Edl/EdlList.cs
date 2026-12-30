@@ -305,7 +305,7 @@ internal sealed class EdlList
             long total = Frames(transition.Duration);
             string name = incomingClip.Media?.Name ?? "";
             if (total <= 0 || outgoing.SpeedTenths is not null || incoming.SpeedTenths is not null
-                || outgoing.RecordOut - outgoing.RecordIn <= before || incoming.SourceIn < before)
+                || outgoing.RecordOut - outgoing.RecordIn <= before || Frames(incomingClip.Clip.SourceIn) < before)
             {
                 report.Add(IssueSeverity.Lost, IssueKind.Transition, "Esta transición no cabe en la EDL (velocidad o sin material antes del clip).", name, incomingClip.Clip.Id, incomingClip.Start);
                 return;
