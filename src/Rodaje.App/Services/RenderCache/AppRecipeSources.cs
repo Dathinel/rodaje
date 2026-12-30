@@ -14,8 +14,7 @@ namespace Rodaje.App.Services.RenderCache;
 /// </summary>
 internal sealed class AppRecipeSources(IEffectContent? content, Func<GeneratedContent, bool> fontMissing, string chain)
 {
-    private readonly ConcurrentDictionary<string, (long Length, DateTime Written, RecipeMedia? Media)> _media = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, (long Length, DateTime Written, string? Hash)> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash, RecipeMedia? Media)> _media = new(StringComparer.OrdinalIgnoreCase);
 
     public string Chain => chain;
 
@@ -37,19 +36,21 @@ internal sealed class AppRecipeSources(IEffectContent? content, Func<GeneratedCo
             return null;
         }
 
-        if (_media.TryGetValue(path, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc)
+        // shortcut: las muestras de principio, medio y final no ven cambios fuera de ellas; usar huella completa si se exige identidad exacta.
+        if (ContentFingerprint.Of(path) is not { } hash) return null;
+        if (_media.TryGetValue(path, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc && known.Hash == hash)
         {
             return known.Media;
         }
 
         RecipeMedia? media = null;
-        if (ContentFingerprint.Of(path) is { } hash && Probe(path) is { } video)
+        if (Probe(path) is { } video)
         {
             string format = $"{video.PixelFormat}:{video.BitDepth}:{video.Color.Matrix}:{video.Color.FullRange}:{video.Color.Bt2020Primaries}:{video.Color.Transfer}:{video.HdrTransfer}:{video.Width}x{video.Height}";
             media = new RecipeMedia(new RecipeSource(hash, format), video.SampleAspectRatio, video.Rotation);
         }
 
-        _media[path] = (file.Length, file.LastWriteTimeUtc, media);
+        _media[path] = (file.Length, file.LastWriteTimeUtc, hash, media);
         return media;
     }
 
@@ -103,7 +104,7 @@ internal sealed class AppRecipeSources(IEffectContent? content, Func<GeneratedCo
         return reference;
     }
 
-    private string? FileHash(string path)
+    private static string? FileHash(string path)
     {
         var file = new FileInfo(path);
         if (!file.Exists)
@@ -111,14 +112,7 @@ internal sealed class AppRecipeSources(IEffectContent? content, Func<GeneratedCo
             return null;
         }
 
-        if (_files.TryGetValue(path, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc)
-        {
-            return known.Hash;
-        }
-
-        string? hash = ContentFingerprint.Of(path);
-        _files[path] = (file.Length, file.LastWriteTimeUtc, hash);
-        return hash;
+        return ContentFingerprint.Of(path);
     }
 
     // Los vértices de una forma («0.1,0.2 0.3,0.4») también tienen «extensión»: solo cuentan las de archivos de verdad.

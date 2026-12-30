@@ -7,6 +7,10 @@ namespace Rodaje.Core.Tests.Model;
 /// <summary>Reglas del validador para los clips generadores y los roles de pista (formato 5).</summary>
 public class GeneratorValidationTests
 {
+    [Fact]
+    public void Un_tramo_cuyo_final_desborda_se_rechaza() =>
+        AssertError(c => c.Generator!.Spans = [new TextSpan { Start = int.MaxValue, Length = 1, Weight = 700 }], "tramos de formato");
+
     /// <summary>El proyecto de siempre con un título en V2 (de 10 a 12 s, con el punto de entrada en −1 s).</summary>
     private static Project WithTitle(out Clip title)
     {

@@ -42,12 +42,12 @@ public sealed partial class SkiaTitleRasterizer
         (int width, int height) = Size();
         bool downscaled = false;
         int maxSide = Math.Min(16384, _gpu.Caps.MaxTextureSize);
-        while ((long)width * height * 4 > MaxTitleBytes || width > maxSide || height > maxSide)
+        while ((double)width * height * 4 > MaxTitleBytes || width > maxSide || height > maxSide)
         {
-            double fit = Math.Min(Math.Sqrt((double)MaxTitleBytes / ((long)width * height * 4)),
+            double fit = Math.Min(Math.Sqrt(MaxTitleBytes / ((double)width * height * 4)),
                 Math.Min((double)maxSide / width, (double)maxSide / height));
             scale *= fit * 0.98;
-            if (scale < 1e-8 || MaxTitleBytes < 16)
+            if (!double.IsFinite(scale) || scale <= 0 || MaxTitleBytes < 16)
             {
                 throw new ArgumentException("El título no cabe en el tope de memoria.");
             }

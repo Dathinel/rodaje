@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Rodaje.App.Services.Format;
@@ -59,6 +60,7 @@ internal static class CommunityArchive
         input.Position = 0;
         string hash = Fingerprint(input, token);
         input.Position = 0;
+        CheckDirectory(input, token);
         using var zip = new ZipArchive(input, ZipArchiveMode.Read);
         Dictionary<string, ZipArchiveEntry> files = DirectoryOf(zip, input.Length, reserveExpanded, token);
         string json = SafeText.DecodeStrict(ReadBytes(files[PackageManifest.FileName], ManifestReader.MaxManifestBytes));
@@ -93,6 +95,71 @@ internal static class CommunityArchive
         }
 
         return new CommunityPackage(path, hash, input.Length, manifest, samples) { BundledPreview = bundled };
+    }
+
+    // ZipArchive materializa todo el directorio: el límite se comprueba antes, incluso en ZIP64 o con un recuento falseado.
+    private static void CheckDirectory(FileStream input, CancellationToken token)
+    {
+        byte[] tail = new byte[(int)Math.Min(input.Length, 65535 + 22)];
+        input.Position = input.Length - tail.Length;
+        input.ReadExactly(tail);
+        int end = tail.Length - 22;
+        for (; end >= 0; end--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end)) == 0x06054b50
+                && end + 22 + BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 20)) == tail.Length) break;
+        }
+        if (end < 0) throw new PackageInstallException("El directorio ZIP está incompleto.");
+        ReadOnlySpan<byte> footer = tail.AsSpan(end);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(footer[4..]) != 0)
+            throw new PackageInstallException("No se admiten paquetes ZIP repartidos en varios discos.");
+        ulong count = BinaryPrimitives.ReadUInt16LittleEndian(footer[10..]);
+        ulong size = BinaryPrimitives.ReadUInt32LittleEndian(footer[12..]);
+        ulong offset = BinaryPrimitives.ReadUInt32LittleEndian(footer[16..]);
+        if (count == ushort.MaxValue || size == uint.MaxValue || offset == uint.MaxValue)
+        {
+            long position = input.Length - tail.Length + end;
+            Span<byte> locator = stackalloc byte[20];
+            if (position < locator.Length) throw new PackageInstallException("Falta el directorio ZIP64.");
+            input.Position = position - locator.Length;
+            input.ReadExactly(locator);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(locator) != 0x07064b50
+                || BinaryPrimitives.ReadUInt32LittleEndian(locator[4..]) != 0
+                || BinaryPrimitives.ReadUInt32LittleEndian(locator[16..]) != 1)
+                throw new PackageInstallException("El localizador ZIP64 no es válido.");
+            ulong recordAt = BinaryPrimitives.ReadUInt64LittleEndian(locator[8..]);
+            if (recordAt > (ulong)Math.Max(0, position - 76)) throw new PackageInstallException("El directorio ZIP64 queda fuera del archivo.");
+            input.Position = (long)recordAt;
+            Span<byte> record = stackalloc byte[56];
+            input.ReadExactly(record);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(record) != 0x06064b50
+                || BinaryPrimitives.ReadUInt64LittleEndian(record[16..]) != 0)
+                throw new PackageInstallException("El directorio ZIP64 no es válido.");
+            count = BinaryPrimitives.ReadUInt64LittleEndian(record[32..]);
+            size = BinaryPrimitives.ReadUInt64LittleEndian(record[40..]);
+            offset = BinaryPrimitives.ReadUInt64LittleEndian(record[48..]);
+        }
+        if (count > (ulong)Limits.MaxEntries) throw new PackageInstallException("Demasiados archivos en el paquete.");
+        if (offset > (ulong)input.Length || size > (ulong)input.Length - offset)
+            throw new PackageInstallException("El directorio ZIP queda fuera del archivo.");
+        input.Position = (long)offset;
+        long limit = (long)(offset + size);
+        Span<byte> header = stackalloc byte[46];
+        int entries = 0;
+        while (input.Position < limit)
+        {
+            token.ThrowIfCancellationRequested();
+            if (++entries > Limits.MaxEntries) throw new PackageInstallException("Demasiados archivos en el paquete.");
+            if (limit - input.Position < header.Length) throw new PackageInstallException("El directorio ZIP está incompleto.");
+            input.ReadExactly(header);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != 0x02014b50)
+                throw new PackageInstallException("El directorio ZIP no es válido.");
+            int extra = BinaryPrimitives.ReadUInt16LittleEndian(header[28..]) + BinaryPrimitives.ReadUInt16LittleEndian(header[30..]) + BinaryPrimitives.ReadUInt16LittleEndian(header[32..]);
+            if (extra > limit - input.Position) throw new PackageInstallException("Una entrada ZIP queda fuera del directorio.");
+            input.Position += extra;
+        }
+        if ((ulong)entries != count) throw new PackageInstallException("El recuento de entradas ZIP no coincide con su directorio.");
+        input.Position = 0;
     }
 
     // Comparar ambos inventarios y todos sus bytes, incluido paquete.json, sin reabrir el ZIP ni seguir enlaces.

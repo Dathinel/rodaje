@@ -67,9 +67,10 @@ internal static class OtioFidelity
 
         if (!options.IncludeAudio)
         {
-            mainCopy.AudioTracks.Clear();
+            foreach (Sequence inner in compounds.Append(mainCopy)) inner.AudioTracks.Clear();
         }
 
+        compounds = DraftCopy.CompoundsOf(copy, mainCopy, options.Limits);
         copy.Sequences = [.. compounds, mainCopy];
 
         if (withMetadata)

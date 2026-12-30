@@ -190,7 +190,7 @@ public static class ExportSettingsValidator
 
     private static void CheckAudioDetails(AudioExportSettings a, EncoderSpec encoder, List<ExportProblem> problems)
     {
-        if (encoder.SampleRates.Count > 0 && !encoder.SampleRates.Contains(a.SampleRate))
+        if (a.SampleRate is < 8000 or > 192000 || encoder.SampleRates.Count > 0 && !encoder.SampleRates.Contains(a.SampleRate))
         {
             problems.Add(new(ExportProblemCode.SampleRateNotSupported, string.Create(CultureInfo.InvariantCulture,
                 $"{encoder.Id} no admite {a.SampleRate} Hz.")));

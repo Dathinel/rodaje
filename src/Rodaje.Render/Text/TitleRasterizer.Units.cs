@@ -75,6 +75,7 @@ public sealed unsafe partial class TitleRasterizer
         }
 
         TitleCell[] packed = [.. cells];
+        if (packed.Length == 0) return null;
         double scale = content.RasterScale;
         bool downscaled = false;
         (int width, int height) = Pack(packed, scale);
@@ -91,6 +92,9 @@ public sealed unsafe partial class TitleRasterizer
             (width, height) = Pack(packed, scale);
             downscaled = true;
         }
+
+        if ((long)width * height * 4 * 4 / 3 > MaxTitleBytes || width > MaxTextureSide || height > MaxTextureSide)
+            throw new ArgumentException("El atlas no cabe en el tope de memoria.");
 
         for (int i = 0; i < packed.Length; i++)
         {

@@ -291,6 +291,15 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
             string aside = Path.Combine(root, RemovingPrefix + NewTag());
             try
             {
+                foreach (string previous in Directory.EnumerateDirectories(root, PreviousPrefix + "*"))
+                {
+                    string name = Path.GetFileName(previous);
+                    int idStart = PreviousPrefix.Length + TagLength + 1;
+                    if (name.Length <= idStart || name[idStart - 1] != '-' || name[idStart..] != packageId) continue;
+                    string removing = Path.Combine(root, RemovingPrefix + NewTag());
+                    MoveDirectory(previous, removing);
+                    TryDelete(removing);
+                }
                 MoveDirectory(target, aside);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -357,7 +366,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
         return resolved;
     }
 
-    /// <summary>Una versión apartada solo sustituye al destino si es legible y el destino no lo es.</summary>
+    /// <summary>Solo restaura ante un destino ausente o comprobado inválido; un error de lectura conserva ambas copias.</summary>
     private bool ResolvePrevious(string root, string aside, Action<string>? warning)
     {
         string name = Path.GetFileName(aside);
@@ -369,12 +378,22 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
         }
 
         string target = Path.Combine(root, id);
-        var previous = ReadRecoverable(aside, out string? error);
+        var previous = ReadRecoverable(aside, out string? error, out bool unreadable);
+        if (unreadable)
+        {
+            warning?.Invoke($"Se conservan destino y respaldo de «{id}»: no se pudo leer el respaldo: {error}.");
+            return false;
+        }
         if (previous is null)
             return DiscardLeftover(aside, error!, warning);
         if (previous.Id != id || !string.Equals(Path.GetFullPath(root), Path.GetFullPath(Locations.InstallRoot(previous.Manifest.Kind)), StringComparison.OrdinalIgnoreCase))
             return DiscardLeftover(aside, "el manifiesto no corresponde al id o tipo del respaldo", warning);
-        var current = ReadRecoverable(target, out _, id);
+        var current = ReadRecoverable(target, out error, out unreadable, id);
+        if (unreadable)
+        {
+            warning?.Invoke($"Se conservan destino y respaldo de «{id}»: no se pudo leer el destino: {error}.");
+            return false;
+        }
         if (current is not null)
         {
             return TryDelete(aside);
@@ -413,22 +432,25 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
     }
 
     /// <summary>Lee manifiesto y contenido enteros antes de decidir qué copia conservar.</summary>
-    private InstalledPackage? ReadRecoverable(string directory, out string? error, string? id = null)
+    private InstalledPackage? ReadRecoverable(string directory, out string? error, out bool unreadable, string? id = null)
     {
         error = null;
-        if (!Directory.Exists(directory))
-        {
-            return null;
-        }
+        unreadable = false;
 
         try
         {
+            _ = File.GetAttributes(directory);
             var package = ValidatePackage(directory, out _);
             return id is null || package.Id == id ? package : null;
         }
         catch (Exception ex) when (ex is PackageInstallException or IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             error = ex.Message;
+            for (Exception? cause = ex; cause is not null; cause = cause.InnerException)
+            {
+                if (cause is UnauthorizedAccessException or System.Security.SecurityException
+                    || cause is IOException and not (FileNotFoundException or DirectoryNotFoundException)) unreadable = true;
+            }
             return null;
         }
     }
@@ -436,7 +458,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
     private InstalledPackage ValidatePackage(string directory, out IReadOnlyList<string> warnings)
     {
         ValidateTree(directory);
-        var read = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: readOptions);
+        var read = ManifestReader.ReadFileForRecovery(Path.Combine(directory, PackageManifest.FileName), readOptions);
         if (read.Manifest is not { } manifest)
             throw new PackageInstallException("El paquete no es válido: " + string.Join(" ", read.Errors));
         if (!manifest.WorksIn(AppId))

@@ -365,6 +365,46 @@ public sealed class PackageInstallerTests : IDisposable
     }
 
     [Fact]
+    public void Desinstalar_elimina_los_respaldos_que_podrian_resucitar_el_paquete()
+    {
+        string target = InstallVersion("1.0.0");
+        string aside = Path.Combine(_locations.Packages, ".anterior-0123456789ab-rodaje-transiciones");
+        Directory.Move(target, aside);
+        InstallVersion("2.0.0");
+        _installer.Uninstall("rodaje-transiciones");
+        _installer.CleanUpLeftovers();
+        Assert.Null(InstalledVersion());
+        Assert.False(Directory.Exists(aside));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void La_recuperacion_conserva_ambas_copias_si_el_destino_no_se_puede_leer(bool denied)
+    {
+        string target = InstallVersion("1.0.0");
+        string aside = Path.Combine(_locations.Packages, ".anterior-0123456789ab-rodaje-transiciones");
+        Directory.Move(target, aside);
+        InstallVersion("2.0.0");
+        var installer = new PackageInstaller(_locations, "rodaje")
+        {
+            ValidateContent = package =>
+            {
+                if (package.Directory == target)
+                {
+                    if (denied) throw new UnauthorizedAccessException("Permiso de prueba.");
+                    throw new IOException("Lectura de prueba.");
+                }
+            },
+        };
+        var warnings = new List<string>();
+        Assert.Equal(0, installer.CleanUpLeftovers(warnings.Add));
+        Assert.Equal("2.0.0", InstalledVersion());
+        Assert.True(Directory.Exists(aside));
+        Assert.Contains(denied ? "Permiso de prueba" : "Lectura de prueba", Assert.Single(warnings), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Recovery_applies_the_same_entry_limit_as_installation_and_warns()
     {
         string archive = Samples.ValidPackage(_folder.Combine("limite.paquete"));

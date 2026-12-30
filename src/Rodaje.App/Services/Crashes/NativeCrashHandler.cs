@@ -22,6 +22,7 @@ public static unsafe partial class NativeCrashHandler
     private static nint s_previous;
     private static CrashWatchdog? s_watchdog;
     private static int s_entered;
+    private static readonly object s_fatalLock = new();
 
     // ERROR_NOT_SUPPORTED: fuera de Windows no hay minivolcado.
     private const int NotSupportedError = 50;
@@ -137,10 +138,14 @@ public static unsafe partial class NativeCrashHandler
     [UnmanagedCallersOnly]
     private static int OnUnhandledException(ExceptionPointers* pointers)
     {
-        if (Interlocked.Exchange(ref s_entered, 1) == 0 && s_reporter is { } reporter)
+        // El filtro anterior puede terminar el proceso: los otros hilos esperan a que quede el informe.
+        lock (s_fatalLock)
         {
-            uint code = pointers is not null && pointers->ExceptionRecord is not null ? pointers->ExceptionRecord->ExceptionCode : 0;
-            _ = WriteGuarded(reporter, s_watchdog, code, pointers);
+            if (Interlocked.Exchange(ref s_entered, 1) == 0 && s_reporter is { } reporter)
+            {
+                uint code = pointers is not null && pointers->ExceptionRecord is not null ? pointers->ExceptionRecord->ExceptionCode : 0;
+                _ = WriteGuarded(reporter, s_watchdog, code, pointers);
+            }
         }
 
         return s_previous != 0 ? ((delegate* unmanaged<ExceptionPointers*, int>)s_previous)(pointers) : ExceptionContinueSearch;

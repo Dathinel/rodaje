@@ -89,7 +89,7 @@ public static class FcpxmlReader
                 Time duration = FcpxmlTime.ParseDuration(assetNode["duration"]);
                 Time startTime = FcpxmlTime.ParseTime(assetNode["start"]);
                 assetStarts[id] = startTime;
-                bool still = hasVideo && !hasAudio && duration == Time.Zero && mediaRate is null;
+                bool still = hasVideo && !hasAudio && duration == Time.Zero;
                 int channels = int.TryParse(assetNode["audioChannels"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int ch) ? ch : 2;
                 int sampleRate = int.TryParse(assetNode["audioRate"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int sr) ? sr : 48000;
 
@@ -718,10 +718,10 @@ public static class FcpxmlReader
             double left = 0, top = 0, right = 0, bottom = 0;
             if (trimRect is not null)
             {
-                if (trimRect["left"] is { } lStr) double.TryParse(lStr, NumberStyles.Float, CultureInfo.InvariantCulture, out left);
-                if (trimRect["top"] is { } tStr) double.TryParse(tStr, NumberStyles.Float, CultureInfo.InvariantCulture, out top);
-                if (trimRect["right"] is { } rStr) double.TryParse(rStr, NumberStyles.Float, CultureInfo.InvariantCulture, out right);
-                if (trimRect["bottom"] is { } bStr) double.TryParse(bStr, NumberStyles.Float, CultureInfo.InvariantCulture, out bottom);
+                left = CropValue(trimRect["left"]);
+                top = CropValue(trimRect["top"]);
+                right = CropValue(trimRect["right"]);
+                bottom = CropValue(trimRect["bottom"]);
             }
 
             var cropEffect = new EffectInstance
@@ -741,6 +741,10 @@ public static class FcpxmlReader
 
         return clip;
     }
+
+    private static double CropValue(string? text) => text is null ? 0
+        : double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value
+        : throw new InterchangeException("El recorte FCPXML contiene un número no válido.");
 
     private static XmlNode? PrimaryClip(XmlNode node) => node.Name == "clip"
         && node.Element("timeMap") is null

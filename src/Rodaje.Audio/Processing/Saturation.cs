@@ -31,7 +31,7 @@ internal sealed class SaturationStage : IAudioStage
     private const int PerChannel = 7;
 
     private readonly double _sampleRate;
-    private readonly double[] _state = new double[PerChannel * 2];
+    private readonly double[] _state = new double[(PerChannel * 2) + 2];
     private double _drive, _bias, _biasTanh, _biasF, _tone, _dc, _output, _mix;
     private bool _toneOn;
 
@@ -69,6 +69,23 @@ internal sealed class SaturationStage : IAudioStage
 
     public void Process(Span<float> interleaved, ReadOnlySpan<float> key)
     {
+        if (_state[PerChannel * 2] != _drive || _state[(PerChannel * 2) + 1] != _bias)
+        {
+            // También al restaurar una instantánea anterior al cambio de parámetros: la ADAA usa una sola curva y escala.
+            for (int c = 0; c < 2; c++)
+            {
+                int at = c * PerChannel;
+                double previous = _state[at + 6] * _drive;
+                double shaped = Curve(previous);
+                _state[at] = previous;
+                _state[at + 1] = shaped / _drive;
+                _state[at + 2] = 0;
+                _state[at + 3] = _bias == 0 ? shaped / _drive : 0;
+                _state[at + 4] = _state[at + 5] = shaped;
+            }
+            _state[PerChannel * 2] = _drive;
+            _state[(PerChannel * 2) + 1] = _bias;
+        }
         double drive = _drive, inverse = 1 / _drive, output = _output, mix = _mix;
         for (int c = 0; c < 2; c++)
         {

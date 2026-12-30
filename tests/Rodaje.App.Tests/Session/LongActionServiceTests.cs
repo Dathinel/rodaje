@@ -15,6 +15,33 @@ public class LongActionServiceTests
         new(new FakePlayback(), new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
 
     [Fact]
+    public void Cada_accion_cuenta_solo_sus_ediciones_y_avisos() => UiThread.Run(async () =>
+    {
+        EditorSession session = await EffectCommandsTests.TwoClips();
+        var service = new LongActionService(session);
+        var notices = new List<EditorNotification>();
+        session.Notified += (_, n) => notices.Add(n);
+        var finishA = new TaskCompletionSource();
+        var finishB = new TaskCompletionSource();
+        Task<bool> a = service.RunAsync("a", "A", _ => finishA.Task);
+        Task<bool> b = service.RunAsync("b", "B", async _ =>
+        {
+            session.Execute(Edits.AddBeatMarkers(session.SequenceId, [Time.FromSeconds(1)]));
+            await finishB.Task;
+        });
+        finishA.SetResult();
+        await a;
+        Assert.Empty(notices);
+        session.Notify(NotificationSeverity.Informational, "Ajeno", "Aviso ajeno.");
+        finishB.SetResult();
+        await b;
+        Assert.Equal("B", notices[^1].Title);
+        Assert.Equal(NotificationSeverity.Success, notices[^1].Severity);
+        notices[^1].Action!.Run();
+        Assert.True(session.CanRedo);
+    });
+
+    [Fact]
     public void EnMarchaDesdeElClicYSinDobleArranque() => UiThread.Run(async () =>
     {
         var service = new LongActionService(NewSession());

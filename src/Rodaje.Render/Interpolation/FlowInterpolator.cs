@@ -223,8 +223,11 @@ internal sealed unsafe class FlowInterpolator(IGpu engine, RenderTargetPool budg
     {
         if (!_pipelines.TryGetValue(entry, out GpuPipeline? pipeline))
         {
-            GpuShader shader = _engine.CreateShader(FlowShaders.Optical(entry), shaders);
-            _shaders.Add(entry, shader);
+            if (!_shaders.TryGetValue(entry, out GpuShader? shader))
+            {
+                shader = _engine.CreateShader(FlowShaders.Optical(entry), shaders);
+                _shaders.Add(entry, shader);
+            }
             pipeline = _engine.CreatePipeline(new GpuPipelineDesc { Compute = shader });
             _pipelines.Add(entry, pipeline);
         }

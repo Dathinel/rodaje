@@ -35,12 +35,17 @@ public static class ManifestReader
         MaxDepth = 32,
     };
 
-    public static ManifestResult ReadFile(string path, bool checkFiles = true, ReadOptions? options = null)
+    public static ManifestResult ReadFile(string path, bool checkFiles = true, ReadOptions? options = null) => ReadFileCore(path, checkFiles, options, false);
+
+    internal static ManifestResult ReadFileForRecovery(string path, ReadOptions? options) => ReadFileCore(path, true, options, true);
+
+    private static ManifestResult ReadFileCore(string path, bool checkFiles, ReadOptions? options, bool preserveReadErrors)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var info = new FileInfo(path);
         if (!info.Exists)
         {
+            if (preserveReadErrors) _ = File.GetAttributes(path);
             return Fail($"Falta {PackageManifest.FileName}.");
         }
 
@@ -58,7 +63,7 @@ public static class ManifestReader
         {
             return Fail($"{PackageManifest.FileName} tiene un texto que no es Unicode válido (UTF-8 dañado o un carácter suelto escapado).");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (!preserveReadErrors && ex is (IOException or UnauthorizedAccessException))
         {
             return Fail($"No se pudo leer {PackageManifest.FileName}: {ex.Message}");
         }

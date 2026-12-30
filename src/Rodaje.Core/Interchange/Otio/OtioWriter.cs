@@ -296,6 +296,7 @@ public static class OtioWriter
         IReadOnlyList<WalkTrack> innerWalkTracks = TimelineWalk.Of(project, inner, flattenCompounds: false, options.Limits, new InterchangeReport());
         foreach (WalkTrack innerWalkTrack in innerWalkTracks)
         {
+            if (!options.IncludeAudio && innerWalkTrack.Track.Kind == TrackKind.Audio) continue;
             WriteTrack(writer, project, innerWalkTrack, inner.FrameRate, projectDirectory, options, clipJsonElements);
         }
 

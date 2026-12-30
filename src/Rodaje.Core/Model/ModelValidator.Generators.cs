@@ -357,7 +357,7 @@ public static partial class ModelValidator
         for (int i = 0; ok && i < spans.Count; i++)
         {
             TextSpan span = spans[i];
-            ok = span is not null && span.Start >= 0 && span.Length > 0 && span.End <= textLength && !span.IsPlain
+            ok = span is not null && span.Start >= 0 && span.Length > 0 && (long)span.Start + span.Length <= textLength && !span.IsPlain
                 && (i == 0 || span.Start >= spans[i - 1].End)
                 && span.Weight is null or (>= 100 and <= 900)
                 && (span.Color is null || IsColor(span.Color))

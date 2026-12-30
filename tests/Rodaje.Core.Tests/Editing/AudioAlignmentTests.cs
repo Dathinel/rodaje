@@ -10,6 +10,24 @@ namespace Rodaje.Core.Tests.Editing;
 /// <summary>«Sincronizar por el sonido»: el inicio nuevo sale del desfase entre medios y el clip se mueve con sus enlazados.</summary>
 public sealed class AudioAlignmentTests
 {
+    [Theory]
+    [InlineData(75)]
+    [InlineData(-75)]
+    public void Alinear_varios_clips_comprueba_sus_destinos_finales_como_conjunto(int shift)
+    {
+        TrimFixture f = new TrimFixture().Add("v1", "r", "m1", 0, 50, 0)
+            .Add("v1", "a", "m2", 0, 125, 125).Add("v1", "b", "m2", 0, 125, 250);
+        var undo = new UndoStack(f.Project);
+        SequenceSnapshot before = SequenceSnapshot.Capture(f.Sequence);
+        undo.Execute(Edits.AlignByAudio("seq", "r", [("a", F(125 + shift)), ("b", F(250 + shift))]));
+        Assert.Equal(F(125 + shift), f.Clip("a").Start);
+        Assert.Equal(F(250 + shift), f.Clip("b").Start);
+        Assert.Equal(Time.Zero, f.Clip("r").Start);
+        f.AssertValid();
+        Assert.True(undo.Undo());
+        Assert.True(before.Matches(f.Sequence));
+    }
+
     /// <summary>Cámara (video + audio enlazado, desde el cuadro 10 del medio) en el cuadro 50; grabadora externa suelta en el 0.</summary>
     private static TrimFixture Shoot() => new TrimFixture()
         .Add("v1", "cam-v", "m1", 10, 60, 50, "L")

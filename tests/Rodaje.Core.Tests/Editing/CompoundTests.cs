@@ -8,6 +8,24 @@ namespace Rodaje.Core.Tests.Editing;
 
 public class CompoundTests
 {
+    [Fact]
+    public void El_aplanado_no_confunde_un_id_literal_con_un_camino_compuesto()
+    {
+        Project project = Fixture();
+        var inner = new Sequence { Id = "nested", VideoTracks = [new Track { Id = "vn", Kind = TrackKind.Video, Clips = [C("inner", 0, 0, 4)] }] };
+        project.Sequences.Add(inner);
+        Sequence outer = project.Sequences[0];
+        outer.VideoTracks[0].Clips = [new Clip { Id = "comp", SequenceId = "nested", SourceOut = S(4) }];
+        outer.VideoTracks[0].Transitions.Clear();
+        outer.VideoTracks[1].Clips = [C("comp/inner", 0, 0, 4)];
+        Assert.Empty(ModelValidator.Validate(project));
+        Sequence flat = CompoundOps.Flatten(project, outer);
+        string[] ids = [.. flat.AllTracks.SelectMany(t => t.Clips).Select(c => c.Id)];
+        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains("comp/inner", ids);
+        Assert.Equal(ids, CompoundOps.Flatten(project, outer).AllTracks.SelectMany(t => t.Clips).Select(c => c.Id));
+    }
+
     private const string Seq = "seq-1";
 
     private static Time S(double seconds) => Time.FromSeconds(seconds);

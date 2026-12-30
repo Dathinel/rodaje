@@ -292,6 +292,11 @@ internal sealed unsafe partial class LayerRenderer : IDisposable
             }
 
             stats.EffectsSkipped += _spatial.Count;
+            if (Reframes(layer))
+            {
+                stats.LayersSkipped++;
+                return false;
+            }
         }
 
         bool shaderBlend = EffectPipeline.IsShaderBlend(blend);
@@ -399,6 +404,8 @@ internal sealed unsafe partial class LayerRenderer : IDisposable
             else
             {
                 stats.EffectsSkipped++;
+                _pool.Return(view.Target);
+                return false;
             }
         }
 

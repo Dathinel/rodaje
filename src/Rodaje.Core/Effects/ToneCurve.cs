@@ -124,7 +124,7 @@ public sealed class ToneCurve
             k++;
         }
 
-        double h = p[k + 1].X - p[k].X;
+        double h = (double)p[k + 1].X - p[k].X;
         double t = (x - p[k].X) / h;
         double t2 = t * t, t3 = t2 * t;
         double value = (((2 * t3) - (3 * t2) + 1) * p[k].Y) + ((t3 - (2 * t2) + t) * h * _slopes[k])
@@ -225,7 +225,7 @@ public sealed class ToneCurve
         double[] d = new double[n - 1];
         for (int k = 0; k < n - 1; k++)
         {
-            d[k] = (p[k + 1].Y - p[k].Y) / (p[k + 1].X - p[k].X);
+            d[k] = ((double)p[k + 1].Y - p[k].Y) / ((double)p[k + 1].X - p[k].X);
         }
 
         m[0] = d[0];

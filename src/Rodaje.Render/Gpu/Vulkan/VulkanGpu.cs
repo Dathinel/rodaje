@@ -454,23 +454,33 @@ public sealed unsafe partial class VulkanGpu : IGpu
 
     internal void Submit(FrameContext context)
     {
-        Check(vkEndCommandBuffer(context.Commands), "vkEndCommandBuffer");
-        VkFence fence = context.Fence;
-        Check(vkResetFences(_device, 1, &fence), "vkResetFences");
-        VkCommandBuffer commands = context.Commands;
-        var submit = new VkSubmitInfo { sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, commandBufferCount = 1, pCommandBuffers = &commands };
-        VkResult result;
-        lock (QueueLock)
+        try
         {
-            result = vkQueueSubmit(_queue, 1, &submit, fence);
+            lock (_contextLock) _inFlight.EnsureCapacity(_inFlight.Count + 1);
+            Check(Injected("vkEndCommandBuffer") ?? vkEndCommandBuffer(context.Commands), "vkEndCommandBuffer");
+            VkFence fence = context.Fence;
+            Check(Injected("vkResetFences") ?? vkResetFences(_device, 1, &fence), "vkResetFences");
+            VkCommandBuffer commands = context.Commands;
+            var submit = new VkSubmitInfo { sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, commandBufferCount = 1, pCommandBuffers = &commands };
+            VkResult result;
+            lock (QueueLock)
+            {
+                result = Injected("vkQueueSubmit") ?? vkQueueSubmit(_queue, 1, &submit, fence);
+            }
+            Check(result, "vkQueueSubmit");
         }
-
-        lock (_contextLock)
+        catch
         {
-            _inFlight.Enqueue(context);
+            // No hay trabajo nativo pendiente: ni una valla sin señal ni las superficies pueden quedarse en vuelo.
+            context.RollbackTextures();
+            List<IDecoderSurface>? retained = null;
+            context.TakeRetained(ref retained);
+            retained?.ForEach(static surface => surface.Release());
+            lock (_contextLock) _free.Push(context);
+            throw;
         }
-
-        Check(result, "vkQueueSubmit");
+        context.CommitTextures();
+        lock (_contextLock) _inFlight.Enqueue(context);
     }
 
     private void Poll()
@@ -805,14 +815,7 @@ public sealed unsafe partial class VulkanGpu : IGpu
         chosen = default;
         family = 0;
         properties = default;
-        uint count = 0;
-        CheckStatic(vkEnumeratePhysicalDevices(instance, &count, null), "vkEnumeratePhysicalDevices");
-        var devices = new VkPhysicalDevice[count];
-        fixed (VkPhysicalDevice* p = devices)
-        {
-            CheckStatic(vkEnumeratePhysicalDevices(instance, &count, p), "vkEnumeratePhysicalDevices");
-        }
-
+        VkPhysicalDevice[] devices = EnumerateDevices(instance);
         int best = int.MaxValue;
         var seen = new List<string>();
         foreach (VkPhysicalDevice device in devices)
@@ -859,6 +862,26 @@ public sealed unsafe partial class VulkanGpu : IGpu
 
         reason = null;
         return true;
+    }
+
+    internal delegate VkResult DeviceEnumerator(VkInstance instance, uint* count, VkPhysicalDevice* devices);
+
+    [ThreadStatic]
+    internal static DeviceEnumerator? EnumerateForTests;
+
+    internal static VkPhysicalDevice[] EnumerateDevices(VkInstance instance)
+    {
+        uint count = 0;
+        CheckStatic(EnumerateForTests is { } first ? first(instance, &count, null) : vkEnumeratePhysicalDevices(instance, &count, null), "vkEnumeratePhysicalDevices");
+        if (count == 0) return [];
+        var devices = new VkPhysicalDevice[count];
+        fixed (VkPhysicalDevice* p = devices)
+        {
+            CheckStatic(EnumerateForTests is { } second ? second(instance, &count, p) : vkEnumeratePhysicalDevices(instance, &count, p), "vkEnumeratePhysicalDevices");
+        }
+        // Una retirada entre ambas consultas reduce el número de handles escritos.
+        Array.Resize(ref devices, (int)count);
+        return devices;
     }
 
     private static uint? FindFamily(VkPhysicalDevice device)

@@ -28,6 +28,7 @@ public sealed partial class LongActionService
     private readonly Lock _lock = new();
     private readonly List<LongActionScope> _running = [];
     private readonly Action<Exception> _reportFailure;
+    private readonly AsyncLocal<LongActionScope?> _active = new();
 
     /// <summary>Lo que espera una operación que puede durar un instante (abrir, importar) antes de salir en la barra de avisos.</summary>
     public static readonly TimeSpan QuickOperationDelay = TimeSpan.FromMilliseconds(600);
@@ -151,10 +152,26 @@ public sealed partial class LongActionService
         }
 
         int notices = 0;
-        void Count(object? sender, EditorNotification e) => notices++;
-        int position = _session.History.Count;
-        string? undo = _session.UndoDescription;
+        int edits = 0;
+        int revision = 0;
+        int lastOwnRevision = -1;
+        void Count(object? sender, EditorNotification e)
+        {
+            if (_active.Value == scope) notices++;
+        }
+        void Edited(object? sender, EventArgs e)
+        {
+            revision++;
+            if (_active.Value == scope)
+            {
+                edits++;
+                lastOwnRevision = revision;
+            }
+        }
+        LongActionScope? previous = _active.Value;
+        _active.Value = scope;
         _session.Notified += Count;
+        _session.HistoryChanged += Edited;
         try
         {
             await work(scope).ConfigureAwait(true);
@@ -173,13 +190,23 @@ public sealed partial class LongActionService
         finally
         {
             _session.Notified -= Count;
+            _session.HistoryChanged -= Edited;
+            _active.Value = previous;
             scope.Dispose();
         }
 
-        if (notices == 0 && _session.CanUndo && (_session.History.Count != position || _session.UndoDescription != undo))
+        if (notices == 0 && edits > 0 && lastOwnRevision == revision && _session.CanUndo)
         {
+            // El aviso puede seguir visible tras otra edición: nunca deshacer un paso ajeno.
+            object? command = _session.History.UndoCommands.Count > 0 ? _session.History.UndoCommands[^1] : null;
+            int position = _session.History.Count;
+            string? undo = _session.UndoDescription;
             _session.Notify(NotificationSeverity.Success, title, $"Listo: {_session.UndoDescription}.",
-                new NotificationAction("Deshacer", () => _session.Undo()));
+                new NotificationAction("Deshacer", () =>
+                {
+                    if (_session.History.Count == position && _session.UndoDescription == undo
+                        && ReferenceEquals(command, _session.History.UndoCommands.Count > 0 ? _session.History.UndoCommands[^1] : null)) _session.Undo();
+                }));
         }
 
         return true;

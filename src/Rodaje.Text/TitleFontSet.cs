@@ -371,11 +371,13 @@ internal static class FontNames
             }
 
             int platform = BinaryPrimitives.ReadUInt16BigEndian(table[at..]);
+            int encoding = BinaryPrimitives.ReadUInt16BigEndian(table[(at + 2)..]);
             int language = BinaryPrimitives.ReadUInt16BigEndian(table[(at + 4)..]);
             int id = BinaryPrimitives.ReadUInt16BigEndian(table[(at + 6)..]);
             int length = BinaryPrimitives.ReadUInt16BigEndian(table[(at + 8)..]);
             int offset = BinaryPrimitives.ReadUInt16BigEndian(table[(at + 10)..]);
-            if (id != nameId || platform is not (0 or 3) || storage + offset + length > table.Length)
+            if (id != nameId || platform is not (0 or 3) || platform == 3 && encoding is not (0 or 1 or 10)
+                || (length & 1) != 0 || storage + offset + length > table.Length)
             {
                 continue;
             }

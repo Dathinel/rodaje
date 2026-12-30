@@ -153,9 +153,9 @@ internal sealed class EffectPipeline : IDisposable
 
     public void Dispose()
     {
+        Volatile.Write(ref _disposed, true);
         lock (_gate)
         {
-            _disposed = true;
             for (int i = 0; i < _shaders.Length; i++)
             {
                 _shaders[i]?.Dispose();
@@ -177,15 +177,15 @@ internal sealed class EffectPipeline : IDisposable
                     return;
                 }
 
-                GpuShader shader = engine.CreateShader(EffectShaders.All[i], cache);
                 lock (_gate)
                 {
                     if (_disposed)
                     {
-                        shader.Dispose();
                         return;
                     }
 
+                    // El cierre no devuelve el dispositivo al dueño mientras una creación nativa lo usa.
+                    GpuShader shader = engine.CreateShader(EffectShaders.All[i], cache);
                     Volatile.Write(ref _shaders[i], shader);
                     if (i == s_image)
                     {

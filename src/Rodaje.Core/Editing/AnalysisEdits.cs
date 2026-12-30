@@ -249,6 +249,7 @@ public static class AnalysisEdits
 
         Rational rate = ctx.Sequence.FrameRate;
         var shifts = new List<(string, Time)>(offsets.Count);
+        var moves = new Dictionary<Clip, (Track Track, Time Start)>();
         foreach ((string clipId, Time offset) in offsets)
         {
             if (clipId == referenceClipId)
@@ -264,14 +265,32 @@ public static class AnalysisEdits
             }
 
             Time shift = start - clip.Start;
-            if (shift != Time.Zero)
+            foreach ((Track track, Clip member) in TrackOps.ResolveLinkGroup(ctx, clipId))
             {
-                TimelineEdits.Move(ctx, clipId, start, null, PlacementMode.Strict);
+                EditContext.EnsureUnlocked(track);
+                Time destination = member.Start + shift;
+                if (destination < Time.Zero || member == reference && shift != Time.Zero)
+                    throw new EditException("Un clip enlazado quedaría antes del inicio o movería la referencia de sincronización.");
+                if (moves.TryGetValue(member, out var known) && known.Start != destination)
+                    throw new EditException("Los desfases pedidos para un mismo grupo enlazado no coinciden.");
+                moves[member] = (track, destination);
             }
 
             shifts.Add((clipId, shift));
         }
 
+        HashSet<Clip> moving = [.. moves.Keys];
+        foreach (var (clip, move) in moves)
+            TrackOps.EnsureFree(move.Track, move.Start, move.Start + clip.Duration, moving);
+        foreach (var group in moves.GroupBy(m => m.Value.Track))
+        {
+            var ordered = group.OrderBy(m => m.Value.Start).ToArray();
+            for (int i = 1; i < ordered.Length; i++)
+                if (ordered[i].Value.Start < ordered[i - 1].Value.Start + ordered[i - 1].Key.Duration)
+                    throw new EditException("Los clips alineados se solaparían en la misma pista.");
+        }
+        foreach (var (clip, move) in moves) clip.Start = move.Start;
+        foreach (Track track in moves.Values.Select(m => m.Track).Distinct()) track.SortClips();
         ctx.EnsureValid();
         return shifts;
     }

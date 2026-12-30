@@ -72,11 +72,21 @@ internal sealed class EqualizerCompressorStage : IAudioStage
 
     public DynamicsReading Reading { get; private set; }
 
-    public int StateLength => State.Length;
+    public int StateLength => State.Length + _monitorLine.Length + 1;
 
-    public void SaveState(Span<double> into) => State.CopyTo(into);
+    public void SaveState(Span<double> into)
+    {
+        State.CopyTo(into);
+        for (int i = 0; i < _monitorLine.Length; i++) into[State.Length + i] = _monitorLine[i];
+        into[StateLength - 1] = _monitorPosition;
+    }
 
-    public void LoadState(ReadOnlySpan<double> from) => from.CopyTo(State);
+    public void LoadState(ReadOnlySpan<double> from)
+    {
+        from[..State.Length].CopyTo(State);
+        for (int i = 0; i < _monitorLine.Length; i++) _monitorLine[i] = (float)from[State.Length + i];
+        _monitorPosition = (int)from[StateLength - 1];
+    }
 
     public void Configure(AudioProcessorSettings settings)
     {
@@ -194,6 +204,7 @@ internal sealed class EqualizerCompressorStage : IAudioStage
         }
 
         Array.Clear(_monitorLine);
+        _monitorPosition = 0;
     }
 
     /// <summary>Procesa en el sitio; <paramref name="key"/> es el sidechain externo alineado con la entrada (vacío: el propio audio).</summary>
