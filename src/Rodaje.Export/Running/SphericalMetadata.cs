@@ -20,7 +20,7 @@ public static class SphericalMetadata
     public static void Inject(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        (long moovOffset, long moovSize, long firstMdat, long length) = TopLevel(path);
+        (long moovOffset, long moovSize, long firstMdat, _) = TopLevel(path);
         byte[] moov = new byte[moovSize];
         using (FileStream read = File.OpenRead(path))
         {
@@ -35,16 +35,6 @@ public static class SphericalMetadata
 
         byte[] updated = InjectIntoMoov(moov);
         long delta = updated.Length - moov.Length;
-        if (moovOffset + moovSize == length)
-        {
-            // moov al final: se reescribe en su sitio, los datos no se mueven.
-            using FileStream write = new(path, FileMode.Open, FileAccess.Write, FileShare.None);
-            write.SetLength(moovOffset);
-            write.Position = moovOffset;
-            write.Write(updated);
-            return;
-        }
-
         if (firstMdat > moovOffset)
         {
             ShiftChunkOffsets(updated, delta);

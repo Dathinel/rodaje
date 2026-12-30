@@ -18,6 +18,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Subtítulos y selección.** Partir o unir un subtítulo editado a mano conserva las palabras añadidas. Borrar con desplazamiento ya no solapa las palabras. Supr no borra un clip por una selección de palabras que ya no vale. WebVTT no descarta un subtítulo llamado «NOTEBOOK» o parecido.
 - **Intercambio.** Correcciones en EDL, FCPXML y OTIO: transiciones, carriles conectados, archivos con varios eventos, velocidad inversa, compuestos sin marca y líneas que no se entienden.
 - **Exportación e imagen.** Un fallo real ya no queda oculto si coincide con cancelar. Vaciar la cola de exportación en una ventana no borra la de otra. Una transición sin cuadro de entrada mantiene el clip que sale. Los videos con transparencia, como ProRes 4444, ya no acumulan memoria de video.
+- **Archivos propios.** Grabar una voz en off ya no pisa otra toma. Guardar o renombrar un tema no reemplaza otro. Los metadatos de video 360 se escriben sin tocar el original hasta terminar. Importar OTIO completa la duración de un medio repetido.
 - **Colaboración, agentes y bibliotecas.** Una orden atrasada de una sala anterior ya no cambia el proyecto actual. Guardar plantillas o preajustes a la vez no los pisa. Renombrar un tema no pierde el original si falla la escritura. Rechazar una ruta a un agente no modifica el proyecto. Un módulo no se cierra si se rechaza su instalación.
 ## [1.0.8] - 2026-12-20
 

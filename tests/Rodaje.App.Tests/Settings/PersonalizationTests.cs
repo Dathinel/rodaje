@@ -171,6 +171,23 @@ public sealed class PersonalizationTests
         Assert.Equal(["Grafito", "Claro", "Alto contraste", "Crema", "Medianoche", "Terminal"], Themes.BuiltIn.Select(t => t.Name));
     }
 
+    [Fact]
+    public void GuardarUnTemaNoPisaNiSeCaeConUnArchivoIlegibleDelMismoNombre()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(new ThemeDefinition { Name = "Muestra" });
+        string file = Assert.Single(Directory.GetFiles(dir.Path));
+        byte[] broken = [0xC3, 0x28];
+        File.WriteAllBytes(file, broken);
+
+        var again = new ThemeStore(dir.Path);
+        again.Load();
+        again.Save(new ThemeDefinition { Name = "Muestra" });
+
+        Assert.Equal(broken, File.ReadAllBytes(file));
+        Assert.Equal(2, Directory.GetFiles(dir.Path).Length);
+    }
     [Theory]
     [InlineData("Crema", true)]
     [InlineData("Medianoche", false)]
@@ -540,4 +557,88 @@ public sealed class PersonalizationTests
         await factory.ImportMediaAsync([Path.GetFullPath("a.mp4")]);
         Assert.Equal((640, 360), (factory.Sequence.Width, factory.Sequence.Height));
     });
+
+    [Theory]
+    [InlineData("Tema", "Tema.")]
+    [InlineData("A/B", "A?B")]
+    public void Temas_NombresConElMismoArchivoConservanAmbosTemas(string first, string second)
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy(first));
+        string free = store.FreeName(second);
+        Assert.NotEqual(Themes.FileName(first), Themes.FileName(free));
+        store.Save(Themes.Graphite.Copy(free));
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find(first)!.Color("BackgroundBrush"));
+    }
+
+    [Fact]
+    public void Temas_GuardarUnaColisionDirectaNoReemplazaOtroTema()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        store.Save(Themes.Graphite.Copy("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find("Tema")!.Color("BackgroundBrush"));
+        store.Save(Themes.Terminal.Copy("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal(Themes.Terminal.Color("BackgroundBrush"), store.Find("Tema.")!.Color("BackgroundBrush"));
+        Assert.True(store.Delete("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal("Tema", Assert.Single(store.Own).Name);
+    }
+
+    [Fact]
+    public void Temas_EditarYBorrarUnArchivoConOtroNombreUsaElArchivoLeido()
+    {
+        using var dir = new TempDirectory();
+        File.WriteAllText(dir.File("a.rodaje-tema"), Themes.Serialize(Themes.Light.Copy("Mío")));
+        var store = new ThemeStore(dir.Path);
+        Assert.Empty(store.Load());
+        ThemeDefinition edited = store.Find("Mío")!;
+        edited.Set("BackgroundBrush", Themes.Terminal.Color("BackgroundBrush"));
+        store.Save(edited);
+        Assert.Empty(store.Load());
+        Assert.Equal(Themes.Terminal.Color("BackgroundBrush"), store.Find("Mío")!.Color("BackgroundBrush"));
+        Assert.Single(Directory.GetFiles(dir.Path));
+        Assert.True(store.Delete("Mío"));
+        Assert.Empty(Directory.GetFiles(dir.Path));
+    }
+
+    [Fact]
+    public void Borrador_RenombrarConElMismoArchivoConservaSoloElNombreNuevo()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(store.Find("Tema")!, "Tema.");
+        draft.CommitThemes(store);
+        Assert.Empty(store.Load());
+        Assert.Equal("Tema.", Assert.Single(store.Own).Name);
+        Assert.Single(Directory.GetFiles(dir.Path));
+    }
+
+    [Fact]
+    public void Borrador_RenombrarVariasVecesNoBorraOtroTemaConElMismoArchivo()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        ThemeDefinition copy = Themes.Graphite.Copy("Nuevo");
+        store.Own.Add(copy);
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(copy, "Tema.");
+        draft.RenameTheme(copy, "Tema..");
+        draft.CommitThemes(store);
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find("Tema")!.Color("BackgroundBrush"));
+        Assert.NotNull(store.Find("Tema.."));
+    }
+
 }

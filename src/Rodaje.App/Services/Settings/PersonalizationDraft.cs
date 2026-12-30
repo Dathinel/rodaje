@@ -105,10 +105,10 @@ public sealed class PersonalizationDraft
             themes.Save(theme);
         }
 
-        var saved = keep.Select(t => Themes.FileName(t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var saved = keep.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string name in _deletedThemes)
         {
-            if (!saved.Contains(Themes.FileName(name)))
+            if (!saved.Contains(name))
             {
                 themes.Delete(name);
             }

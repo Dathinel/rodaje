@@ -443,7 +443,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         StartUpdateCheck();
         if (_options.StartupProbe)
         {
-            UiTask.Run(StartupTrace.FinishProbeAsync(Program.Metrics, _options.LogPath, _options.Files.Count > 0, () => _engine.FailureMessage, Close));
+            UiTask.Run(StartupTrace.FinishProbeAsync(Program.Metrics, _options.LogPath, _options.Files.Count > 0, () => _engine.FailureMessage, Close, code => Program.ExitCode = code));
         }
     }
 

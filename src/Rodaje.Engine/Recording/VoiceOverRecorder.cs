@@ -78,7 +78,7 @@ public sealed class VoiceOverRecorder : IDisposable
         _rate = capture.SampleRate;
         Start = start;
         Path = System.IO.Path.GetFullPath(path);
-        _writer = new WaveFileWriter(Path, new ExportAudioFormat(_rate, 1, ExportSampleFormat.PcmFloat));
+        _writer = new WaveFileWriter(Path, new ExportAudioFormat(_rate, 1, ExportSampleFormat.PcmFloat), overwrite: false);
         _write = write ?? _writer.Write;
     }
 
