@@ -79,6 +79,10 @@ internal sealed class FakeDialogs : IEditorDialogs
 
     public string? SavePath { get; set; }
 
+    public Func<Task<string?>>? PickSave { get; set; }
+
+    public Func<Task<UnsavedChangesChoice>>? AskSave { get; set; }
+
     public string? OpenPath { get; set; }
 
     public IReadOnlyList<string> MediaFiles { get; set; } = [];
@@ -90,7 +94,7 @@ internal sealed class FakeDialogs : IEditorDialogs
     public Task<UnsavedChangesChoice> AskSaveChangesAsync(string projectName)
     {
         Asked++;
-        return Task.FromResult(Choice);
+        return AskSave?.Invoke() ?? Task.FromResult(Choice);
     }
 
     public Task<string?> PickProjectToOpenAsync() => Task.FromResult(OpenPath);
@@ -98,7 +102,7 @@ internal sealed class FakeDialogs : IEditorDialogs
     public Task<string?> PickProjectSavePathAsync(string suggestedFileName)
     {
         SavePicks++;
-        return Task.FromResult(SavePath);
+        return PickSave?.Invoke() ?? Task.FromResult(SavePath);
     }
 
     /// <summary>Las rutas elegidas que sí se guardaron (<see cref="IEditorDialogs.ProjectSavedAs"/>), en orden.</summary>

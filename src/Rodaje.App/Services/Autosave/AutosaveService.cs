@@ -159,7 +159,14 @@ public sealed partial class AutosaveService : IDisposable
         DateTime saved = newest.Latest.SavedAt.ToLocalTime().DateTime;
         string when = saved.ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
         string more = found.Count > 1 ? $" Hay {found.Count - 1} copia(s) más antiguas; se ofrecerán la próxima vez." : "";
-        var recover = new NotificationAction("Recuperar", () => UiTask.Run(RecoverAsync(newest)));
+        var recover = new NotificationAction("Recuperar", () =>
+        {
+            // El aviso puede conservar el botón después de guardar o descartar esta oferta.
+            if (_offered.Contains(newest))
+            {
+                UiTask.Run(RecoverAsync(newest));
+            }
+        });
         _recoveryAction = recover;
         _session.Notify(NotificationSeverity.Warning, "Rodaje se cerró de forma inesperada",
             $"Hay una copia de «{newest.ProjectName}» del {when} con cambios sin guardar.{more}", recover, also);

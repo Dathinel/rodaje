@@ -30,7 +30,7 @@ public sealed partial class EditorSession
     public async Task<bool> NewProjectAsync()
     {
         VerifyAccess();
-        if (RefuseWhileBusy() || !await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync())
+        if (!await ConfirmProjectReplacementAsync())
         {
             return false;
         }
@@ -42,13 +42,38 @@ public sealed partial class EditorSession
 
     private Task<bool> ConfirmLeavingRoomAsync() => BeforeProjectReplaced?.Invoke() ?? Task.FromResult(true);
 
+    private async Task<bool> ConfirmProjectReplacementAsync()
+    {
+        if (RefuseWhileBusy())
+        {
+            return false;
+        }
+
+        // Cancelar el gesto anterior es intencionado; las ediciones durante los avisos no se descartan.
+        CancelGesture();
+        long version = _editVersion;
+        if (!await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync() || RefuseWhileBusy())
+        {
+            return false;
+        }
+
+        if (version != _editVersion || IsInGesture)
+        {
+            Notify(NotificationSeverity.Warning, "Se conservó el proyecto actual",
+                "Hubo cambios mientras confirmabas el cambio de proyecto. Revisa el proyecto y vuelve a intentarlo.");
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Abre un <c>.rodaje</c>; sin ruta, se le pide a la persona.</summary>
     public Task<bool> OpenProjectAsync(string? path = null) => OpenProjectAsync(path, null);
 
     internal async Task<bool> OpenProjectAsync(string? path, Action<Project>? prepare)
     {
         VerifyAccess();
-        if (RefuseWhileBusy() || !await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync())
+        if (!await ConfirmProjectReplacementAsync())
         {
             return false;
         }
@@ -184,9 +209,15 @@ public sealed partial class EditorSession
     public async Task<bool> SaveAsAsync(string? path = null)
     {
         VerifyAccess();
+        Project project = Project;
         bool picked = path is null;
         path ??= await _dialogs.PickProjectSavePathAsync(SuggestedFileName);
         if (path is null)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(project, Project))
         {
             return false;
         }
