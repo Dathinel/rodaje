@@ -34,8 +34,11 @@ internal static class TrackOps
                 {
                     // Lo que se borra también era del título: los dos trozos siguen su animación entera.
                     generator.Edges.After += to - from;
-                    Tidy(generator.Edges, generator.Style, clip.Duration);
-                    Tidy(right.Generator!.Edges, generator.Style, right.Duration);
+                    if (generator.Template is null)
+                    {
+                        Tidy(generator.Edges, generator.Style, clip.Duration);
+                        Tidy(right.Generator!.Edges, generator.Style, right.Duration);
+                    }
                 }
 
                 AddClipSorted(track, right);

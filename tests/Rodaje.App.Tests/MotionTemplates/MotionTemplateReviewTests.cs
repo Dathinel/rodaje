@@ -18,6 +18,32 @@ public sealed class MotionTemplateReviewTests : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
+    [Fact]
+    public async Task Guardar_PlantillasSimultaneasConservaCadaContenido()
+    {
+        using var start = new Barrier(4);
+        string[] contents = [.. Enumerable.Range(0, 4).Select(i => new JsonObject
+        {
+            ["nombre"] = i, ["texto"] = new string('x', 1_000_000),
+        }.ToJsonString())];
+        Task<(string Path, string Reference)>[] writes = [.. contents.Select(json => Task.Factory.StartNew(() =>
+        {
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(30)));
+            return TemplateAuthoring.Save(_folder.Path, "Mi plantilla", json);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))];
+
+        (string Path, string Reference)[] saved = await Task.WhenAll(writes);
+
+        Assert.Equal(4, saved.Select(s => s.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        for (int i = 0; i < saved.Length; i++)
+        {
+            Assert.Equal(contents[i], File.ReadAllText(saved[i].Path));
+            Assert.Equal($"propios@0.0.0/{Path.GetFileNameWithoutExtension(saved[i].Path)}", saved[i].Reference);
+        }
+
+        Assert.Equal(4, Directory.GetFiles(_folder.Path).Length);
+    }
+
     private static MotionTemplateEntry Entry(string document, string reference = "rodaje-plantillas@1.0.0/barra") =>
         new(reference, "Rótulo inferior Barra", "", "Plantillas", PackageOrigin.Installed, ContentReaders.ReadTemplate(document), document);
 

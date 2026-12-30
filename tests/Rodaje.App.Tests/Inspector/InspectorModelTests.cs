@@ -90,6 +90,32 @@ public class AnimationPresetTests
     [Fact]
     public void CarpetaPropia_DentroDeLosDatosDeRodaje() =>
         Assert.Equal(Path.Combine(Rodaje.App.Services.AppDataPaths.Root, "complementos", "propios"), AnimationPreset.UserFolder);
+
+    [Fact]
+    public async Task Guardar_AnimacionesSimultaneasConservaCadaContenido()
+    {
+        using var dir = new TempDirectory();
+        using var start = new Barrier(4);
+        Task<string>[] writes = [.. Enumerable.Range(0, 4).Select(i => Task.Factory.StartNew(() =>
+        {
+            EffectInstance animation = Animated();
+            animation.Parameters["scale"].Keyframes = [.. Enumerable.Range(0, 5000).Select(k => new Keyframe(S(k), k + i))];
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(30)));
+            return AnimationPreset.Save(dir.Path, "Zoom", animation, 1920 + i, 1080);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))];
+
+        string[] paths = await Task.WhenAll(writes);
+
+        Assert.Equal(4, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        for (int i = 0; i < paths.Length; i++)
+        {
+            using JsonDocument saved = JsonDocument.Parse(File.ReadAllText(paths[i]));
+            Assert.Equal(1920 + i, saved.RootElement.GetProperty("reference").GetProperty("width").GetInt32());
+            Assert.Equal("propios." + Path.GetFileNameWithoutExtension(paths[i]), saved.RootElement.GetProperty("id").GetString());
+        }
+
+        Assert.Equal(4, Directory.GetFiles(dir.Path).Length);
+    }
 }
 
 public class ProxyJobListTests

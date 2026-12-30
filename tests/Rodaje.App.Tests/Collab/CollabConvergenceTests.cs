@@ -12,6 +12,51 @@ namespace Rodaje.App.Tests.Collab;
 /// <summary>Los siete defectos del lote «convergencia» de la revisión de la colaboración, cada uno como se producía antes de su arreglo.</summary>
 public sealed class CollabConvergenceTests
 {
+    [SalaFact]
+    public async Task Un_paso_propio_ya_incluido_al_converger_conserva_su_deshacer()
+    {
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica h = host;
+        await using Replica g = guest;
+        Project initial = guest.Live.Clone();
+        ConcurrentQueue<Ordenado> held = guest.Hold();
+        await guest.Edit(p => ClipOf(p, "c3").Enabled = false, "Apagar c3");
+        await CollabHarness.Until(() => held.Count == 1, "el primer paso retenido");
+        await guest.Edit(p => ClipOf(p, "c3").Enabled = true, "Encender c3");
+        await CollabHarness.Until(() => held.Count == 2, "el segundo paso retenido");
+        guest.Rejected(new Rechazo(held.First().Id, "conflicto", null));
+        await CollabHarness.Until(() => guest.Engine.Unsettled.Items.Count == 1, "el envío dudoso apartado");
+        await guest.Ui.Post(() => { });
+
+        // Un tercer cambio local choca con R; no sale mientras el registro no se puede escribir.
+        guest.Engine.SaveJournal = _ => false;
+        await guest.Edit(p => p.Sequences[0].Name = "Nombre local", "Renombrar local");
+        Project remote = initial.Clone();
+        remote.Sequences[0].Name = "Nombre remoto";
+        Patch change = PatchDiff.Create(SharedState.Capture(initial), SharedState.Capture(remote), new ElementVersions(),
+            new PatchHeader(Guid.NewGuid().ToString("N"), 0, host.Room.State.MyKey, "Renombrar remoto"))!;
+        using JsonDocument doc = JsonDocument.Parse(PatchWire.ToJson(change));
+
+        // R, p0 y p1 llegan juntos: el espejo confirma los tres antes de que la interfaz procese R.
+        await guest.Ui.Post(() =>
+        {
+            guest.Engine.Apply(new Ordenado(0, 1, Guid.NewGuid(), host.Room.State.MyKey, doc.RootElement.Clone()));
+            long seq = 2;
+            foreach (Ordenado ordered in held)
+            {
+                guest.Engine.Apply(ordered with { Seq = seq++ });
+            }
+        });
+        await guest.Ui.Post(() => { });
+
+        Assert.Empty(guest.Desyncs);
+        Assert.Equal("Nombre remoto", guest.Live.Sequences[0].Name);
+        Assert.True(ClipOf(guest.Live, "c3").Enabled);
+        Assert.Equal("Encender c3", guest.Engine.UndoDescription);
+        await guest.Ui.Post(() => Assert.True(guest.Engine.Undo()));
+        Assert.False(ClipOf(guest.Live, "c3").Enabled);
+    }
+
     private static Marker MarkerAt(string id, double seconds = 1) => new() { Id = id, Name = id, Time = Time.FromSeconds(seconds) };
 
     private static MediaRef Medium(string id) => new()

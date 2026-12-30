@@ -42,6 +42,14 @@ public sealed partial class EditorSession
 
         if (!_selection.SequenceEqual(chosen.Clips, StringComparer.Ordinal))
         {
+            // Si solo quedan clips de aquella selección (p. ej. tras deshacer), Supr tampoco los borra. Si hay otros
+            // (pegados, creados), la selección es nueva y Supr va a los clips.
+            if (_selection.Count > 0 && _selection.All(id => chosen.Clips.Contains(id, StringComparer.Ordinal)))
+            {
+                ClearSelection();
+                return true;
+            }
+
             _wordSelection = null;
             return false;
         }

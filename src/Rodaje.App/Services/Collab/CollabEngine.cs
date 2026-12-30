@@ -719,6 +719,12 @@ public sealed partial class CollabEngine : ICollabPayloadHandler, ICollabHistory
         {
             // Lo propio ya está en lo vivo: solo se confirma. Lo que no cupo al volver a lo confirmado entra ahora.
             Done(own);
+            if (own.Unprojected && seq <= _liveSeq)
+            {
+                // Una convergencia ya lo trajo del espejo: se anota en el historial sin volver a aplicarlo.
+                own.Unprojected = false;
+            }
+
             if (own.Unprojected && (_deferred.Count > 0 || _isBusy()))
             {
                 // shortcut: tras lo ajeno retenido por un gesto entra como ajeno, sin poder deshacerse; basta mientras sea tan raro.

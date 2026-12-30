@@ -467,6 +467,62 @@ public sealed class PersonalizationTests
     }
 
     [Fact]
+    public void Borrador_RenombrarConFalloDeEscrituraConservaElTemaOriginal()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Original"));
+        string original = File.ReadAllText(dir.File(Themes.FileName("Original")));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(store.Find("Original")!, "Nuevo");
+        string blocked = dir.File(Themes.FileName("Nuevo") + ".tmp");
+        Directory.CreateDirectory(blocked);
+
+        Exception? error = Record.Exception(() => draft.CommitThemes(store));
+        Assert.True(error is IOException or UnauthorizedAccessException, $"Se esperaba un fallo de escritura: {error}");
+
+        Assert.True(File.Exists(dir.File(Themes.FileName("Original"))));
+        Assert.Equal(original, File.ReadAllText(dir.File(Themes.FileName("Original"))));
+        var reloaded = new ThemeStore(dir.Path);
+        Assert.Empty(reloaded.Load());
+        Assert.NotNull(reloaded.Find("Original"));
+        Assert.Null(reloaded.Find("Nuevo"));
+        Directory.Delete(blocked);
+        draft.CommitThemes(store);
+        Assert.False(File.Exists(dir.File(Themes.FileName("Original"))));
+        Assert.Empty(reloaded.Load());
+        Assert.NotNull(reloaded.Find("Nuevo"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Borrador_ConservaUnNombreDeTemaReutilizado(bool rename)
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Original"));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        if (rename)
+        {
+            ThemeDefinition theme = store.Find("Original")!;
+            draft.RenameTheme(theme, "Nuevo");
+            draft.RenameTheme(theme, "Original");
+        }
+        else
+        {
+            draft.DeleteTheme(store, "Original");
+            store.Own.Add(Themes.Light.Copy("Original"));
+        }
+
+        draft.CommitThemes(store);
+
+        Assert.Empty(store.Load());
+        Assert.Equal("Original", Assert.Single(store.Own).Name);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Own[0].Color("BackgroundBrush"));
+    }
+
+    [Fact]
     public void FormatoDePreferencias_ElPrimerVideoNoLoPisa() => UiThread.Run(async () =>
     {
         var prober = new FakeProber().Video("a.mp4", 10, 640, 360, new Rational(25, 1));

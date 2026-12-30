@@ -13,6 +13,29 @@ public class SpeedCurveTests
 
     private static readonly SpeedPoint[] Three = [new(0, 100), new(5000, 300), new(10_000, 100)];
 
+    [Fact]
+    public void Arrastre_DelDeslizador_IdaYVueltaALaMedia_ConservaLaCurva() => UiThread.Run(async () =>
+    {
+        Harness h = await Harness.TwoClips();
+        Assert.True(h.Session.Execute(Edits.SetCurve(h.Session.SequenceId, h.Video.Id,
+            new SpeedCurve { Span = S(5), Points = [.. Three] }, h.Session.SpeedScope)));
+        string before = Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project);
+        Rational mean = h.Editor.Read(h.Video).Rate;
+        int steps = h.Session.History.Count;
+
+        h.Editor.BeginChange();
+        Assert.True(h.Editor.Change(new Rational(3, 1)));
+        Assert.True(h.Editor.Change(mean));
+        h.Editor.EndChange();
+
+        Assert.Equal(before, Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project));
+        Assert.Equal(steps + 1, h.Session.History.Count);
+        Assert.True(h.Session.Undo());
+        Assert.Equal(before, Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project));
+        Assert.True(h.Session.Redo());
+        Assert.Equal(before, Rodaje.Core.Serialization.ProjectSerializer.Serialize(h.Session.Project));
+    });
+
     private sealed class Harness
     {
         private Harness(EditorSession session)

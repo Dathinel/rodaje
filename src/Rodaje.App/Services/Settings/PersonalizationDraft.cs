@@ -95,19 +95,23 @@ public sealed class PersonalizationDraft
         _steps.Clear();
     }
 
-    /// <summary>Borra los archivos de los temas quitados o renombrados y escribe los propios que quedan (antes los borrados: un nombre puede volver).</summary>
+    /// <summary>Escribe los temas propios antes de borrar los quitados o renombrados, conservando los nombres que vuelven.</summary>
     public void CommitThemes(ThemeStore themes)
     {
         ArgumentNullException.ThrowIfNull(themes);
         ThemeDefinition[] keep = [.. themes.Own];
-        foreach (string name in _deletedThemes)
-        {
-            themes.Delete(name);
-        }
-
         foreach (ThemeDefinition theme in keep)
         {
             themes.Save(theme);
+        }
+
+        var saved = keep.Select(t => Themes.FileName(t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in _deletedThemes)
+        {
+            if (!saved.Contains(Themes.FileName(name)))
+            {
+                themes.Delete(name);
+            }
         }
 
         _deletedThemes.Clear();

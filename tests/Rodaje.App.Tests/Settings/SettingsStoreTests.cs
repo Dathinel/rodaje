@@ -196,6 +196,19 @@ public class SettingsStoreTests
         Assert.False(File.Exists(path + ".tmp"));
     }
 
+    [Fact]
+    public void EscrituraAtomica_SinReemplazoConservaElExistenteYBorraSuTemporal()
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File("x.json");
+        AppDataPaths.WriteAllTextAtomic(path, "original");
+
+        Assert.Throws<IOException>(() => AppDataPaths.WriteAllTextAtomic(path, "nuevo", overwrite: false));
+
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(dir.Path));
+    }
+
     [Theory]
     [InlineData("CapCut", ShortcutPreset.Agile)]
     [InlineData("Vegas", ShortcutPreset.Classic)]

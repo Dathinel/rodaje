@@ -55,6 +55,21 @@ public sealed class ProjectFilePathsTests : IDisposable
         Assert.Equal(Path.Combine(material, "toma ñ.mp4"), project.Media[0].Path);
         Assert.DoesNotContain("Material común", project.Media[1].Path, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AbrirYGuardarSinMapeoConservaLasReferenciasAbsolutasDeOtroSistema()
+    {
+        string foreign = OperatingSystem.IsWindows() ? "file:/Users/ana/look.cube" : "file:C:/Luts/look.cube";
+        Project project = WithLut(foreign);
+
+        ProjectFilePaths.MakeAbsolute(project, _root);
+
+        Assert.Equal(foreign, Lut(project));
+        Project saved = ProjectFilePaths.ForSaving(project, Path.Combine(_root, "copia"), _root);
+        Assert.Equal(foreign, Lut(saved));
+        Project notOpened = ProjectFilePaths.ForSaving(WithLut(foreign), Path.Combine(_root, "copia"), _root);
+        Assert.Equal(foreign, Lut(notOpened));
+    }
     [Fact]
     public void ElMapeoDeMediosRecuperaTambienLaLutLaMascaraYLaTransicion()
     {

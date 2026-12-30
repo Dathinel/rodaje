@@ -102,14 +102,21 @@ public static class AnimationPreset
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         string slug = Slug(name);
         string path = Path.Combine(folder, slug + FileExtension);
-        for (int n = 2; File.Exists(path); n++)
+        for (int n = 2; ; n++)
         {
+            string id = "propios." + Path.GetFileNameWithoutExtension(path);
+            try
+            {
+                AppDataPaths.WriteAllTextAtomic(path, ToJson(id, name, transform, referenceWidth, referenceHeight), overwrite: false);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Otra instancia pudo guardar el mismo nombre mientras se escribía el temporal.
+            }
+
             path = Path.Combine(folder, $"{slug}-{n.ToString(CultureInfo.InvariantCulture)}{FileExtension}");
         }
-
-        string id = "propios." + Path.GetFileNameWithoutExtension(path);
-        AppDataPaths.WriteAllTextAtomic(path, ToJson(id, name, transform, referenceWidth, referenceHeight));
-        return path;
     }
 
     /// <summary>Nombre de archivo e identificador: minúsculas sin tildes, con guiones.</summary>

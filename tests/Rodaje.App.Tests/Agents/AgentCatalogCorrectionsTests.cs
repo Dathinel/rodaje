@@ -16,6 +16,32 @@ namespace Rodaje.App.Tests.Agents;
 public sealed class AgentCatalogCorrectionsTests
 {
     [Fact]
+    public void Guardar_CopiaConRutaNoAutorizadaNoModificaParcialmenteElProyecto() => UiThread.Run(async () =>
+    {
+        using var h = new Harness(populated: true);
+        string folder = System.IO.Directory.CreateDirectory(h.Directory.File("autorizada")).FullName;
+        MediaRef allowed = h.Session.Project.Media[0];
+        allowed.Path = Path.Combine(folder, "sub", "..", "medio.mp4");
+        MediaRef outside = allowed.Clone();
+        outside.Id = "fuera";
+        outside.Path = h.MediaPath;
+        h.Session.Project.Media.Add(outside);
+        string before = ProjectSerializer.Serialize(h.Session.Project);
+        ICommand[] undo = [.. h.Session.History.UndoCommands];
+        bool dirty = h.Session.IsDirty;
+        string copy = Path.Combine(folder, "copia.rodaje");
+
+        AgentException error = await Assert.ThrowsAsync<AgentException>(() => h.Dispatcher(new AgentPaths([folder]))
+            .ExecuteAsync("proyecto.guardar", Args(new JsonObject { ["ruta"] = copy }.ToJsonString())));
+
+        Assert.Equal(AgentErrorCodes.OutsideFolder, error.Code);
+        Assert.False(File.Exists(copy));
+        Assert.Equal(before, ProjectSerializer.Serialize(h.Session.Project));
+        Assert.Equal(undo, h.Session.History.UndoCommands);
+        Assert.Equal(dirty, h.Session.IsDirty);
+    });
+
+    [Fact]
     public void Transicion_SoloDuracion_ConservaTipoCurvaYAlineacion() => UiThread.Run(async () =>
     {
         using var h = new Harness(populated: true);

@@ -48,6 +48,7 @@ public sealed class RoomService : IAsyncDisposable
     private readonly Action<Action> _post;
     private readonly Func<DateTimeOffset> _now;
     private readonly Lock _gate = new();
+    private readonly Lock _events = new();
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private CancellationTokenSource? _openings;
     private bool _disposed;
@@ -246,6 +247,7 @@ public sealed class RoomService : IAsyncDisposable
         try
         {
             Dathinel.Sala.Sala? sala;
+            lock (_events)
             lock (_gate)
             {
                 sala = _sala;
@@ -297,6 +299,7 @@ public sealed class RoomService : IAsyncDisposable
     public async Task EndWithAsync(string text)
     {
         Dathinel.Sala.Sala? sala;
+        lock (_events)
         lock (_gate)
         {
             sala = _sala;
@@ -547,6 +550,7 @@ public sealed class RoomService : IAsyncDisposable
     private void Subscribe(Dathinel.Sala.Sala s)
     {
         Interlocked.Exchange(ref _superseding, 0);
+        lock (_events)
         lock (_gate)
         {
             _sala = s;
@@ -674,17 +678,22 @@ public sealed class RoomService : IAsyncDisposable
     /// <summary>Todo lo que llega de Sala pasa por aquí: ignora una sala ya cerrada y no deja salir ninguna excepción.</summary>
     private void OnSala(Dathinel.Sala.Sala s, Action action)
     {
-        lock (_gate)
-        {
-            if (!ReferenceEquals(s, _sala))
-            {
-                return;
-            }
-        }
-
         try
         {
-            action();
+            lock (_events)
+            {
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(s, _sala))
+                    {
+                        return;
+                    }
+                }
+
+                // El cierre no puede cambiar de sala entre la comprobación y la entrega de una orden.
+                // No se retiene _gate: el motor también consulta el estado bajo su propio candado.
+                action();
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -700,6 +709,7 @@ public sealed class RoomService : IAsyncDisposable
 
     private async Task EndAsync(Dathinel.Sala.Sala s, string text)
     {
+        lock (_events)
         lock (_gate)
         {
             if (!ReferenceEquals(s, _sala))
@@ -910,6 +920,7 @@ public sealed class RoomService : IAsyncDisposable
     private async Task CloseAfterFailureAsync()
     {
         Dathinel.Sala.Sala? sala;
+        lock (_events)
         lock (_gate)
         {
             sala = _sala;

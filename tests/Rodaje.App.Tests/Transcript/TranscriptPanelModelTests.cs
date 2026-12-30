@@ -136,6 +136,25 @@ public sealed class TranscriptPanelModelTests
     });
 
     [Fact]
+    public void DeleteAfterUndoingASplitDoesNotDeleteTheSurvivingWordClip() => UiThread.Run(() =>
+    {
+        (EditorSession session, TranscriptPanelModel model) = SessionWithWordsSelected();
+        Assert.True(session.Execute(Edits.SplitAllTracks(session.SequenceId, S(3))));
+        Assert.True(session.RebuildTranscript(model));
+        model.SelectWord(1);
+        model.SelectWord(4, extend: true);
+        session.SelectTranscriptWords(model);
+        Assert.Equal(2, session.SelectedClipIds.Count);
+        Assert.True(session.Undo());
+        Assert.Single(session.SelectedClipIds);
+
+        Assert.False(session.DeleteSelection());
+
+        Assert.Single(session.Sequence.AudioTracks[0].Clips);
+        Assert.Equal(S(6), session.Sequence.Duration);
+    });
+
+    [Fact]
     public void DeleteAfterClosingThePanelRemovesTheClip() => UiThread.Run(() =>
     {
         (EditorSession session, _) = SessionWithWordsSelected();

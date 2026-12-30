@@ -359,8 +359,9 @@ public static class EffectEdits
             EnsureInside(host, key.Time);
         }
 
-        HashSet<Time> replacing = pasted.Select(key => key.Time).ToHashSet();
-        List<Keyframe> merged = parameter.Keyframes.Where(key => !replacing.Contains(key.Time)).Concat(pasted)
+        Time first = pasted[0].Time;
+        Time last = pasted[^1].Time;
+        List<Keyframe> merged = parameter.Keyframes.Where(key => key.Time < first || key.Time > last).Concat(pasted)
             .OrderBy(key => key.Time)
             .Select(key => key with { Value = Limit(effect, name, key.Value), Ease = key.Ease?.Clamped() })
             .ToList();

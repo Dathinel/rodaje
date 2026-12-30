@@ -197,7 +197,7 @@ public sealed partial class SpeedEditor
         // Cada paso parte del estado del inicio del gesto: encadenarlos llevaría el final al cuadro una y otra vez y el
         // material iría variando. Volver a la velocidad de partida es dejar el clip como estaba, salvo con varios clips de
         // velocidades distintas: ahí la del primero es un cambio para los demás.
-        ICommand? step = drag.StartState is { HasCurve: false } start && start.Rate == rate && !drag.Mixed
+        ICommand? step = drag.StartState.Rate == rate && !drag.Mixed
             ? null
             : Commands.SetSpeed(Session.SequenceId, drag.ClipIds, rate, Session.SpeedScope);
 

@@ -25,6 +25,30 @@ public sealed class TemplateEditsTests
     private static Clip Find(Project project, string id) => project.Sequences[0].FindClip(id)!.Value.Clip;
 
     [Fact]
+    public void ClearRange_ConservaLosBordesOriginalesDeLosDosTrozosDeUnaPlantilla()
+    {
+        (Project project, string id) = WithTemplate();
+        string before = ProjectSerializer.Serialize(project);
+        var stack = new UndoStack(project);
+
+        stack.Execute(new SequenceEditCommand("Vaciar tramo", Seq,
+            ctx => TrackOps.ClearRange(ctx, ctx.Sequence.VideoTracks[1], Sec(41), Sec(44)), new SequentialIds("corte")));
+
+        Clip[] pieces = [.. project.Sequences[0].VideoTracks[1].Clips.Where(c => c.Generator?.Template is not null).OrderBy(c => c.Start)];
+        Assert.Equal(2, pieces.Length);
+        Assert.Equal((Sec(0), Sec(4)), (pieces[0].Generator!.Edges.Before, pieces[0].Generator!.Edges.After));
+        Assert.Equal((Sec(4), Sec(0)), (pieces[1].Generator!.Edges.Before, pieces[1].Generator!.Edges.After));
+        Assert.All(pieces, c => { Assert.True(c.Generator!.Edges.In); Assert.True(c.Generator.Edges.Out); });
+        Assert.Empty(ModelValidator.Validate(project));
+        string after = ProjectSerializer.Serialize(project);
+        Assert.True(stack.Undo());
+        Assert.Equal(before, ProjectSerializer.Serialize(project));
+        Assert.True(stack.Redo());
+        Assert.Equal(after, ProjectSerializer.Serialize(project));
+        Assert.Equal(id, pieces[0].Id);
+    }
+
+    [Fact]
     public void Insert_save_and_open_give_the_same_project()
     {
         (Project project, string id) = WithTemplate();
