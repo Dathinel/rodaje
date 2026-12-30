@@ -322,14 +322,18 @@ public static class TitleEdits
             }
         }
 
-        samples.Add(Time.Max(first, origin));
-        samples.Add(Time.Min(last, end));
         samples.RemoveWhere(t => t < first || t > last || t < origin || t > end);
+
+        // Las curvas están en el tiempo del estilo; si se encogieron, se recorren más rápido.
+        Time Local(Time at)
+        {
+            long position = (at - origin).Ticks;
+            return Time.FromTicks(stretch < 1 ? (long)Math.Round(position / stretch) : position);
+        }
+
         double[] ValuesAt(Time at)
         {
-            // Las curvas están en el tiempo del estilo; si se encogieron, se recorren más rápido.
-            long position = (at - origin).Ticks;
-            var local = Time.FromTicks(stretch < 1 ? (long)Math.Round(position / stretch) : position);
+            var local = Local(at);
             double[] baseline = new double[Motion.Length];
             double[] delta = new double[Motion.Length];
             for (int i = 0; i < Motion.Length; i++)
@@ -355,28 +359,45 @@ public static class TitleEdits
         double[][] valuesAt = [.. times.Select(ValuesAt)];
         for (int i = 0; i < Motion.Length; i++)
         {
-            var baked = new List<Keyframe>();
-            for (int j = 0; j + 1 < times.Length; j++)
-            {
-                Refine(times[j], valuesAt[j][i], times[j + 1], valuesAt[j + 1][i], 0);
-            }
-            if (times.Length > 0)
-            {
-                Time at = times[^1];
-                var local = Time.FromTicks((long)Math.Round((at - origin).Ticks / stretch));
-                Keyframe? source = curves[i]?.Keyframes.FindLast(k => k.Time <= local)
-                    ?? original.GetValueOrDefault(Motion[i])?.Keyframes.FindLast(k => k.Time <= at);
-                baked.Add(new Keyframe(at, valuesAt[^1][i], source?.Interpolation ?? Interpolation.Linear) { Ease = source?.Ease });
-            }
             double neutral = BuiltInEffects.TransformParameters.DefaultValue(Motion[i]);
-            if (!baked.Exists(k => Math.Abs(k.Value - (original.GetValueOrDefault(Motion[i])?.Evaluate(k.Time) ?? neutral)) > 1e-9))
+            Parameter? before = original.GetValueOrDefault(Motion[i]);
+            if (!times.Where((at, j) => Math.Abs(valuesAt[j][i] - (before?.Evaluate(at) ?? neutral)) > 1e-9).Any())
             {
                 continue;
             }
 
+            var baked = new List<Keyframe>();
+            for (int j = 0; j < times.Length; j++)
+            {
+                Time at = times[j];
+                Time local = Local(at);
+                // La posición compuesta sale de las curvas x e y: manda la del propio eje si la hay.
+                Parameter? title = i < 2 ? curves[i] ?? curves[1 - i] : curves[i];
+                Keyframe? own = title?.Keyframes.FindLast(k => k.Time <= local);
+                // Pasada la última clave del estilo su aporte ya no cambia: manda la curva que tenía el clip.
+                Keyframe? source = own is not null && title!.Keyframes[^1].Time > local
+                    ? own
+                    : before?.Keyframes.FindLast(k => k.Time <= at) ?? own;
+
+                // El giro y la escala animados curvan la trayectoria: una sola recta entre claves no la sigue.
+                if (i < 2 && j + 1 < times.Length && source?.Interpolation != Interpolation.Hold
+                    && (valuesAt[j][2] != valuesAt[j + 1][2] || valuesAt[j][3] != valuesAt[j + 1][3]))
+                {
+                    var path = new List<Keyframe>();
+                    Follow(at, valuesAt[j][i], times[j + 1], valuesAt[j + 1][i], path);
+                    if (path.Count > 1)
+                    {
+                        baked.AddRange(path);
+                        continue;
+                    }
+                }
+
+                baked.Add(new Keyframe(at, valuesAt[j][i], source?.Interpolation ?? Interpolation.Linear) { Ease = source?.Ease });
+            }
+
             if (!transform.Parameters.TryGetValue(Motion[i], out Parameter? parameter))
             {
-                parameter = new Parameter { Value = BuiltInEffects.TransformParameters.DefaultValue(Motion[i]) };
+                parameter = new Parameter { Value = neutral };
                 transform.Parameters[Motion[i]] = parameter;
             }
 
@@ -385,42 +406,22 @@ public static class TitleEdits
                 Upsert(parameter, key);
             }
 
-            void Refine(Time a, double va, Time b, double vb, int depth)
+            // Parte el tramo hasta que las rectas sigan la trayectoria, sin bajar de 1/60 s.
+            void Follow(Time a, double va, Time b, double vb, List<Keyframe> path)
             {
                 long ticks = (b - a).Ticks;
-                double tolerance = i == 2 || i == 4 ? 1e-6 : 0.001;
-                var local = Time.FromTicks((long)Math.Round((a - origin).Ticks / stretch));
-                // Conserva la curva de partida cuando representa la composición; giro y productos pueden necesitar más puntos.
-                IEnumerable<Keyframe> candidates = new[] { new Keyframe(a, va), new Keyframe(a, va, Interpolation.Hold) }
-                    .Concat(original.Values.Select(p => p.Keyframes.FindLast(k => k.Time <= a)).OfType<Keyframe>())
-                    .Concat(curves.Select(p => p?.Keyframes.FindLast(k => k.Time <= local)).OfType<Keyframe>());
-                foreach (Keyframe candidate in candidates)
+                bool straight = ((double[])[0.25, 0.5, 0.75]).All(f =>
+                    Math.Abs(va + ((vb - va) * f) - ValuesAt(a + Time.FromTicks((long)(ticks * f)))[i]) <= 0.005);
+                if (straight || ticks <= Time.FromSeconds(1.0 / 60).Ticks)
                 {
-                    bool fits = true;
-                    foreach (double fraction in (double[])[0.125, 0.25, 0.5, 0.75, 0.875])
-                    {
-                        Time at = a + Time.FromTicks((long)(ticks * fraction));
-                        double t = ticks == 0 ? 0 : (double)(at - a).Ticks / ticks;
-                        double interpolated = va + ((vb - va) * KeyframeMath.Ease(candidate.Interpolation, candidate.Ease, t));
-                        if (Math.Abs(interpolated - ValuesAt(at)[i]) > tolerance) { fits = false; break; }
-                    }
-                    if (fits)
-                    {
-                        baked.Add(new Keyframe(a, va, candidate.Interpolation) { Ease = candidate.Ease });
-                        return;
-                    }
-                }
-
-                // shortcut: la composición no lineal se aproxima hasta 16 niveles; usar curvas paramétricas si se exige identidad matemática exacta.
-                if (depth == 16 || ticks <= 1)
-                {
-                    baked.Add(new Keyframe(a, va));
+                    path.Add(new Keyframe(a, va));
                     return;
                 }
+
                 Time middle = a + Time.FromTicks(ticks / 2);
                 double vm = ValuesAt(middle)[i];
-                Refine(a, va, middle, vm, depth + 1);
-                Refine(middle, vm, b, vb, depth + 1);
+                Follow(a, va, middle, vm, path);
+                Follow(middle, vm, b, vb, path);
             }
         }
     }
