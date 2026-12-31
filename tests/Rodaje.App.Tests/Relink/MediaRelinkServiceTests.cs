@@ -227,4 +227,29 @@ public class MediaRelinkServiceTests
         var sinId = new MediaRef { Id = "***", Path = Path.Combine("medios", "m4") };
         Assert.True(MediaPlaceholders.IsPlaceholder(sinId));
     }
+    [Fact]
+    public void No_devuelve_medios_quitados_mientras_comprobaba_el_disco() => UiThread.Run(async () =>
+    {
+        var project = new Project { Media = [new MediaRef { Id = "m", Path = "ausente.mp4" }] };
+        using var checkedDisk = new ManualResetEventSlim();
+        var service = new MediaRelinkService(new FakeProber(), exists: _ => { checkedDisk.Set(); return false; });
+        Task<IReadOnlyList<MediaRef>> finding = service.FindMissingAsync(project);
+        Assert.True(checkedDisk.Wait(TimeSpan.FromSeconds(10)));
+        _ = SpinWait.SpinUntil(() => finding.IsCompleted, TimeSpan.FromMilliseconds(200));
+        project.Media.Clear();
+        Assert.Empty(await finding);
+    });
+
+    [Fact]
+    public void Comprobar_el_disco_no_enumera_el_proyecto_vivo() => UiThread.Run(async () =>
+    {
+        var project = new Project { Media = [new MediaRef { Id = "m", Path = "ausente.mp4" }] };
+        var service = new MediaRelinkService(new FakeProber(), exists: _ =>
+        {
+            project.Media.Add(new MediaRef { Id = "nuevo", Path = "nuevo.mp4" });
+            return false;
+        });
+        IReadOnlyList<MediaRef> missing = await service.FindMissingAsync(project);
+        Assert.Equal("m", Assert.Single(missing).Id);
+    });
 }

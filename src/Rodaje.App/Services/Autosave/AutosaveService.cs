@@ -159,7 +159,14 @@ public sealed partial class AutosaveService : IDisposable
         DateTime saved = newest.Latest.SavedAt.ToLocalTime().DateTime;
         string when = saved.ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
         string more = found.Count > 1 ? $" Hay {found.Count - 1} copia(s) más antiguas; se ofrecerán la próxima vez." : "";
-        var recover = new NotificationAction("Recuperar", () => UiTask.Run(RecoverAsync(newest)));
+        var recover = new NotificationAction("Recuperar", () =>
+        {
+            // El aviso puede conservar el botón después de guardar o descartar esta oferta.
+            if (_offered.Contains(newest))
+            {
+                UiTask.Run(RecoverAsync(newest));
+            }
+        });
         _recoveryAction = recover;
         _session.Notify(NotificationSeverity.Warning, "Rodaje se cerró de forma inesperada",
             $"Hay una copia de «{newest.ProjectName}» del {when} con cambios sin guardar.{more}", recover, also);
@@ -386,7 +393,13 @@ public sealed partial class AutosaveService : IDisposable
         for (int i = 1; i < 1000; i++)
         {
             string suffix = i == 1 ? " (recuperado)" : $" (recuperado {i})";
-            string candidate = Path.Combine(folder, WindowsFileNames.AvoidReserved(baseName + suffix + ProjectSerializer.FileExtension));
+            string fileName = WindowsFileNames.AvoidReserved(baseName + suffix + ProjectSerializer.FileExtension);
+            if (fileName.Length > 255)
+            {
+                return null;
+            }
+
+            string candidate = Path.Combine(folder, fileName);
             // Path.Exists y no File.Exists: una carpeta con ese nombre también impide guardar ahí, y elegirla hacía que
             // «Recuperar» fallara siempre.
             if (!Path.Exists(candidate))
@@ -450,7 +463,7 @@ public sealed partial class AutosaveService : IDisposable
                     $"El proyecto tiene un valor que no se puede escribir: {ex.Message} No se harán copias hasta que se corrija.");
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
         {
             if (!_failureNotified)
             {
@@ -520,6 +533,11 @@ public sealed partial class AutosaveService : IDisposable
         _schedule.NoteCaughtUp(Now);
         LastCopyAt = null;
         _wasDirty = _session.IsDirty;
+        if (_wasDirty)
+        {
+            _schedule.NoteEdit(Now);
+        }
+
         string name = _session.ProjectName;
         string? path = _session.FilePath;
         EnqueueQuiet(store => store.Clear(name, path));

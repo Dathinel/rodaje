@@ -92,9 +92,9 @@ public static partial class TranscriptEdits
 
                         GeneratorWord word = all[i].Clone();
                         Time at = from + (word.Start - clip.SourceIn);
-                        Time length = word.End - word.Start;
+                        Time end = from + (word.End - clip.SourceIn);
                         word.Start = Time.Max(Time.Zero, clip.SourceIn + (Map(at) - newStart));
-                        word.End = word.Start + length;
+                        word.End = Time.Max(word.Start, clip.SourceIn + (Map(end) - newStart));
                         kept.Add(word);
                         keptTokens.Add(tokens[i]);
                     }

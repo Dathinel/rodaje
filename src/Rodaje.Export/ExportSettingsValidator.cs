@@ -104,7 +104,9 @@ public static class ExportSettingsValidator
         }
 
         if (v.Width <= 0 || v.Height <= 0 || v.Width > ExportVideoFormat.MaxDimension || v.Height > ExportVideoFormat.MaxDimension
-            || v.Crop is { Width: <= 0 } or { Height: <= 0 } or { X: < 0 } or { Y: < 0 } || v.Gop.KeyframeSeconds <= 0 || v.Gop.Length <= 0)
+            || v.Crop is { Width: <= 0 } or { Height: <= 0 } or { X: < 0 } or { Y: < 0 }
+            || (v.Gop.KeyframeSeconds is { } keyframe && (!double.IsFinite(keyframe) || keyframe <= 0))
+            || v.Gop.Length <= 0 || v.Gop.BFrames < 0 || v.Gop.References < 0)
         {
             problems.Add(new(ExportProblemCode.InvalidValue, "El tamaño, el recorte o el GOP tienen un valor imposible."));
         }
@@ -188,7 +190,7 @@ public static class ExportSettingsValidator
 
     private static void CheckAudioDetails(AudioExportSettings a, EncoderSpec encoder, List<ExportProblem> problems)
     {
-        if (encoder.SampleRates.Count > 0 && !encoder.SampleRates.Contains(a.SampleRate))
+        if (a.SampleRate is < 8000 or > 192000 || encoder.SampleRates.Count > 0 && !encoder.SampleRates.Contains(a.SampleRate))
         {
             problems.Add(new(ExportProblemCode.SampleRateNotSupported, string.Create(CultureInfo.InvariantCulture,
                 $"{encoder.Id} no admite {a.SampleRate} Hz.")));
@@ -200,7 +202,9 @@ public static class ExportSettingsValidator
                 $"{encoder.Id} no admite {a.Channels} canales.")));
         }
 
-        if (a.Loudness is { } loudness && (loudness.Lufs is < -70 or > 0 || loudness.MaxTruePeakDbtp is < -20 or > 0))
+        if (a.Loudness is { } loudness
+            && (!double.IsFinite(loudness.Lufs) || !double.IsFinite(loudness.MaxTruePeakDbtp)
+                || loudness.Lufs is < -70 or > 0 || loudness.MaxTruePeakDbtp is < -20 or > 0))
         {
             problems.Add(new(ExportProblemCode.InvalidValue, "El objetivo de sonoridad está fuera de −70…0 LUFS o el pico fuera de −20…0 dBTP."));
         }

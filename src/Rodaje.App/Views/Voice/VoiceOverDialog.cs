@@ -98,7 +98,15 @@ internal static class VoiceOverDialog
         {
             IAudioCapture capture = await Task.Run(() => AudioCapture.Open(deviceId));
             deviceName = capture.DeviceName;
-            recorder = new VoiceOverRecorder(capture, path, start, qpc => services.Player.HeardPositionAt(qpc, start));
+            try
+            {
+                recorder = new VoiceOverRecorder(capture, path, start, qpc => services.Player.HeardPositionAt(qpc, start));
+            }
+            catch
+            {
+                capture.Dispose();
+                throw;
+            }
         }
         catch (Exception ex) when (ex is AudioDeviceUnavailableException or IOException or UnauthorizedAccessException)
         {

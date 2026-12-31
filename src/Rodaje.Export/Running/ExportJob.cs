@@ -229,7 +229,7 @@ public sealed class ExportJob : IDisposable
 #pragma warning restore CA1031
         {
             ExportException error = ExportErrors.Map(ex, _frame >= 0 ? _frame : null);
-            bool canceled = token.IsCancellationRequested || error.Code == ExportErrorCode.Canceled;
+            bool canceled = error.Code == ExportErrorCode.Canceled;
             if (!canceled)
             {
                 Volatile.Write(ref _failure, error);

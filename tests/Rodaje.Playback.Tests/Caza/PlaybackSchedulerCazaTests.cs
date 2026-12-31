@@ -205,6 +205,26 @@ public class PlaybackSchedulerCazaTests
         Assert.Equal(0, h.Scheduler.Stats.DecodeErrors);
     }
 
+    // «Lo que llegue de una época vieja se guarda pero no cuenta»: tampoco un fallo.
+    [Fact]
+    public void Seek_UnFalloDeUnaEpocaViejaNoCuentaNiAvisa()
+    {
+        using var h = new PlaybackHarness(Clip25);
+        h.Source.Latency = _ => Ms(10);
+        h.Source.HonorCancellation = false;
+        h.Source.Override = i => i == 200
+            ? throw new InvalidOperationException("fallo viejo")
+            : Frames.Make(i, Rational.Fps25, h.Payloads);
+
+        h.Scheduler.SeekToFrame(200);
+        h.Scheduler.SeekToFrame(100);
+        FramePresentation p = h.SettleAndTick();
+
+        Assert.Equal(100, p.Frame!.Index);
+        Assert.Empty(h.Failures);
+        Assert.Equal(0, h.Scheduler.Stats.DecodeErrors);
+    }
+
     // «Si el decodificador devuelve un índice distinto del pedido, se descarta y cuenta como error: el seek es exacto al cuadro o no es.»
     [Fact]
     public void Seek_IndiceDistintoDelPedido_SeDescartaYCuentaComoError()

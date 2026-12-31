@@ -495,6 +495,105 @@ public sealed class SpeedEditsTests
     }
 
     [Fact]
+    public void SetReverse_keeps_and_mirrors_a_bezier_ease()
+    {
+        var f = new TrimFixture().Add("v1", "c", "m1", 10, 50, 0);
+        var ease = new BezierEase(0, 1, 0, 1);
+        f.Clip("c").Effects.Add(new EffectInstance
+        {
+            Id = "fx",
+            Type = BuiltInEffects.Transform,
+            Parameters =
+            {
+                ["opacity"] = new Parameter
+                {
+                    Keyframes =
+                    [
+                        new(F(10), 0, Interpolation.Bezier) { Ease = ease },
+                        new(F(50), 1),
+                    ],
+                },
+            },
+        });
+        Clip clip = f.Clip("c");
+        Parameter opacity = clip.Effects[0].Parameters["opacity"];
+        double before = opacity.Evaluate(clip.ToEffectTime(F(20)));
+        string original = ProjectSerializer.Serialize(f.Project);
+
+        TimelineEdits.SetReverse(f.Ctx, "c", true);
+        f.AssertValid();
+
+        Clip reversed = f.Clip("c");
+        Parameter after = reversed.Effects[0].Parameters["opacity"];
+        Assert.Equal(Interpolation.Bezier, after.Keyframes[0].Interpolation);
+        Assert.Equal(new BezierEase(1, 0, 1, 0), after.Keyframes[0].Ease);
+        Assert.Equal(before, after.Evaluate(reversed.ToEffectTime(F(20))), 3);
+
+        TimelineEdits.SetReverse(f.Ctx, "c", false);
+        Assert.Equal(original, ProjectSerializer.Serialize(f.Project));
+    }
+
+    [Fact]
+    public void SetReverse_swaps_and_keeps_the_spatial_tangents()
+    {
+        var f = new TrimFixture().Add("v1", "c", "m1", 10, 50, 0);
+        f.Clip("c").Effects.Add(new EffectInstance
+        {
+            Id = "fx",
+            Type = BuiltInEffects.Transform,
+            Parameters =
+            {
+                [BuiltInEffects.TransformParameters.X] = new Parameter
+                {
+                    Keyframes =
+                    [
+                        new(F(10), 0) { SpatialOut = 100 },
+                        new(F(50), 400) { SpatialIn = -50 },
+                    ],
+                },
+                [BuiltInEffects.TransformParameters.Y] = new Parameter
+                {
+                    Keyframes =
+                    [
+                        new(F(10), 0) { SpatialOut = 50 },
+                        new(F(50), 200) { SpatialIn = 20 },
+                    ],
+                },
+            },
+        });
+        Clip clip = f.Clip("c");
+        Parameter x = clip.Effects[0].Parameters[BuiltInEffects.TransformParameters.X];
+        Parameter y = clip.Effects[0].Parameters[BuiltInEffects.TransformParameters.Y];
+        Assert.True(MotionPath.TryEvaluate(x, y, clip.ToEffectTime(F(20)), out double beforeX, out double beforeY));
+        string original = ProjectSerializer.Serialize(f.Project);
+
+        TimelineEdits.SetReverse(f.Ctx, "c", true);
+        f.AssertValid();
+
+        Clip reversed = f.Clip("c");
+        Parameter rx = reversed.Effects[0].Parameters[BuiltInEffects.TransformParameters.X];
+        Parameter ry = reversed.Effects[0].Parameters[BuiltInEffects.TransformParameters.Y];
+        Assert.Equal(new[] { F(10), F(50) }, rx.Keyframes.Select(k => k.Time));
+        Assert.Equal(new[] { 400.0, 0.0 }, rx.Keyframes.Select(k => k.Value));
+        Assert.Equal(new[] { 200.0, 0.0 }, ry.Keyframes.Select(k => k.Value));
+        Assert.Null(rx.Keyframes[0].SpatialIn);
+        Assert.Equal(-50.0, rx.Keyframes[0].SpatialOut!.Value);
+        Assert.Equal(100.0, rx.Keyframes[1].SpatialIn!.Value);
+        Assert.Null(rx.Keyframes[1].SpatialOut);
+        Assert.Null(ry.Keyframes[0].SpatialIn);
+        Assert.Equal(20.0, ry.Keyframes[0].SpatialOut!.Value);
+        Assert.Equal(50.0, ry.Keyframes[1].SpatialIn!.Value);
+        Assert.Null(ry.Keyframes[1].SpatialOut);
+        Assert.True(MotionPath.TryEvaluate(rx, ry, reversed.ToEffectTime(F(20)), out double afterX, out double afterY));
+        Assert.Equal(beforeX, afterX, 3);
+        Assert.Equal(beforeY, afterY, 3);
+
+        TimelineEdits.SetReverse(f.Ctx, "c", false);
+        f.AssertValid();
+        Assert.Equal(original, ProjectSerializer.Serialize(f.Project));
+    }
+
+    [Fact]
     public void SetPreservePitch_changes_only_clips_with_speed()
     {
         var f = new TrimFixture().Add("v1", "c", "m1", 0, 20, 0).Add("v1", "d", "m1", 0, 20, 30);

@@ -72,4 +72,17 @@ public class TransitionEditorTests
         Assert.Empty(session.MainTrack!.Transitions);
         Assert.False(editor.Remove(id));
     });
+    [Theory]
+    [InlineData(1e308)]
+    [InlineData(-1e308)]
+    [InlineData(99999999999)]
+    public void Duracion_que_desborda_no_cambia_la_transicion(double seconds) => UiThread.Run(async () =>
+    {
+        (EditorSession session, TransitionEditor editor, string id) = await WithTransition();
+        Time before = editor.Find(id)!.Transition.Duration;
+        int steps = session.History.Count;
+        Assert.False(editor.SetDuration(id, seconds));
+        Assert.Equal(before, editor.Find(id)!.Transition.Duration);
+        Assert.Equal(steps, session.History.Count);
+    });
 }

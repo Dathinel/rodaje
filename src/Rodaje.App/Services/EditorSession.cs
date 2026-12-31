@@ -884,8 +884,14 @@ public sealed partial class EditorSession : ObservableObject
     internal void RefreshCollabHistory()
     {
         VerifyAccess();
-        RaiseHistoryProperties();
-        RaiseEach(HistoryChanged, handler => ((EventHandler)handler)(this, EventArgs.Empty));
+        try
+        {
+            RaiseHistoryProperties();
+        }
+        finally
+        {
+            RaiseEach(HistoryChanged, handler => ((EventHandler)handler)(this, EventArgs.Empty));
+        }
     }
 
     private void RaiseHistoryProperties()
@@ -904,7 +910,15 @@ public sealed partial class EditorSession : ObservableObject
     {
         if (_busy++ == 0)
         {
-            OnPropertyChanged(nameof(IsBusy));
+            try
+            {
+                OnPropertyChanged(nameof(IsBusy));
+            }
+            catch
+            {
+                _busy--;
+                throw;
+            }
         }
     }
 

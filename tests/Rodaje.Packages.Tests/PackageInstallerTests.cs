@@ -258,6 +258,22 @@ public sealed class PackageInstallerTests : IDisposable
         Assert.Equal(["rodaje-transiciones"], Directory.GetDirectories(_locations.Packages).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refused_install_does_not_close_the_running_module(bool downgrade)
+    {
+        _installer.Install(Samples.ValidPackage(_folder.Combine("actual.paquete"), version: "2.0.0"));
+        string archive = Samples.ValidPackage(_folder.Combine("rechazado.paquete"), version: downgrade ? "1.0.0" : "2.0.0");
+        bool closed = false;
+
+        Assert.ThrowsAny<PackageInstallException>(() => _installer.Install(archive, allowReplace: downgrade,
+            beforeCommit: _ => closed = true));
+
+        Assert.False(closed);
+        Assert.Equal("2.0.0", InstalledVersion());
+    }
+
     [Fact]
     public void Another_process_holding_the_operation_lock_makes_every_change_wait()
     {
@@ -346,6 +362,46 @@ public sealed class PackageInstallerTests : IDisposable
     {
         string archive = Samples.ValidPackage(_folder.Combine($"v{version}.paquete"), version: version);
         return _installer.Install(archive).Package.Directory;
+    }
+
+    [Fact]
+    public void Desinstalar_elimina_los_respaldos_que_podrian_resucitar_el_paquete()
+    {
+        string target = InstallVersion("1.0.0");
+        string aside = Path.Combine(_locations.Packages, ".anterior-0123456789ab-rodaje-transiciones");
+        Directory.Move(target, aside);
+        InstallVersion("2.0.0");
+        _installer.Uninstall("rodaje-transiciones");
+        _installer.CleanUpLeftovers();
+        Assert.Null(InstalledVersion());
+        Assert.False(Directory.Exists(aside));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void La_recuperacion_conserva_ambas_copias_si_el_destino_no_se_puede_leer(bool denied)
+    {
+        string target = InstallVersion("1.0.0");
+        string aside = Path.Combine(_locations.Packages, ".anterior-0123456789ab-rodaje-transiciones");
+        Directory.Move(target, aside);
+        InstallVersion("2.0.0");
+        var installer = new PackageInstaller(_locations, "rodaje")
+        {
+            ValidateContent = package =>
+            {
+                if (package.Directory == target)
+                {
+                    if (denied) throw new UnauthorizedAccessException("Permiso de prueba.");
+                    throw new IOException("Lectura de prueba.");
+                }
+            },
+        };
+        var warnings = new List<string>();
+        Assert.Equal(0, installer.CleanUpLeftovers(warnings.Add));
+        Assert.Equal("2.0.0", InstalledVersion());
+        Assert.True(Directory.Exists(aside));
+        Assert.Contains(denied ? "Permiso de prueba" : "Lectura de prueba", Assert.Single(warnings), StringComparison.Ordinal);
     }
 
     [Fact]

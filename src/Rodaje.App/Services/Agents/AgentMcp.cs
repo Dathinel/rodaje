@@ -11,9 +11,22 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
     private const string Prefix = "io.modelcontextprotocol/";
     private const string Instructions = "Consulta estado y secuencia para obtener los ids. Usa segundos. Prueba cada edición con simular antes de aplicarla. Para exportar sin bloquear usa esperar=false, luego trabajo_estado. Pide permiso antes de borrar o sobrescribir.";
     private readonly Lock _sync = new();
-    private readonly Dictionary<string, CancellationTokenSource> _pending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingCall> _pending = new(StringComparer.Ordinal);
+    private readonly LinkedList<PendingCall> _queue = new();
     private Task _last = Task.CompletedTask;
     private bool _initialized;
+    private bool _draining;
+
+    private sealed class PendingCall(string key, JsonNode id, bool modern, AgentOrder order, JsonObject arguments)
+    {
+        public string Key { get; } = key;
+        public JsonNode Id { get; } = id;
+        public bool Modern { get; } = modern;
+        public AgentOrder Order { get; } = order;
+        public JsonObject Arguments { get; } = arguments;
+        public CancellationTokenSource Stop { get; } = new();
+        public LinkedListNode<PendingCall>? Node { get; set; }
+    }
 
     public static async Task<int> RunAsync(TextReader input, TextWriter output, Func<JsonObject, CancellationToken, Task<JsonObject>> invoke, bool background)
     {
@@ -63,8 +76,16 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
             {
                 lock (_sync)
                 {
-                    // Se quita ya: una llamada cancelada en cola no debe ocupar sitio hasta que acabe la anterior.
-                    if (_pending.Remove(cancelled.ToJsonString(), out var source)) source.Cancel();
+                    if (_pending.Remove(cancelled.ToJsonString(), out var call))
+                    {
+                        call.Stop.Cancel();
+                        if (call.Node is { } node)
+                        {
+                            _queue.Remove(node);
+                            call.Node = null;
+                            call.Stop.Dispose();
+                        }
+                    }
                 }
             }
             return;
@@ -172,21 +193,39 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
                 return;
             }
 
-            var source = new CancellationTokenSource();
-            _pending.Add(key, source);
-            _last = ExecuteAsync(_last, source);
+            var call = new PendingCall(key, id, modern, order, arguments);
+            _pending.Add(key, call);
+            call.Node = _queue.AddLast(call);
+            if (!_draining)
+            {
+                _draining = true;
+                _last = DrainAsync();
+            }
         }
+    }
 
-        async Task ExecuteAsync(Task previous, CancellationTokenSource stop)
+    private async Task DrainAsync()
+    {
+        while (true)
         {
+            PendingCall call;
+            lock (_sync)
+            {
+                if (_queue.First is not { } node)
+                {
+                    _draining = false;
+                    return;
+                }
+                call = node.Value;
+                _queue.RemoveFirst();
+                call.Node = null;
+            }
             try
             {
-                await previous.ConfigureAwait(false);
-                if (stop.IsCancellationRequested) return;
                 JsonObject? result;
                 try
                 {
-                    result = await CallAsync(order, arguments, stop.Token).ConfigureAwait(false);
+                    result = await CallAsync(call.Order, call.Arguments, call.Stop.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -198,21 +237,23 @@ internal sealed partial class AgentMcp(TextWriter output, Func<JsonObject, Cance
                 {
                     // Antes de responder: el cliente puede reutilizar el id en cuanto lea la respuesta.
                     Forget();
-                    if (stop.IsCancellationRequested) return;
-                    if (result is null) Error(id, -32603, "Fallo interno. Consulta estado antes de repetir la orden.");
-                    else Result(id, result, modern);
+                    if (!call.Stop.IsCancellationRequested)
+                    {
+                        if (result is null) Error(call.Id, -32603, "Fallo interno. Consulta estado antes de repetir la orden.");
+                        else Result(call.Id, result, call.Modern);
+                    }
                 }
             }
             finally
             {
                 lock (_sync) Forget();
-                stop.Dispose();
+                call.Stop.Dispose();
             }
 
             // Solo la entrada propia: con el id ya libre, otra llamada pudo ocuparlo.
             void Forget()
             {
-                if (_pending.TryGetValue(key, out var current) && current == stop) _pending.Remove(key);
+                if (_pending.TryGetValue(call.Key, out var current) && current == call) _pending.Remove(call.Key);
             }
         }
     }

@@ -73,6 +73,10 @@ internal sealed record AppOptions(IReadOnlyList<string> Files, double? MeasureSe
             if (a.Equals("--medir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 measure = double.Parse(args[++i], CultureInfo.InvariantCulture);
+                if (!double.IsFinite(measure.Value) || measure < 0 || measure * 1000 > uint.MaxValue - 1)
+                {
+                    throw new ArgumentException("La duración de --medir debe ser finita, no negativa y menor de 4 294 967,295 segundos.");
+                }
             }
             else if (a.Equals("--registro", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {

@@ -68,4 +68,15 @@ public sealed class ModuleCatalogIntegrityTests : IDisposable
         }
         File.WriteAllText(Path.Combine(dir, "paquete.json"), manifest);
     }
+    [Fact]
+    public void Un_manifiesto_que_crecio_antes_de_leer_los_extras_se_descarta_con_problema()
+    {
+        Write("modulo-crecido", manifestBytes: ModuleCatalog.MaxManifestBytes + 1);
+        var problems = new List<string>();
+        var read = typeof(ModuleCatalog).GetMethod("ReadExtras", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        object? extras = read.Invoke(null, [Path.Combine(_root.Path, "modulo-crecido", "paquete.json"), problems]);
+        Assert.Null(extras);
+        Assert.Contains(problems, p => p.Contains("modulo-crecido", StringComparison.Ordinal));
+    }
+
 }

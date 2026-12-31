@@ -57,7 +57,7 @@ internal static class VisionTools
         double fps = Fps(frameRate);
         long first = (long)Math.Floor((clip.SourceIn.ToSeconds() * fps) + 1e-6);
         long end = (long)Math.Ceiling((clip.SourceOut.ToSeconds() * fps) - 1e-6);
-        return (first, (int)Math.Max(1, end - first));
+        return (first, checked((int)Math.Max(1, end - first)));
     }
 
     public static double Fps(Rational rate) => rate.Num > 0 && rate.Den > 0 ? (double)rate.Num / rate.Den : 30;
@@ -453,7 +453,7 @@ internal static class VisionTools
     }
 
     private static double? Number(JsonElement o, string name) =>
-        o.TryGetProperty(name, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out double d) && double.IsFinite(d) ? d : null;
+        o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out double d) && double.IsFinite(d) ? d : null;
 
     private static Process StartEncoder(FfmpegExecutable ffmpeg, int width, int height, Rational frameRate, string output)
     {
@@ -503,4 +503,17 @@ internal static class VisionTools
         {
         }
     }
+    internal static async Task<MatteVideo?> TryBackgroundAsync(Func<Task<MatteVideo>> create, Action<Exception> failed)
+    {
+        try
+        {
+            return await create();
+        }
+        catch (Exception ex) when (ex is Rodaje.Media.MediaException or ModuleException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            failed(ex);
+            return null;
+        }
+    }
+
 }

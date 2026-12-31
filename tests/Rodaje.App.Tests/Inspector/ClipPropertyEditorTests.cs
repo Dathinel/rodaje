@@ -2,6 +2,7 @@ using Rodaje.App.Services;
 using Rodaje.App.Services.Inspector;
 using Rodaje.App.Tests.Support;
 using Rodaje.Core.Commands;
+using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
 using Rodaje.Core.Timing;
 using P = Rodaje.Core.Model.BuiltInEffects.TransformParameters;
@@ -61,6 +62,41 @@ public class ClipPropertyEditorTests
     }
 
     private static Time S(double seconds) => Time.FromSeconds(seconds);
+
+    [Fact]
+    public void Una_seleccion_vacia_termina_el_arrastre_anterior() => UiThread.Run(async () =>
+    {
+        Harness h = await Harness.WithClip();
+        h.Editor.BeginChange(h.Video, Transform, P.Opacity, "Cambiar opacidad");
+        Assert.True(h.Editor.Change(0.5));
+        h.Editor.BeginChange(Array.Empty<Clip>(), Transform, P.Opacity, "Cambiar opacidad");
+
+        Assert.False(h.Editor.IsDragging);
+        Assert.False(h.Session.IsInGesture);
+        Assert.False(h.Editor.Change(0.25));
+        Assert.Equal(0.5, h.Read(P.Opacity).Value);
+    });
+
+    [Fact]
+    public void Una_clave_retenida_fuera_del_recorte_no_es_la_clave_del_cursor() => UiThread.Run(async () =>
+    {
+        Harness h = await Harness.WithClip();
+        Assert.True(h.Editor.ToggleKeyframe(h.Video, Transform, P.Opacity, 1));
+        Time delta = S(2) + Time.FromTicks(1);
+        Assert.True(h.Session.Execute(Edits.Trim(h.Session.SequenceId, h.Video.Id, TrimEdge.In, delta)));
+        Assert.True(h.Session.Execute(Edits.Move(h.Session.SequenceId, h.Video.Id, S(2))));
+        h.At(2);
+
+        ParameterState state = h.Read(P.Opacity);
+
+        Assert.Null(state.KeyframeHere);
+        Assert.Null(state.Previous);
+        Assert.Null(state.Next);
+        Assert.Single(h.Parameter(P.Opacity)!.Keyframes);
+        Assert.True(h.Editor.SetValue(h.Video, Transform, P.Opacity, 0.5, "Cambiar opacidad"));
+        Assert.Equal(1, h.Parameter(P.Opacity)!.Keyframes.Single(k => k.Time == S(2)).Value);
+        Assert.Equal(0.5, h.Parameter(P.Opacity)!.Keyframes.Single(k => k.Time == delta).Value);
+    });
 
     [Fact]
     public void Hdr_reference_is_editable_animatable_saved_and_undoable() => UiThread.Run(async () =>

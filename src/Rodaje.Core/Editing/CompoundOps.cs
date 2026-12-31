@@ -44,7 +44,8 @@ public static class CompoundOps
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(sequence);
-        return HasCompounds(sequence) ? FlattenPath(project, sequence, path is null ? [sequence.Id] : [.. path], keep) : sequence;
+        HashSet<string> used = project.Sequences.SelectMany(s => s.AllTracks).SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        return HasCompounds(sequence) ? FlattenPath(project, sequence, path is null ? [sequence.Id] : [.. path], keep, used) : sequence;
     }
 
     /// <summary>Un compuesto que se puede mostrar desde <paramref name="path"/>: sin ciclo ni más niveles de los permitidos.</summary>
@@ -58,7 +59,7 @@ public static class CompoundOps
             : null;
     }
 
-    private static Sequence FlattenPath(Project project, Sequence sequence, List<string> path, Func<Track, Clip, bool>? keep) => new()
+    private static Sequence FlattenPath(Project project, Sequence sequence, List<string> path, Func<Track, Clip, bool>? keep, HashSet<string> used) => new()
     {
         Id = sequence.Id,
         Name = sequence.Name,
@@ -71,11 +72,11 @@ public static class CompoundOps
         AudioBuses = sequence.AudioBuses,
         Markers = sequence.Markers,
         Regions = sequence.Regions,
-        VideoTracks = Expand(project, sequence.VideoTracks, TrackKind.Video, path, keep),
-        AudioTracks = Expand(project, sequence.AudioTracks, TrackKind.Audio, path, keep),
+        VideoTracks = Expand(project, sequence.VideoTracks, TrackKind.Video, path, keep, used),
+        AudioTracks = Expand(project, sequence.AudioTracks, TrackKind.Audio, path, keep, used),
     };
 
-    private static List<Track> Expand(Project project, List<Track> tracks, TrackKind kind, List<string> path, Func<Track, Clip, bool>? keep)
+    private static List<Track> Expand(Project project, List<Track> tracks, TrackKind kind, List<string> path, Func<Track, Clip, bool>? keep, HashSet<string> used)
     {
         var result = new List<Track>();
         foreach (Track track in tracks)
@@ -99,7 +100,17 @@ public static class CompoundOps
                     continue;
                 }
 
-                Sequence flat = FlattenPath(project, nested, [.. path, nested.Id], keep);
+                Sequence flat = FlattenPath(project, nested, [.. path, nested.Id], keep, used);
+                var names = new Dictionary<string, string>(StringComparer.Ordinal);
+                string Rename(string id)
+                {
+                    if (names.TryGetValue(id, out string? known)) return known;
+                    string candidate = compound.Id + IdSeparator + id;
+                    // Un id literal puede contener «/»: los ids temporales nunca lo suplantan.
+                    while (!used.Add(candidate)) candidate += "~";
+                    names[id] = candidate;
+                    return candidate;
+                }
                 List<Track> inner = kind == TrackKind.Video
                     ? flat.VideoTracks.FindAll(t => !t.Hidden)
                     : flat.AudioTracks.FindAll(t => !t.Muted);
@@ -122,8 +133,7 @@ public static class CompoundOps
                         });
                     }
 
-                    string prefix = compound.Id + IdSeparator;
-                    Window(inner[k], compound, lanes[k], id => prefix + id);
+                    Window(inner[k], compound, lanes[k], Rename);
                 }
             }
 

@@ -2,17 +2,17 @@
 
 **Este programa deriva de un proyecto libre y gratuito.** [Repositorio oficial de Rodaje](https://github.com/Dathinel/rodaje)
 
-Esta actualización para Windows x64 agiliza la edición de rótulos y curvas. Si tienes la 1.0.7, usa el instalador para actualizar. La edición portátil se puede descomprimir en una carpeta nueva.
+Esta actualización para Windows x64 corrige fallos que podían perder o estropear trabajo. Si tienes la 1.0.8, usa el instalador para actualizar. La edición portátil se puede descomprimir en una carpeta nueva.
 
 ## Novedades
 
-- **Rótulos.** Restablece solo el nombre sin perder el color o devuelve la plantilla completa a sus valores originales. Puedes deshacer cada operación. Si falta una fuente, el inspector te avisa. Al cambiar de clip ya no se arrastra el texto del anterior.
-- **Biblioteca.** Desplázate por tus plantillas y las instaladas por separado. Arrastra una transición al corte, un efecto al clip o un título al hueco que quieras ocupar. Consulta la [guía de plantillas](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/docs/guia/plantillas-de-movimiento.md).
-- **Visor y animación.** Al escribir en pausa, el visor conserva la composición mientras prepara el texto. Las trayectorias con muchos fotogramas clave se calculan más rápido y la gráfica conserva la curva al mover el cursor.
-- **Proyectos grandes.** Se reduce el trabajo para calcular qué partes de los clips superpuestos quedan visibles. El flujo óptico vuelve a reconocer cortes en material 6K y 8K.
-- **Accesibilidad y automatización.** Se corrigieron las etiquetas de zonas seguras, el inspector de transiciones, el relieve en alto contraste y la cancelación de solicitudes MCP en cola.
+- **Guardar y recuperar.** Dos ventanas ya no se pisan el guardado y los cambios hechos con un diálogo abierto ya no se pierden al confirmar.
+- **Curvas, fotogramas clave y subtítulos.** Invertir, pegar, seguir máscaras y partir o unir subtítulos conservan lo que tenías.
+- **Intercambio.** Correcciones en EDL, FCPXML y OTIO: transiciones, carriles conectados, velocidad inversa y archivos con errores.
+- **Exportación e imagen.** Los fallos ya no quedan ocultos al cancelar y los videos con transparencia no acumulan memoria de video.
+- **Colaboración y bibliotecas.** Las órdenes atrasadas de otra sala ya no cambian tu proyecto y guardar plantillas a la vez no las pisa.
 
-En las pruebas de reproducción con cuatro capas de texto a 1080p60 todavía se observaron uno o dos cuadros perdidos en diez segundos. [Mediciones y condiciones de prueba](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/docs/propuestas/plantillas-movimiento.md#24-rendimiento-cifras-objetivo) · [Historial de cambios](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/CHANGELOG.md)
+El detalle completo está en el [historial de cambios](https://github.com/Dathinel/rodaje/blob/v{{VERSION}}/CHANGELOG.md).
 
 ## Descargas
 

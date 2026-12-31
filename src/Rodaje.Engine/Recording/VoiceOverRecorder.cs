@@ -69,7 +69,8 @@ public sealed class VoiceOverRecorder : IDisposable
     }
 
     /// <param name="write">Sustituye la escritura en el WAV (para simular un disco lleno en las pruebas); nulo, la normal.</param>
-    internal VoiceOverRecorder(IAudioCapture capture, string path, Time start, Func<long, Time?> heardAt, VoiceOverSampleWriter? write)
+    /// <param name="overwrite">Solo en las pruebas: el disco lleno se simula con un enlace que ya existe en el destino.</param>
+    internal VoiceOverRecorder(IAudioCapture capture, string path, Time start, Func<long, Time?> heardAt, VoiceOverSampleWriter? write, bool overwrite = false)
     {
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(heardAt);
@@ -78,7 +79,7 @@ public sealed class VoiceOverRecorder : IDisposable
         _rate = capture.SampleRate;
         Start = start;
         Path = System.IO.Path.GetFullPath(path);
-        _writer = new WaveFileWriter(Path, new ExportAudioFormat(_rate, 1, ExportSampleFormat.PcmFloat));
+        _writer = new WaveFileWriter(Path, new ExportAudioFormat(_rate, 1, ExportSampleFormat.PcmFloat), overwrite);
         _write = write ?? _writer.Write;
     }
 

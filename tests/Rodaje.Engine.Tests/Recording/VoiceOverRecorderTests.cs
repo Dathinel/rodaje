@@ -68,6 +68,20 @@ public sealed class VoiceOverRecorderTests(ITestOutputHelper output) : IDisposab
         Assert.Equal(captureLead > 0 ? 0f : 0.01f, wave[0]);
     }
 
+    [Fact]
+    public void Una_ruta_existente_se_rechaza_sin_tocar_la_toma_anterior()
+    {
+        string path = Path.Combine(_folder, "anterior.wav");
+        byte[] original = [1, 2, 3, 4];
+        File.WriteAllBytes(path, original);
+        using var capture = new FakeCapture();
+        Assert.Throws<IOException>(() =>
+        {
+            using var recorder = new VoiceOverRecorder(capture, path, Time.Zero, _ => Time.Zero);
+        });
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
     private static float[] ReadMono(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);

@@ -16,6 +16,31 @@ public class SubtitleFilesTests
 
     private static Time Ms(long ms) => Time.FromTicks(ms * (Time.TicksPerSecond / 1000));
 
+    [Theory]
+    [InlineData("NOTEBOOK")]
+    [InlineData("STYLEBOOK")]
+    [InlineData("REGIONAL")]
+    public void WebVtt_NoDescartaUnCueCuyoIdentificadorEmpiezaComoUnBloqueDeMetadatos(string identifier)
+    {
+        SubtitleFileContent content = SubtitleFiles.Parse($"WEBVTT\n\n{identifier}\n00:00:01.000 --> 00:00:02.000\nConservar\n");
+
+        Assert.Equal(new SubtitleCue(Ms(1000), Ms(2000), "Conservar"), Assert.Single(content.Cues));
+        Assert.Equal(0, content.Skipped);
+    }
+
+    [Theory]
+    [InlineData(SubtitleFormat.WebVtt)] // En SRT no se escapa: muchos reproductores mostrarían «&amp;» tal cual.
+    public void ExportarYReimportarConservaElTextoLiteralQuePareceUnaEtiqueta(SubtitleFormat format)
+    {
+        SubtitleFileContent original = SubtitleFiles.Parse("1\n00:00:01,000 --> 00:00:02,000\n&lt;b&gt; &amp; &lt;i&gt;texto&lt;/i&gt;\n");
+        Assert.Equal("<b> & <i>texto</i>", Assert.Single(original.Cues).Text);
+
+        SubtitleFileContent reloaded = SubtitleFiles.Parse(SubtitleFiles.Format(original.Cues, format));
+
+        Assert.Equal(original.Cues, reloaded.Cues);
+        Assert.Equal(0, reloaded.Skipped);
+    }
+
     [Fact]
     public void Srt_with_accents_line_breaks_and_tags_is_read_exactly()
     {

@@ -109,6 +109,7 @@ internal static class VisionDialogs
             // Apagado mientras corre el módulo: un segundo clic no lanza otro Run. Si falló, vuelve para reintentar.
             ContentDialogButtonClickDeferral deferral = args.GetDeferral();
             dialog.IsPrimaryButtonEnabled = false;
+            args.Cancel = true;
             try { if (mattes.Count == 0) { work = Run(); await work; } args.Cancel = mattes.Count == 0; }
             finally { dialog.IsPrimaryButtonEnabled = true; deferral.Complete(); }
         }
@@ -157,18 +158,16 @@ internal static class VisionDialogs
                 {
                     job = null;
                     ShowActivity();
-                    try
-                    {
-                        mattes.Add((clip, await VisionTools.RemoveBackgroundAsync(modules, module, ffmpeg, media.Path, clip, media.FrameRate!.Value,
-                            quality.SelectedIndex == 1, AnalysisFolder(services), $"Quitar fondo de «{media.Name}»", cancel.Token, j => job = j)));
-                    }
-                    catch (Exception ex) when (ex is ModuleException or IOException or InvalidOperationException or UnauthorizedAccessException)
+                    MatteVideo? matte = await VisionTools.TryBackgroundAsync(() =>
+                        VisionTools.RemoveBackgroundAsync(modules, module, ffmpeg, media.Path, clip, media.FrameRate!.Value,
+                            quality.SelectedIndex == 1, AnalysisFolder(services), $"Quitar fondo de «{media.Name}»", cancel.Token, j => job = j), ex =>
                     {
                         // Un clip que falla no detiene a los demás: se cuenta al final.
                         string text = ex is ModuleException error ? ModuleManager.Friendly(module, error) : "No se pudo quitar el fondo: " + ex.Message;
                         failure ??= ex is ModuleException ? text : text + " El proyecto no cambió.";
                         failed.Add(text);
-                    }
+                    });
+                    if (matte is not null) mattes.Add((clip, matte));
 
                     current = Math.Min(current + 1, works.Length);
                 }

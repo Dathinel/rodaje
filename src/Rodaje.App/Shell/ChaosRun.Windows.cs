@@ -104,56 +104,63 @@ internal static partial class ChaosRun
         log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {seed}, {minutes} min, corpus de {corpus.Count} archivos, api {apiPercent}%"));
         var clock = Stopwatch.StartNew();
         int step = 0;
-        if (Rodaje.Media.EnvironmentVariables.Read("RODAJE_CAOS_CATALOGO") == "1")
+        Program.ExitCode = 2; // Si algo de lo que sigue lanza, la corrida no puede salir como buena.
+        try
         {
-            (step, failures) = await WalkCatalogAsync(window, corpus, root, log, watchdog);
-        }
-
-        TimeSpan catalogTime = clock.Elapsed;
-        while ((clock.Elapsed - catalogTime).TotalMinutes < minutes && !chaos.Closed)
-        {
-            step++;
-            watchdog.Step = step;
-            try
+            if (Rodaje.Media.EnvironmentVariables.Read("RODAJE_CAOS_CATALOGO") == "1")
             {
-                await chaos.StepAsync(step);
+                (step, failures) = await WalkCatalogAsync(window, corpus, root, log, watchdog);
             }
+
+            TimeSpan catalogTime = clock.Elapsed;
+            while ((clock.Elapsed - catalogTime).TotalMinutes < minutes && !chaos.Closed)
+            {
+                step++;
+                watchdog.Step = step;
+                try
+                {
+                    await chaos.StepAsync(step);
+                }
 #pragma warning disable CA1031 // Lo que lanza una acción es lo que vería quien la hizo: se informa y se sigue.
-            catch (Exception ex)
+                catch (Exception ex)
 #pragma warning restore CA1031
-            {
-                failures++;
-                log.Line($"{step}\tEXCEPCIÓN\t{ex.GetType().Name}: {ex.Message}");
-                Program.WriteCrash($"caos (semilla {seed}, paso {step}): {ex}");
+                {
+                    failures++;
+                    log.Line($"{step}\tEXCEPCIÓN\t{ex.GetType().Name}: {ex.Message}");
+                    Program.WriteCrash($"caos (semilla {seed}, paso {step}): {ex}");
+                }
+
+                if (engine.FailureMessage is { } failure && !chaos.EngineFailed)
+                {
+                    chaos.EngineFailed = true;
+                    failures++;
+                    log.Line($"{step}\tMOTOR\t{failure}");
+                    Program.WriteCrash($"caos (semilla {seed}, paso {step}): el motor falló: {failure}");
+                }
             }
 
-            if (engine.FailureMessage is { } failure && !chaos.EngineFailed)
+            chaos.LogControls();
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: fin tras {step} pasos en {clock.Elapsed.TotalSeconds:0} s, {failures} fallos"));
+            // Cerrar con trabajo pendiente: un desplegable abierto y una ráfaga de deshacer y rehacer justo antes (las semillas 10,
+            // 49 y 75 cerraron con 0xC000027B con una lista abierta y tras deshacer).
+            await chaos.OpenSomeComboAsync();
+            int burst = 0;
+            for (int i = 0; i < 30; i++)
             {
-                chaos.EngineFailed = true;
-                failures++;
-                log.Line($"{step}\tMOTOR\t{failure}");
-                Program.WriteCrash($"caos (semilla {seed}, paso {step}): el motor falló: {failure}");
+                burst += window.Router.Invoke(i % 3 == 2 ? "edit.redo" : "edit.undo") ? 1 : 0;
             }
+
+            log.Line($"caos: cierre tras {burst} deshacer/rehacer");
+            Program.ExitCode = failures == 0 ? 0 : 2;
         }
-
-        chaos.LogControls();
-        log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: fin tras {step} pasos en {clock.Elapsed.TotalSeconds:0} s, {failures} fallos"));
-        // Cerrar con trabajo pendiente: un desplegable abierto y una ráfaga de deshacer y rehacer justo antes (las semillas 10,
-        // 49 y 75 cerraron con 0xC000027B con una lista abierta y tras deshacer).
-        await chaos.OpenSomeComboAsync();
-        int burst = 0;
-        for (int i = 0; i < 30; i++)
+        finally
         {
-            burst += window.Router.Invoke(i % 3 == 2 ? "edit.redo" : "edit.undo") ? 1 : 0;
+            FileDialogs.FakeOpen = null;
+            FileDialogs.FakeSave = null;
+            Views.Relink.FolderDialog.FakePick = null;
+            chaos.Finished = true;
+            window.Close();
         }
-
-        log.Line($"caos: cierre tras {burst} deshacer/rehacer");
-        FileDialogs.FakeOpen = null;
-        FileDialogs.FakeSave = null;
-        Views.Relink.FolderDialog.FakePick = null;
-        chaos.Finished = true;
-        Program.ExitCode = failures == 0 ? 0 : 2;
-        window.Close();
     }
 
     /// <summary>Registro de pasos que sobrevive a un cierre nativo: cada línea llega al disco antes de seguir.</summary>

@@ -223,6 +223,7 @@ public static class OtioReader
                 string? sharedId = itemElem.TryGetProperty("metadata", out JsonElement stackMeta) && stackMeta.ValueKind == JsonValueKind.Object
                     && stackMeta.TryGetProperty("rodaje", out JsonElement stackRodaje) && stackRodaje.ValueKind == JsonValueKind.Object
                     && stackRodaje.TryGetProperty("secuencia", out JsonElement sharedElem) && sharedElem.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(sharedElem.GetString())
                     ? "compuesto_r_" + sharedElem.GetString() : null;
                 Sequence? existingInner = sharedId is null ? null : project.FindSequence(sharedId);
 
@@ -525,7 +526,10 @@ public static class OtioReader
                 existing.HasAudio = true;
             }
 
-            return existing.Id;
+            if (existing.Duration != Time.Zero || availableRange is null)
+            {
+                return existing.Id;
+            }
         }
 
         Time duration = Time.Zero;
@@ -553,6 +557,15 @@ public static class OtioReader
                     timecode = SmpteTimecode.FromFrame(frame, stNormRate, SmpteTimecode.CanDropFrame(stNormRate)).Format();
                 }
             }
+        }
+
+        // Una referencia posterior puede completar el rango que la primera no traía.
+        if (existing is not null)
+        {
+            existing.Duration = duration;
+            existing.FrameRate = mediaRate;
+            existing.Timecode = timecode;
+            return existing.Id;
         }
 
         string mediaName = !string.IsNullOrEmpty(name)

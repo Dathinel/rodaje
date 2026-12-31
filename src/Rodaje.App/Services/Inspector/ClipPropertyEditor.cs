@@ -154,7 +154,7 @@ public sealed class ClipPropertyEditor
         }
 
         Time tolerance = HalfFrame(clip);
-        Keyframe? here = Nearest(keys, at, tolerance);
+        Keyframe? here = KeyframeNear(clip, keys, at);
         // Cortar o recortar deja en el efecto los keyframes de fuera del trozo: ◀ y ▶ solo van a los de dentro.
         Time first = EffectCommands.KeyframeTime(clip, clip.Start);
         Time last = EffectCommands.KeyframeTime(clip, clip.End - Time.FromTicks(1));
@@ -195,6 +195,7 @@ public sealed class ClipPropertyEditor
     public void BeginChange(IReadOnlyList<(Clip Clip, string? EffectId)> targets, string effectType, string name, string description)
     {
         ArgumentNullException.ThrowIfNull(targets);
+        EndChange();
         if (targets.Count == 0)
         {
             return;
@@ -206,7 +207,6 @@ public sealed class ClipPropertyEditor
             return;
         }
 
-        EndChange();
         Session.BreakMerge();
         _drag = new Drag(targets[0].Clip.Id, effectType, targets[0].EffectId, name, description, KeyframeTimeAtPlayhead(targets[0].Clip), IsPlayheadInside(targets[0].Clip), false)
         {
@@ -766,24 +766,27 @@ public sealed class ClipPropertyEditor
         return Session.Execute(command) ? command.CreatedIds[0] : null;
     }
 
-    private Keyframe? KeyframeNear(Clip clip, List<Keyframe> keys, Time at) => Nearest(keys, at, HalfFrame(clip));
-
-    private static Keyframe? Nearest(List<Keyframe> keys, Time at, Time tolerance)
+    private Keyframe? KeyframeNear(Clip clip, List<Keyframe> keys, Time at)
     {
-        int right = Parameter.FirstAtOrAfter(keys, at);
-        if (right > 0)
+        Time from = EffectCommands.KeyframeTime(clip, clip.Start);
+        Time to = EffectCommands.KeyframeTime(clip, clip.End - Time.FromTicks(1));
+        int first = Parameter.FirstAtOrAfter(keys, Time.Min(from, to));
+        int end = Parameter.FirstAfter(keys, Time.Max(from, to));
+        int right = Math.Clamp(Parameter.FirstAtOrAfter(keys, at), first, end);
+        Time tolerance = HalfFrame(clip);
+        if (right > first)
         {
             Keyframe left = keys[right - 1];
             Time distance = at - left.Time;
             // En un empate gana la primera, como en el recorrido de izquierda a derecha.
-            if (distance <= tolerance && (right == keys.Count || distance <= keys[right].Time - at))
+            if (distance <= tolerance && (right == end || distance <= keys[right].Time - at))
             {
-                return right > 1 && keys[right - 2].Time == left.Time
+                return right > first + 1 && keys[right - 2].Time == left.Time
                     ? keys[Parameter.FirstAtOrAfter(keys, left.Time)] : left;
             }
         }
 
-        return right < keys.Count && keys[right].Time - at <= tolerance ? keys[right] : null;
+        return right < end && keys[right].Time - at <= tolerance ? keys[right] : null;
     }
 
     // Medio cuadro de la línea de tiempo en el tiempo de los keyframes: a 2× abarca el doble de origen.

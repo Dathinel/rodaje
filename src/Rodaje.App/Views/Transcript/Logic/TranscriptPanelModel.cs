@@ -227,4 +227,12 @@ public sealed class TranscriptPanelModel
 
         return Edits.RemovePauses(_sequence.Id, [.. chosen.Select(p => (p.ClipId, p.Start, p.End))], KeepPause, ripple: true, RippleScope.Track);
     }
+    internal static IEnumerable<SpokenWord> RemovedSpanWords(Project project, Sequence sequence, RemovedTranscriptSpan span, string previousClipId)
+    {
+        MediaTranscript? transcript = project.Transcripts.Find(t => t.Id == span.TranscriptId);
+        if (transcript is null || sequence.FindClip(previousClipId) is not { } previous) return [];
+        IEnumerable<SpokenWord> words = transcript.Words.Skip(span.FirstWord).Take(span.Count);
+        return previous.Clip.TimeMap.Reverse ? words.Reverse() : words;
+    }
+
 }

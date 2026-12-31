@@ -35,6 +35,11 @@ internal sealed partial class ModuleConnection(ModuleDescriptor descriptor, Modu
     /// <summary>Mata el árbol de procesos de un módulo retirado. Costura para las pruebas (por reflexión).</summary>
     internal Action<ModuleProcess> KillProcess { get; set; } = static p => p.Kill();
 
+    /// <summary>Arranca el proceso; las pruebas retienen el resultado del saludo para simular su muerte inmediata.</summary>
+    internal Func<CancellationToken, Task<ModuleProcess>> StartProcess { get; set; } = token =>
+        ModuleProcess.StartAsync(descriptor.EntryPath, null, options.ClientOptions with { HandshakeTimeout = options.StartTimeout },
+            p => job?.TryAssign(p), token);
+
     /// <summary>
     /// Manda el <c>ping</c> del vigilante y termina con el <c>pong</c>. Costura para las pruebas (por reflexión): atrasan
     /// el <c>pong</c> de un módulo de verdad sin depender del reloj.
@@ -100,9 +105,7 @@ internal sealed partial class ModuleConnection(ModuleDescriptor descriptor, Modu
                 {
                     throw new ModuleProtocolException(ex.Message, ex);
                 }
-                ModuleProcess process = await ModuleProcess.StartAsync(Descriptor.EntryPath, null,
-                    options.ClientOptions with { HandshakeTimeout = options.StartTimeout },
-                    p => job?.TryAssign(p), cancellationToken).ConfigureAwait(false);
+                ModuleProcess process = await StartProcess(cancellationToken).ConfigureAwait(false);
                 Volatile.Write(ref _process, process);
                 // El corte del cliente puede llegar como fallo de Completion: es el cierre esperado (se lee para darlo por
                 // visto) y OnExited no lanza; UiTask.Run observa además la continuación.
@@ -114,7 +117,7 @@ internal sealed partial class ModuleConnection(ModuleDescriptor descriptor, Modu
                 }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
             }
 
-            ModuleProcess current = _process;
+            ModuleProcess current = Volatile.Read(ref _process) ?? throw new ModuleDisconnectedException();
             lock (_lock)
             {
                 // Uno por proceso: el del anterior sale solo al ver que su proceso ya no es el actual, pero con el pool

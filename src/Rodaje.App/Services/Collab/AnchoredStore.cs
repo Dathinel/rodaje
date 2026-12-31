@@ -30,6 +30,11 @@ public static partial class AnchoredStore
         try
         {
             List<Entry>? entries = JsonSerializer.Deserialize(File.ReadAllText(path), Context.Default.ListEntry);
+            if (entries?.Any(e => e is null) == true)
+            {
+                throw new JsonException("El archivo de personas ancladas contiene una entrada nula.");
+            }
+
             return [.. (entries ?? []).Take(MaxMembers).Where(Valid).Select(e => new Miembro(e.Key, e.Alias, e.Role == "mirar" ? Rol.Mirar : Rol.Editar))];
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)

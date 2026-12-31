@@ -142,6 +142,11 @@ public static class SequenceBuilder
         }
 
         // Una ruta de macOS («/Volumes/Disco/…», «/Users/…») no existe en Windows: se queda tal cual para buscarla por nombre.
+        if (!OperatingSystem.IsWindows() && path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '/' or '\\')
+        {
+            return path;
+        }
+
         if (OperatingSystem.IsWindows() && (path.StartsWith('/') || path.StartsWith('\\')) && !Path.IsPathFullyQualified(path))
         {
             return path.Replace('\\', '/');

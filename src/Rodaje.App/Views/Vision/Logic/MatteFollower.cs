@@ -39,6 +39,7 @@ internal sealed class MatteFollower
     private bool _running;
     private bool _again;
     private bool _opened;
+    private int _projectGeneration;
 
     /// <param name="extend">Calcula el tramo y deja su archivo; <c>false</c> si no se puede (por ejemplo, sin el módulo).</param>
     /// <param name="extended">El video gris de esta ruta ganó un tramo: hay que volver a leerlo.</param>
@@ -55,6 +56,7 @@ internal sealed class MatteFollower
         session.HistoryChanged += (_, _) => Check();
         session.ProjectOpened += (_, _) =>
         {
+            _projectGeneration++;
             _givenUp.Clear();
             _opened = true;
             Check();
@@ -102,8 +104,10 @@ internal sealed class MatteFollower
                     }
 
                     List<Candidate> candidates = asOpened ?? Candidates();
-                    MatteGap? gap = candidates.Count == 0 ? null : await Task.Run(() => FirstGap(candidates));
-                    if (gap is null)
+                    int generation = _projectGeneration;
+                    var skipped = new HashSet<string>(_givenUp, StringComparer.OrdinalIgnoreCase);
+                    MatteGap? gap = candidates.Count == 0 ? null : await Task.Run(() => FirstGap(candidates, skipped));
+                    if (generation != _projectGeneration || gap is null)
                     {
                         break;
                     }
@@ -183,11 +187,11 @@ internal sealed class MatteFollower
         return found;
     }
 
-    private MatteGap? FirstGap(List<Candidate> candidates)
+    private MatteGap? FirstGap(List<Candidate> candidates, HashSet<string> skipped)
     {
         foreach (Candidate c in candidates)
         {
-            if (!_probed.TryGetValue(c.Matte, out (long Frames, int Side)? main))
+            if (!_probed.TryGetValue(c.Matte, out (long Frames, int Side)? main) || main is null)
             {
                 _probed[c.Matte] = main = _probe(c.Matte);
             }
@@ -199,7 +203,7 @@ internal sealed class MatteFollower
             }
 
             string output = MatteSegments.PathFor(c.Matte, gap.First, gap.Count);
-            if (!_givenUp.Contains(output))
+            if (!skipped.Contains(output))
             {
                 // La calidad no se guarda en el proyecto: se deduce del tamaño del video gris (1024 solo con «Alta»).
                 return new MatteGap(c.Matte, c.Media.Path, c.Media.Name, c.Media.FrameRate!.Value, c.MainFirst + gap.First, gap.Count,

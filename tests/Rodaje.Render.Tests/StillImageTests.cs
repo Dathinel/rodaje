@@ -38,6 +38,8 @@ public sealed class StillImageTests
         AssertPixel(rgba, 56, 255, 0);
         Assert.Equal(pixelFormat == "rgba64be" ? FramePixelFormat.Rgba16 : FramePixelFormat.Bgra8, Assert.IsType<D3D11TexturePayload>(layer.Frame.Payload).PixelFormat);
         Assert.Equal(1, front.Statistics.DecodedFrames);
+        compositor.RenderStrict(composition);
+        Assert.Equal(rgba, compositor.ReadbackRgba());
     }
 
     /// <summary>
@@ -60,6 +62,7 @@ public sealed class StillImageTests
             [new LayerFrame(0, "fondo", back.GetFrame(0)!, LayerTransform.Identity), layer]);
         using var compositor = new Compositor(gpu, StillImageFile.Width, StillImageFile.Height);
         Assert.Equal(0, compositor.RenderStrict(composition).LayersSkipped);
+        Assert.Equal(0, compositor.CachedViewCount);
         byte[] rgba = compositor.ReadbackRgba();
         // Más holgura que en el PNG: el video pasa por YUV de 10 bits con pérdida.
         AssertNear(rgba, 8, 0, 255);

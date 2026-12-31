@@ -325,6 +325,8 @@ public static class Themes
 /// <summary>Los temas propios en <c>%LOCALAPPDATA%\Rodaje\temas\&lt;nombre&gt;.rodaje-tema</c>.</summary>
 public sealed class ThemeStore
 {
+    private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
+
     public ThemeStore(string folder)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
@@ -341,6 +343,7 @@ public sealed class ThemeStore
     public IReadOnlyList<string> Load()
     {
         Own.Clear();
+        _files.Clear();
         var warnings = new List<string>();
         if (!Directory.Exists(Folder))
         {
@@ -367,6 +370,7 @@ public sealed class ThemeStore
             }
 
             Own.Add(theme);
+            _files[theme.Name] = file;
         }
 
         return warnings;
@@ -384,20 +388,47 @@ public sealed class ThemeStore
         }
 
         Directory.CreateDirectory(Folder);
-        AppDataPaths.WriteAllTextAtomic(Path.Combine(Folder, Themes.FileName(theme.Name)), Themes.Serialize(theme));
+        if (!_files.TryGetValue(theme.Name, out string? path))
+        {
+            path = Path.Combine(Folder, Themes.FileName(theme.Name));
+            // Nombres distintos pueden producir el mismo archivo de Windows; nunca se reemplaza otro tema.
+            for (int n = 2; File.Exists(path) && !string.Equals(NameIn(path), theme.Name, StringComparison.OrdinalIgnoreCase); n++)
+            {
+                path = Path.Combine(Folder, Path.GetFileNameWithoutExtension(Themes.FileName(theme.Name)) + $" ({n})" + Themes.Extension);
+            }
+        }
+
+        AppDataPaths.WriteAllTextAtomic(path, Themes.Serialize(theme));
+        _files[theme.Name] = path;
         Own.RemoveAll(t => string.Equals(t.Name, theme.Name, StringComparison.OrdinalIgnoreCase));
         Own.Add(theme);
     }
 
     public bool Delete(string name)
     {
-        string path = Path.Combine(Folder, Themes.FileName(name));
-        if (File.Exists(path))
+        bool known = _files.TryGetValue(name, out string? stored);
+        string path = stored ?? Path.Combine(Folder, Themes.FileName(name));
+        // Un nombre intermedio del borrador puede no haberse guardado y coincidir con el archivo de otro tema.
+        if (File.Exists(path) && (known || string.Equals(NameIn(path), name, StringComparison.OrdinalIgnoreCase)))
         {
             File.Delete(path);
         }
 
+        _files.Remove(name);
         return Own.RemoveAll(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) > 0;
+    }
+
+    // El nombre que dice el archivo, o nulo si no se puede leer: lo que no se entiende ni se pisa ni se borra.
+    private static string? NameIn(string path)
+    {
+        try
+        {
+            return Themes.Parse(SafeText.ReadAllTextStrict(path))?.Name;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Un nombre libre a partir del pedido: «Grafito (copia)», «Grafito (copia 2)»…</summary>
@@ -405,7 +436,9 @@ public sealed class ThemeStore
     {
         string wanted = Themes.CleanName(baseName) ?? "Tema";
         string candidate = wanted;
-        for (int n = 2; Themes.IsBuiltIn(candidate) || Find(candidate) is not null; n++)
+        for (int n = 2; Themes.IsBuiltIn(candidate) || Find(candidate) is not null
+            || Own.Any(t => string.Equals(Themes.FileName(t.Name), Themes.FileName(candidate), StringComparison.OrdinalIgnoreCase))
+            || File.Exists(Path.Combine(Folder, Themes.FileName(candidate))); n++)
         {
             string suffix = n == 2 ? " (copia)" : $" (copia {n})";
             candidate = SafeText.Truncate(wanted, Themes.MaxNameLength - suffix.Length) + suffix;

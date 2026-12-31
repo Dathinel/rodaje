@@ -296,7 +296,7 @@ public static class MaskEdits
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(keys);
-        EffectInstance mask = FindMask(ctx, clipId, maskId, out _);
+        EffectInstance mask = FindMask(ctx, clipId, maskId, out Clip clip);
         MaskTrackKey[] ordered = [.. keys.OrderBy(k => k.Time)];
         if (ordered.Length == 0)
         {
@@ -313,10 +313,18 @@ public static class MaskEdits
         void Write(string name, Func<MaskTrackKey, double> value)
         {
             var keys = new List<Keyframe>();
-            if (mask.Parameters.TryGetValue(name, out Parameter? parameter))
+            Parameter parameter = mask.Parameters.GetValueOrDefault(name) ?? new Parameter { Value = EffectRegistry.DefaultValue(BuiltInEffects.Mask, name) };
+            keys.AddRange(parameter.Keyframes.Where(k => k.Time < first || k.Time > last));
+            // Un valor fijo hasta ahora queda igual a los lados del tramo seguido.
+            if (parameter.Keyframes.Count == 0)
             {
-                // Un valor fijo hasta ahora queda igual a los lados del tramo seguido.
-                keys.AddRange(parameter.Keyframes.Count == 0 ? [] : parameter.Keyframes.Where(k => k.Time < first || k.Time > last));
+                ClipTimeMap map = clip.TimeMap;
+                Time start = map.Freeze ? map.EffectTime(map.Start) : map.SourceIn;
+                Time end = map.Freeze ? start + map.Duration : map.SourceOut;
+                if (first > start)
+                    keys.Add(new Keyframe(first - Time.FromTicks(1), parameter.Value, Interpolation.Hold));
+                if (last < end)
+                    keys.Add(new Keyframe(last + Time.FromTicks(1), parameter.Value, Interpolation.Hold));
             }
 
             keys.AddRange(ordered.Select(k => new Keyframe(k.Time, value(k), Interpolation.Linear)));

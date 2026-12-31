@@ -21,7 +21,15 @@ public readonly record struct Time : IComparable<Time>
     public static Time FromTicks(long ticks) => new(ticks);
 
     /// <summary>Convierte segundos a ticks redondeando al tick más cercano. Solo para entradas humanas.</summary>
-    public static Time FromSeconds(double seconds) => new((long)Math.Round(seconds * TicksPerSecond));
+    public static Time FromSeconds(double seconds)
+    {
+        if (!double.IsFinite(seconds))
+        {
+            throw new OverflowException("El tiempo en segundos no es un número finito.");
+        }
+
+        return new(checked((long)Math.Round(seconds * TicksPerSecond)));
+    }
 
     public double ToSeconds() => (double)Ticks / TicksPerSecond;
 

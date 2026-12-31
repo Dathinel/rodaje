@@ -42,6 +42,8 @@ public sealed class SavedExportFile
 /// </summary>
 public sealed partial class ExportQueueStore(string path)
 {
+    private byte[]? _knownContent;
+
     public const string FileName = "cola-exportaciones.json";
 
     public static string DefaultPath => System.IO.Path.Combine(AppDataPaths.Root, FileName);
@@ -88,7 +90,9 @@ public sealed partial class ExportQueueStore(string path)
             return;
         }
 
-        AppDataPaths.WriteAllTextAtomic(Path, JsonSerializer.Serialize(file, ExportQueueJsonContext.Default.SavedExportFile));
+        string text = JsonSerializer.Serialize(file, ExportQueueJsonContext.Default.SavedExportFile);
+        AppDataPaths.WriteAllTextAtomic(Path, text);
+        _knownContent = Encoding.UTF8.GetBytes(text);
     }
 
     /// <summary>Cuántas copias «.dañado» se guardan como mucho junto al archivo: la de nombre simple y «-2» a «-N».</summary>
@@ -129,6 +133,7 @@ public sealed partial class ExportQueueStore(string path)
         try
         {
             content = ReadWithRetry();
+            _knownContent = content;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -368,12 +373,13 @@ public sealed partial class ExportQueueStore(string path)
 
     public void Clear()
     {
-        try
+        if (_knownContent is { } content)
         {
-            File.Delete(Path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
+            RemoveOriginalIfUnchanged(content, removeOriginal: true);
+            if (!File.Exists(Path))
+            {
+                _knownContent = null;
+            }
         }
     }
 }

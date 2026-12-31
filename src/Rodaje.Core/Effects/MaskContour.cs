@@ -39,6 +39,13 @@ public static class MaskContour
             return [];
         }
 
+        // Una mancha pequeña también debe conservar sus brazos cuando el cuadro pide una tolerancia grande.
+        float extent = Math.Min(boundary.Max(p => p.X) - boundary.Min(p => p.X), boundary.Max(p => p.Y) - boundary.Min(p => p.Y));
+        if (extent >= 2)
+        {
+            tolerance = Math.Min(tolerance, (extent + 1) / 8);
+        }
+
         // Se cierra el contorno simplificando desde el punto más lejano al inicio, así ninguno de los dos extremos sobra.
         int far = 0;
         float farthest = 0;
@@ -135,7 +142,7 @@ public static class MaskContour
         do
         {
             points.Add(new Vector2(cx, cy));
-            int search = (direction + (direction % 2 == 0 ? 7 : 6)) % 8;
+            int search = (direction + (direction % 2 == 0 ? 6 : 5)) % 8;
             bool found = false;
             for (int k = 0; k < 8; k++)
             {

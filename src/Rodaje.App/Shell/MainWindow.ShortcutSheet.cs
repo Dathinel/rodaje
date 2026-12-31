@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Settings;
 using Rodaje.App.Services.Shortcuts;
@@ -41,7 +40,7 @@ internal sealed partial class MainWindow
         string html = ShortcutGuide.ToHtml(registry, $"Estilo {preset}, con tus cambios · {DateTime.Now:d}");
         try
         {
-            await File.WriteAllTextAsync(path, html, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            await Task.Run(() => AppDataPaths.WriteAllTextAtomic(path, html));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

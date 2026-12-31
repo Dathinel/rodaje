@@ -16,6 +16,7 @@ internal sealed unsafe class FrameContext
     private readonly VkCommandPool _pool;
     private readonly List<VkDescriptorPool> _descriptorPools = [];
     private readonly List<(VkBuffer Buffer, VkDeviceMemory Memory, nint Mapped, ulong Size)> _chunks = [];
+    private readonly Dictionary<VulkanTexture, (VkImageLayout Layout, bool Written)> _textures = [];
     private int _descriptorPool;
     private int _chunk;
     private ulong _offset;
@@ -78,6 +79,16 @@ internal sealed unsafe class FrameContext
             (into ??= []).AddRange(retained);
             Retained = null;
         }
+    }
+
+    public void Track(VulkanTexture texture) => _textures.TryAdd(texture, (texture.Layout, texture.Written));
+
+    public void CommitTextures() => _textures.Clear();
+
+    public void RollbackTextures()
+    {
+        foreach (var (texture, state) in _textures) (texture.Layout, texture.Written) = state;
+        _textures.Clear();
     }
 
     public void Begin(VulkanGpu gpu, long serial)

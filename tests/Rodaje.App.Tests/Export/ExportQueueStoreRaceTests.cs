@@ -15,6 +15,32 @@ namespace Rodaje.App.Tests.Export;
 /// </summary>
 public sealed class ExportQueueStoreRaceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Vaciar_una_cola_no_borra_la_que_guardo_otra_ventana(bool leida)
+    {
+        using var dir = new TempDirectory();
+        string path = Path.Combine(dir.Path, ExportQueueStore.FileName);
+        var first = new ExportQueueStore(path);
+        if (leida)
+        {
+            GoodQueue(path, "primera.mp4");
+            Assert.Single(first.Load());
+        }
+        else
+        {
+            first.Save([(Request("primera.mp4"), false)]);
+        }
+
+        string second = GoodQueue(path, "segunda.mp4");
+        first.Save([]);
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(second, File.ReadAllText(path));
+        Assert.EndsWith("segunda.mp4", Assert.Single(new ExportQueueStore(path).Load()).Request.OutputPath, StringComparison.Ordinal);
+    }
+
     private static ExportRequest Request(string name)
     {
         Project project = ExportTestData.Project();

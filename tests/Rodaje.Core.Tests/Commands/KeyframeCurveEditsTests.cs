@@ -18,6 +18,21 @@ public sealed class KeyframeCurveEditsTests
     private static Parameter Param(Project project, string name) =>
         Seq(project).GetClip(Clip2).Clip.Effects.Single(e => e.Id == Fx).Parameters[name];
 
+    [Fact]
+    public void Clipboard_PegarEnMedioDescartaLosKeyframesViejosDelIntervalo()
+    {
+        Project project = Create();
+        Parameter parameter = Param(project, "opacity");
+        parameter.Keyframes.Add(new Keyframe(S(14), 0.5, Interpolation.Hold));
+        KeyframeClipboard clipboard = KeyframeClipboard.Copy(parameter, [S(10), S(12)]);
+        var stack = new UndoStack(project);
+
+        RoundTrip(stack, Edits.PasteKeyframes(SequenceId, Clip2, Fx, "opacity", clipboard, S(11)));
+
+        Assert.Equal([S(10), S(11), S(13), S(14)], Param(project, "opacity").Keyframes.Select(k => k.Time));
+        Assert.Equal([0, 0, 1, 0.5], Param(project, "opacity").Keyframes.Select(k => k.Value));
+    }
+
     private static void RoundTrip(UndoStack stack, ICommand command)
     {
         string before = ProjectDump.Of(stack.Project);

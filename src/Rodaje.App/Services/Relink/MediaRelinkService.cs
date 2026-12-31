@@ -43,18 +43,15 @@ public sealed partial class MediaRelinkService
     }
 
     /// <summary>Los medios del proyecto cuyo archivo no está.</summary>
-    public Task<IReadOnlyList<MediaRef>> FindMissingAsync(Project project)
+    public async Task<IReadOnlyList<MediaRef>> FindMissingAsync(Project project)
     {
         ArgumentNullException.ThrowIfNull(project);
 
         // Las rutas se copian antes: el proyecto solo se toca desde el hilo de la interfaz.
         List<MediaRef> media = [.. project.Media.Select(m => m.Clone())];
-        return Task.Run(() =>
-        {
-            HashSet<string> absent = [.. MediaRelinkEdits.FindMissing(new Project { Media = media }, _exists).Select(m => m.Id)];
-            IReadOnlyList<MediaRef> missing = [.. project.Media.Where(m => absent.Contains(m.Id))];
-            return missing;
-        });
+        HashSet<string> absent = await Task.Run(() =>
+            MediaRelinkEdits.FindMissing(new Project { Media = media }, _exists).Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
+        return [.. project.Media.Where(m => absent.Contains(m.Id))];
     }
 
     /// <summary>

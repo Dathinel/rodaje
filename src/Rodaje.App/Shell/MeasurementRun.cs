@@ -24,7 +24,7 @@ namespace Rodaje.App.Shell;
 /// («efectos», «velocidad») arma antes el proyecto (<see cref="MeasurementScenarios"/>) y, después de medir, repite 30
 /// veces su edición reproduciendo (un deslizador de color, o la velocidad de una capa) para ver cuánto tarda en verse.
 /// </summary>
-internal sealed class MeasurementRun(MainWindow window, PlayerEngine engine, Metrics metrics)
+internal sealed partial class MeasurementRun(MainWindow window, PlayerEngine engine, Metrics metrics)
 {
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private volatile bool _pinging;
@@ -247,7 +247,7 @@ internal sealed class MeasurementRun(MainWindow window, PlayerEngine engine, Met
         }
 
         string path = options.LogPath ?? Path.Combine(AppContext.BaseDirectory, "medidas.txt");
-        File.WriteAllText(path, metrics.Report(extra), new System.Text.UTF8Encoding(false));
+        if (!WriteReport(path, metrics.Report(extra))) Program.ExitCode = 1;
     }
 
     private void OnInvoked(object? sender, string actionId)

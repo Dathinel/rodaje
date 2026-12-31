@@ -67,9 +67,10 @@ internal static class OtioFidelity
 
         if (!options.IncludeAudio)
         {
-            mainCopy.AudioTracks.Clear();
+            foreach (Sequence inner in compounds.Append(mainCopy)) inner.AudioTracks.Clear();
         }
 
+        compounds = DraftCopy.CompoundsOf(copy, mainCopy, options.Limits);
         copy.Sequences = [.. compounds, mainCopy];
 
         if (withMetadata)
@@ -128,7 +129,7 @@ internal static class OtioFidelity
                     else if (clip.Speed.Curve is not null)
                     {
                         double avg = (double)(clip.SourceOut.Ticks - clip.SourceIn.Ticks) / clip.Duration.Ticks;
-                        clip.Speed = new ClipSpeed { Rate = OtioTime.RationalFromDouble(avg) };
+                        clip.Speed = new ClipSpeed { Rate = OtioTime.RationalFromDouble(avg), Reverse = clip.Speed.Reverse };
                         report.Add(IssueSeverity.Approximate, IssueKind.Speed, "Curva de velocidad convertida en velocidad media.");
                     }
                 }

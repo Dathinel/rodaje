@@ -21,6 +21,8 @@ public sealed partial class ModuleManager : IAsyncDisposable
     private readonly ModuleJobObject _job = new();
     private readonly ConcurrentDictionary<string, ModuleConnection> _connections = new(StringComparer.Ordinal);
     private readonly SynchronizationContext? _context;
+    private readonly Lock _reservationGate = new();
+    private readonly Dictionary<string, ModuleConnection> _reservationOwners = new(StringComparer.Ordinal);
     private IReadOnlyList<ModuleDescriptor> _modules = [];
     private bool _disposed;
 
@@ -167,7 +169,7 @@ public sealed partial class ModuleManager : IAsyncDisposable
         bool cpuTaken = false;
         try
         {
-            await ReserveVramAsync(module, need.VramMb, job).ConfigureAwait(false);
+            await ReserveVramAsync(module, connection, need.VramMb, job).ConfigureAwait(false);
             if (cpu is not null && !cpu.Wait(0, CancellationToken.None))
             {
                 job.SetWaiting("Esperando la CPU");
@@ -220,7 +222,7 @@ public sealed partial class ModuleManager : IAsyncDisposable
             connection.EndCall();
             if (connection.ActiveCalls == 0 && !connection.IsAlive)
             {
-                Budget.Release(module.Id);
+                ReleaseVram(connection);
             }
         }
     }
@@ -243,7 +245,7 @@ public sealed partial class ModuleManager : IAsyncDisposable
         }
 
         await connection.CloseAsync().ConfigureAwait(false);
-        Budget.Release(moduleId);
+        ReleaseVram(connection);
     }
 
     /// <summary>Cierra todos los módulos (pidiendo <c>shutdown</c>, y matando si no salen) y el Job Object.</summary>
@@ -311,10 +313,20 @@ public sealed partial class ModuleManager : IAsyncDisposable
         return connection.WasHung(process) ? new ModuleHungException($"«{module.Name}» dejó de responder y se cerró.", ex) : ex;
     }
 
-    private async Task ReserveVramAsync(ModuleDescriptor module, int vramMb, ModuleJob job)
+    private async Task ReserveVramAsync(ModuleDescriptor module, ModuleConnection connection, int vramMb, ModuleJob job)
     {
-        while (!Budget.TryReserve(module.Id, vramMb))
+        while (true)
         {
+            lock (_reservationGate)
+            {
+                job.Token.ThrowIfCancellationRequested();
+                if (Budget.TryReserve(module.Id, vramMb))
+                {
+                    _reservationOwners[module.Id] = connection;
+                    return;
+                }
+            }
+
             job.SetWaiting("Esperando memoria de video");
             Task changed = Budget.Changed;
             bool freed = false;
@@ -345,7 +357,20 @@ public sealed partial class ModuleManager : IAsyncDisposable
     {
         if (connection.ActiveCalls == 0 && !connection.IsAlive)
         {
-            Budget.Release(connection.Descriptor.Id);
+            ReleaseVram(connection);
+        }
+    }
+
+    private void ReleaseVram(ModuleConnection connection)
+    {
+        lock (_reservationGate)
+        {
+            string id = connection.Descriptor.Id;
+            if (_reservationOwners.GetValueOrDefault(id) == connection)
+            {
+                _reservationOwners.Remove(id);
+                Budget.Release(id);
+            }
         }
     }
 

@@ -168,6 +168,83 @@ public sealed class AgentSecurityTests
     });
 
     [Fact]
+    public void Cancelar_una_orden_encolada_no_espera_a_que_desbloquee_la_interfaz() => UiThread.Run(async () =>
+    {
+        EditorSession session = NewSession();
+        List<Action> held = [];
+        AgentDispatcher agent = new(session, new AppSettings(), new AgentPaths([]), held.Add, Orders)
+        {
+            StartTimeout = TimeSpan.FromMilliseconds(100),
+        };
+        using CancellationTokenSource stop = new();
+        Task<JsonObject> call = agent.ExecuteAsync("marca", Json("""{"t":1}"""), cancellationToken: stop.Token);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+
+        Assert.Single(held)();
+        Assert.Empty(session.Sequence.Markers);
+    });
+
+    [Fact]
+    public void Cerrar_la_puerta_dos_veces_no_falla() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        AgentGate gate = AgentGate.Open(new AppSettings { AgentGate = true }, NewSession(), PostHere(), data.Path)!;
+        await gate.DisposeAsync();
+        await gate.DisposeAsync();
+
+        Assert.False(File.Exists(gate.DiscoveryPath));
+    });
+
+    [Fact]
+    public void Cerrar_la_puerta_espera_a_las_conexiones_que_cancelo() => UiThread.Run(async () =>
+    {
+        using TempDirectory data = new();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AgentOrder waiting = new("espera", AgentOrderKind.Query, "Espera", "")
+        {
+            Run = async (_, _, token) =>
+            {
+                entered.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                finally
+                {
+                    canceled.SetResult();
+                    await release.Task;
+                }
+
+                return new JsonObject();
+            },
+        };
+        await using AgentGate gate = AgentGate.Open(new AppSettings { AgentGate = true }, NewSession(), PostHere(), data.Path,
+            orders: [waiting])!;
+        await using ModuleClient client = await Connect(gate.PipeName);
+        await client.InvokeAsync("autenticar", Json($$"""{"token":"{{gate.Token}}"}"""));
+        Task<ModuleResult> call = client.InvokeAsync("consultar", Json("""{"que":"espera"}"""));
+        await entered.Task;
+        Task closing = gate.DisposeAsync().AsTask();
+        try
+        {
+            await canceled.Task;
+            Assert.False(closing.IsCompleted);
+        }
+        finally
+        {
+            release.SetResult();
+            await closing;
+            _ = await Record.ExceptionAsync(() => call);
+        }
+
+        Assert.False(File.Exists(gate.DiscoveryPath));
+    });
+
+    [Fact]
     public void El_agente_deshace_el_paso_que_dejo_una_accion() => UiThread.Run(async () =>
     {
         EditorSession session = NewSession();

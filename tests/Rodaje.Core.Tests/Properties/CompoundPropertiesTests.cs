@@ -15,6 +15,7 @@ namespace Rodaje.Core.Tests.Properties;
 /// crear, y el validador rechaza exactamente los ciclos y los anidamientos de más de 16 niveles.
 /// </summary>
 /// <remarks>Para reproducir un fallo, pasar la semilla que reporta CsCheck en <c>seed</c> o en <c>CsCheck_Seed</c>.</remarks>
+[Collection(nameof(TimingSensitiveTestGroup))]
 public class CompoundPropertiesTests(ITestOutputHelper output)
 {
     private const string Seq = BuiltProject.SequenceId;
@@ -254,10 +255,12 @@ public class CompoundPropertiesTests(ITestOutputHelper output)
         Project project = BuildGraph(new GraphSpec(n, edges));
         string json = ProjectSerializer.Serialize(project);
         var watch = Stopwatch.StartNew();
-        Task open = Task.Run(() => Record.Exception(() => ProjectSerializer.Deserialize(json)));
+        Task<Exception?> open = Task.Run<Exception?>(() => Record.Exception(() => ProjectSerializer.Deserialize(json)));
         Task first = await Task.WhenAny(open, Task.Delay(TimeSpan.FromSeconds(10)));
         Assert.True(first == open, $"Abrir {json.Length / 1024} KB tardó más de 10 s");
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10));
+        Assert.Null(await open);
+        output.WriteLine($"Abrir {json.Length / 1024} KB: {watch.Elapsed.TotalMilliseconds:F1} ms");
     }
 
     /// <summary>Cada secuencia con un clip de medio y, detrás, un compuesto por cada arista, en su única pista de video.</summary>

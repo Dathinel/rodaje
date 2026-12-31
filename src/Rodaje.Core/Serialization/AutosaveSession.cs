@@ -37,6 +37,9 @@ public sealed class AutosaveSession : IDisposable
     /// <summary>Datos de la sesión: proyecto, archivo y si hay cambios sin guardar.</summary>
     public const string InfoFileName = "sesion.json";
 
+    /// <summary>Metadatos de cada copia por su número, dentro de <see cref="InfoFileName"/>.</summary>
+    internal const string SnapshotMetadataField = "snapshots";
+
     /// <summary>Comienzo del nombre de cada copia; le sigue el número de versión con seis cifras.</summary>
     public const string SnapshotPrefix = "copia-";
 
@@ -50,6 +53,7 @@ public sealed class AutosaveSession : IDisposable
     private readonly Lock _gate = new();
     private readonly ProjectSerializer.SaveFileSystem _fileSystem;
     private FileStream? _lock;
+    private readonly SortedDictionary<int, SnapshotMetadata> _snapshotMetadata = [];
     private int _nextNumber;
     private int _firstSnapshot = 1;
     private bool _completed;
@@ -124,10 +128,17 @@ public sealed class AutosaveSession : IDisposable
             ThrowIfCompleted();
             // Primero el aviso de cambios sin guardar y después la copia: si el editor se cae entre los dos, se ofrece
             // la copia anterior (o nada, si no la hay). Al revés, una copia nueva tras un MarkSaved quedaría con
-            // «unsavedChanges: false» y no se ofrecería nunca.
-            WriteInfo(Directory, project.Name, projectPath, unsavedChanges: true, _firstSnapshot);
-            string path = SnapshotPath(Directory, _nextNumber);
+            // «unsavedChanges: false» y no se ofrecería nunca. Los metadatos van por número de copia: si la copia nueva
+            // no llega a disco, la recuperación usa los de la última copia completa y no los del intento fallido.
+            int number = _nextNumber;
+            var metadata = new SortedDictionary<int, SnapshotMetadata>(_snapshotMetadata)
+            {
+                [number] = new SnapshotMetadata(project.Name, projectPath),
+            };
+            WriteInfo(Directory, project.Name, projectPath, unsavedChanges: true, _firstSnapshot, metadata);
+            string path = SnapshotPath(Directory, number);
             ProjectSerializer.Save(project, path, _fileSystem);
+            _snapshotMetadata[number] = metadata[number];
             _nextNumber++;
             Rotate();
             return path;
@@ -144,7 +155,7 @@ public sealed class AutosaveSession : IDisposable
         lock (_gate)
         {
             ThrowIfCompleted();
-            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false, _firstSnapshot);
+            WriteInfo(Directory, projectName, projectPath, unsavedChanges: false, _firstSnapshot, _snapshotMetadata);
         }
     }
 
@@ -158,10 +169,11 @@ public sealed class AutosaveSession : IDisposable
             // Un indexador puede impedir que se elimine una copia antigua. Aunque reaparezca al sincronizar
             // la carpeta más tarde, nunca se debe recuperar con el nombre y las rutas del proyecto nuevo.
             _firstSnapshot = _nextNumber;
+            _snapshotMetadata.Clear();
             WriteInfo(Directory, projectName, projectPath, unsavedChanges: false, _firstSnapshot);
             foreach (AutosaveSnapshot snapshot in AutosaveRecovery.ListSnapshots(Directory))
             {
-                TryDelete(snapshot.Path);
+                _ = TryDelete(snapshot.Path);
             }
         }
     }
@@ -193,10 +205,14 @@ public sealed class AutosaveSession : IDisposable
     }
 
     /// <summary>
-    /// Cierre normal: suelta el bloqueo y borra la carpeta de la sesión. Si algo no se puede borrar, la carpeta queda
-    /// sin bloqueo y no se ofrece recuperar; la limpieza de arranque la borra más adelante.
+    /// Cierre normal: suelta el bloqueo y borra la carpeta de la sesión. Si en Unix no se puede desenlazar el
+    /// bloqueo mientras se posee, se suelta sin reintentar y se conservan el bloqueo y el historial para no borrar
+    /// los de otro arranque. En el resto de fallos la carpeta queda sin bloqueo y no se ofrece recuperar; la
+    /// limpieza de arranque la borra más adelante.
     /// </summary>
-    public void Complete()
+    public void Complete() => CompleteWithHooks(null, null);
+
+    internal void CompleteWithHooks(Func<string, bool>? tryDeleteLockFile, Action? afterLockReleased)
     {
         lock (_gate)
         {
@@ -206,11 +222,33 @@ public sealed class AutosaveSession : IDisposable
             }
 
             _completed = true;
-            _lock?.Dispose();
-            _lock = null;
+            string lockPath = Path.Combine(Directory, LockFileName);
+            Func<string, bool> deleteLock = tryDeleteLockFile ?? TryDelete;
 
             // El bloqueo va primero: sin él la carpeta ya no cuenta como cierre inesperado aunque quede algo.
-            TryDelete(Path.Combine(Directory, LockFileName));
+            // En Unix se borra con el bloqueo aún abierto para que otro arranque no pueda reclamarlo entre medias;
+            // si falla, se suelta sin reintentar ni borrar el historial para no desenlazar el bloqueo de otro
+            // arranque que lo reclame. En Windows no se puede borrar abierto y, si otro lo reclama al soltarlo,
+            // su bloqueo impide el borrado.
+            if (OperatingSystem.IsWindows())
+            {
+                _lock?.Dispose();
+                _lock = null;
+                afterLockReleased?.Invoke();
+                _ = deleteLock(lockPath);
+            }
+            else
+            {
+                bool lockDeleted = deleteLock(lockPath);
+                _lock?.Dispose();
+                _lock = null;
+                afterLockReleased?.Invoke();
+                if (!lockDeleted)
+                {
+                    return;
+                }
+            }
+
             try
             {
                 AutosaveRecovery.DeleteSessionFiles(Directory);
@@ -259,11 +297,15 @@ public sealed class AutosaveSession : IDisposable
         IReadOnlyList<AutosaveSnapshot> snapshots = AutosaveRecovery.ListSnapshots(Directory);
         for (int i = MaxVersions; i < snapshots.Count; i++)
         {
-            TryDelete(snapshots[i].Path);
+            if (TryDelete(snapshots[i].Path))
+            {
+                _snapshotMetadata.Remove(snapshots[i].Number);
+            }
         }
     }
 
-    private static void WriteInfo(string directory, string projectName, string? projectPath, bool unsavedChanges, int firstSnapshot = 1)
+    private static void WriteInfo(string directory, string projectName, string? projectPath, bool unsavedChanges,
+        int firstSnapshot = 1, IReadOnlyDictionary<int, SnapshotMetadata>? snapshots = null)
     {
         var info = new JsonObject
         {
@@ -273,6 +315,21 @@ public sealed class AutosaveSession : IDisposable
             ["firstSnapshot"] = firstSnapshot,
             ["updated"] = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture),
         };
+        if (snapshots is { Count: > 0 })
+        {
+            var metadata = new JsonObject();
+            foreach ((int number, SnapshotMetadata snapshot) in snapshots.OrderBy(p => p.Key))
+            {
+                metadata[number.ToString(CultureInfo.InvariantCulture)] = new JsonObject
+                {
+                    ["projectName"] = snapshot.ProjectName,
+                    ["projectPath"] = snapshot.ProjectPath,
+                };
+            }
+
+            info[SnapshotMetadataField] = metadata;
+        }
+
         string path = Path.Combine(directory, InfoFileName);
         string temp = path + ProjectSerializer.TempSuffix;
         byte[] bytes = Utf8NoBom.GetBytes(info.ToJsonString(Indented) + "\n");
@@ -285,19 +342,22 @@ public sealed class AutosaveSession : IDisposable
         File.Move(temp, path, overwrite: true);
     }
 
-    private static void TryDelete(string path)
+    private static bool TryDelete(string path)
     {
         try
         {
             File.Delete(path);
+            return true;
         }
         catch (IOException)
         {
             // Una copia de más no daña nada: la siguiente rotación lo vuelve a intentar.
+            return false;
         }
         catch (UnauthorizedAccessException)
         {
             // Igual que arriba.
+            return false;
         }
     }
 }

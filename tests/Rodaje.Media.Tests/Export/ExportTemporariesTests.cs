@@ -10,6 +10,23 @@ namespace Rodaje.Media.Tests.Export;
 public sealed class ExportTemporariesTests(ITestOutputHelper output)
 {
     [Fact]
+    public void El_wav_de_exportacion_puede_reemplazar_un_destino_existente()
+    {
+        using var scratch = new ExportScratch();
+        string path = scratch.Combine("mezcla.wav");
+        File.WriteAllText(path, "mezcla anterior");
+        using (var writer = new WaveFileWriter(path, ExportAudioFormat.Default))
+        {
+            writer.Write([0.5f, -0.5f]);
+            writer.Complete();
+        }
+
+        byte[] bytes = File.ReadAllBytes(path);
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(IndexOf(bytes, "data") + 4)));
+    }
+
+    [Fact]
     public void A_float_wave_keeps_every_sample()
     {
         using var scratch = new ExportScratch();

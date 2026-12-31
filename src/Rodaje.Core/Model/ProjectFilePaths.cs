@@ -47,7 +47,8 @@ public static class ProjectFilePaths
             }
 
             string native = path.Replace('/', Path.DirectorySeparatorChar);
-            return Path.IsPathFullyQualified(native) ? null : AbsoluteFile(native, projectDirectory);
+            return PortablePath.Classify(path) != StoredPathKind.Relative || Path.IsPathFullyQualified(native)
+                ? null : AbsoluteFile(native, projectDirectory);
         });
     }
 
@@ -85,7 +86,13 @@ public static class ProjectFilePaths
 
         RewriteFileOptions(copy, path =>
         {
-            path = path.Replace('/', Path.DirectorySeparatorChar);
+            string native = path.Replace('/', Path.DirectorySeparatorChar);
+            if (PortablePath.Classify(path) != StoredPathKind.Relative && !Path.IsPathFullyQualified(native))
+            {
+                return null; // Una ruta absoluta de otro sistema se conserva hasta que la persona la mapee.
+            }
+
+            path = native;
             string? absolute = Path.IsPathFullyQualified(path) ? path
                 : currentDirectory is null ? null
                 : AbsoluteFile(path, currentDirectory);

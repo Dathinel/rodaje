@@ -90,7 +90,7 @@ internal static partial class AgentCatalog
 
             if (!string.Equals(path, ctx.Session.FilePath, StringComparison.OrdinalIgnoreCase))
             {
-                AuthorizeProjectPaths(ctx.Session.Project, ctx.Paths); // Una copia llevaría escritas las rutas ocultas.
+                AuthorizeProjectPaths(ctx.Session.Project.Clone(), ctx.Paths); // Validar la copia no altera el proyecto vivo si se rechaza una ruta.
             }
 
             ct.ThrowIfCancellationRequested();

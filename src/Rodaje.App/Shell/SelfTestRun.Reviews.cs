@@ -41,7 +41,7 @@ internal static partial class SelfTestRun
         finally
         {
             dialog?.Hide();
-            await adding;
+            await adding.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
         int before = session.Sequence.Markers.Count;

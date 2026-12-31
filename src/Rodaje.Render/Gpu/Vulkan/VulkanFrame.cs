@@ -56,8 +56,8 @@ internal sealed unsafe class VulkanFrame(VulkanGpu gpu, FrameContext context) : 
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         FrameContext next = gpu.AcquireContext();
-        gpu.Submit(Context);
-        Context = next;
+        try { gpu.Submit(Context); }
+        finally { Context = next; }
     }
 
     // Subida y copia
@@ -474,6 +474,7 @@ internal sealed unsafe class VulkanFrame(VulkanGpu gpu, FrameContext context) : 
     /// <summary>Pasa la imagen entera a <paramref name="layout"/> con una barrera si hace falta (cambio de estado o escritura de por medio).</summary>
     private void Use(VulkanTexture texture, VkImageLayout layout, bool write)
     {
+        Context.Track(texture);
         if (texture.Layout == VkImageLayout.VK_IMAGE_LAYOUT_UNDEFINED)
         {
             ClearNew(texture);

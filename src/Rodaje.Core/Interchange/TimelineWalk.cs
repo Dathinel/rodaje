@@ -151,7 +151,7 @@ public static class TimelineWalk
                 }
 
                 List<(Time Start, Time End)> free = ClaimVisible(start, end, covered);
-                if (clip.Speed is not null && (free.Count != 1 || free[0] != (clip.Start, clip.End)))
+                if (clip.Speed is not null && free.Count > 0 && (free.Count != 1 || free[0] != (clip.Start, clip.End)))
                 {
                     report.Add(IssueSeverity.Lost, IssueKind.Compound, "Un clip con velocidad tapado en parte dentro de un compuesto no se lleva.", inner.Name, clip.Id, offset + start);
                     continue;

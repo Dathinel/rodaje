@@ -176,4 +176,21 @@ public sealed class WaveformPeaksTests
         Assert.InRange(reserved, 0, 32L << 20);
         Assert.InRange(peaks.Count, Rate / WaveformPeaks.BaseSamplesPerPeak, (Rate / WaveformPeaks.BaseSamplesPerPeak) + 1);
     }
+    [Fact]
+    public void Reabre_mas_picos_que_la_reserva_inicial_sin_cambiar_el_formato()
+    {
+        int count = WaveformPeaks.MaxInitialCapacity + 1;
+        var empty = new WaveformPeaks(Rate);
+        empty.Complete();
+        byte[] data = new byte[32 + (count * 4)];
+        empty.Serialize().CopyTo(data, 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(24), count);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(16), (long)count * WaveformPeaks.BaseSamplesPerPeak);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(data.Length - 2), 16384);
+        WaveformPeaks peaks = Assert.IsType<WaveformPeaks>(WaveformPeaks.Deserialize(data));
+        Assert.Equal(count, peaks.Count);
+        Assert.Equal(data, peaks.Serialize());
+        Assert.True(peaks.Query((count - 1L) * WaveformPeaks.BaseSamplesPerPeak,
+            (long)count * WaveformPeaks.BaseSamplesPerPeak, 1).Max[0] > 0.49f);
+    }
 }

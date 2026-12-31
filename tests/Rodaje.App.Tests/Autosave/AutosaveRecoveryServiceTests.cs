@@ -63,6 +63,26 @@ public class AutosaveRecoveryServiceTests
     });
 
     [Fact]
+    public void Oferta_GuardarEseProyecto_InvalidaElBotonAnterior() => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        h.Service.Start();
+        string original = h.Temp.File("Anterior.rodaje");
+        h.CrashedSession(original, "Anterior");
+        NotificationAction offer = (await h.Service.OfferRecoveryAsync())!;
+        Assert.True(await h.Session.SaveAsAsync(original));
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Session.ProjectOpened += (_, _) => opened.TrySetResult();
+
+        offer.Run();
+        await Task.WhenAny(opened.Task, Task.Delay(TimeSpan.FromSeconds(1)));
+
+        Assert.False(opened.Task.IsCompleted);
+        Assert.False(File.Exists(h.Temp.File("Anterior (recuperado).rodaje")));
+        Assert.Equal(original, h.Session.FilePath);
+    });
+
+    [Fact]
     public void Oferta_ConElBotonRecuperar_EscribeUnaCopiaJuntoAlOriginalYLaAbre() => UiThread.Run(async () =>
     {
         using var h = new AutosaveHarness();
@@ -278,6 +298,21 @@ public class AutosaveRecoveryServiceTests
         Assert.Equal(temp.File("Corto (recuperado 2).rodaje"), AutosaveService.RecoveredPathNextTo(original, "Corto"));
         Assert.Null(AutosaveService.RecoveredPathNextTo(null, "Corto"));
         Assert.Null(AutosaveService.RecoveredPathNextTo(temp.File(Path.Combine("no existe", "Corto.rodaje")), "Corto"));
+    });
+
+    [Fact]
+    public void Recuperar_NombreOriginalLargo_PermiteElegirOtroDestino() => UiThread.Run(async () =>
+    {
+        using var h = new AutosaveHarness();
+        string original = h.Temp.File(new string('a', 240) + ".rodaje");
+        h.CrashedSession(original, "Corto");
+        RecoverableSession found = Assert.Single(h.FindRecoverable());
+        h.Dialogs.SavePath = h.Temp.File("Elegido.rodaje");
+
+        Assert.True(await h.Service.RecoverAsync(found));
+
+        Assert.Equal(1, h.Dialogs.SavePicks);
+        Assert.Equal(h.Dialogs.SavePath, h.Session.FilePath);
     });
 
     private static string CopyPath(string sessionDirectory, int number) =>

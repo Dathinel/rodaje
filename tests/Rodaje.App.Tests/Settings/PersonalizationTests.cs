@@ -171,6 +171,23 @@ public sealed class PersonalizationTests
         Assert.Equal(["Grafito", "Claro", "Alto contraste", "Crema", "Medianoche", "Terminal"], Themes.BuiltIn.Select(t => t.Name));
     }
 
+    [Fact]
+    public void GuardarUnTemaNoPisaNiSeCaeConUnArchivoIlegibleDelMismoNombre()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(new ThemeDefinition { Name = "Muestra" });
+        string file = Assert.Single(Directory.GetFiles(dir.Path));
+        byte[] broken = [0xC3, 0x28];
+        File.WriteAllBytes(file, broken);
+
+        var again = new ThemeStore(dir.Path);
+        again.Load();
+        again.Save(new ThemeDefinition { Name = "Muestra" });
+
+        Assert.Equal(broken, File.ReadAllBytes(file));
+        Assert.Equal(2, Directory.GetFiles(dir.Path).Length);
+    }
     [Theory]
     [InlineData("Crema", true)]
     [InlineData("Medianoche", false)]
@@ -467,6 +484,62 @@ public sealed class PersonalizationTests
     }
 
     [Fact]
+    public void Borrador_RenombrarConFalloDeEscrituraConservaElTemaOriginal()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Original"));
+        string original = File.ReadAllText(dir.File(Themes.FileName("Original")));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(store.Find("Original")!, "Nuevo");
+        string blocked = dir.File(Themes.FileName("Nuevo") + ".tmp");
+        Directory.CreateDirectory(blocked);
+
+        Exception? error = Record.Exception(() => draft.CommitThemes(store));
+        Assert.True(error is IOException or UnauthorizedAccessException, $"Se esperaba un fallo de escritura: {error}");
+
+        Assert.True(File.Exists(dir.File(Themes.FileName("Original"))));
+        Assert.Equal(original, File.ReadAllText(dir.File(Themes.FileName("Original"))));
+        var reloaded = new ThemeStore(dir.Path);
+        Assert.Empty(reloaded.Load());
+        Assert.NotNull(reloaded.Find("Original"));
+        Assert.Null(reloaded.Find("Nuevo"));
+        Directory.Delete(blocked);
+        draft.CommitThemes(store);
+        Assert.False(File.Exists(dir.File(Themes.FileName("Original"))));
+        Assert.Empty(reloaded.Load());
+        Assert.NotNull(reloaded.Find("Nuevo"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Borrador_ConservaUnNombreDeTemaReutilizado(bool rename)
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Original"));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        if (rename)
+        {
+            ThemeDefinition theme = store.Find("Original")!;
+            draft.RenameTheme(theme, "Nuevo");
+            draft.RenameTheme(theme, "Original");
+        }
+        else
+        {
+            draft.DeleteTheme(store, "Original");
+            store.Own.Add(Themes.Light.Copy("Original"));
+        }
+
+        draft.CommitThemes(store);
+
+        Assert.Empty(store.Load());
+        Assert.Equal("Original", Assert.Single(store.Own).Name);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Own[0].Color("BackgroundBrush"));
+    }
+
+    [Fact]
     public void FormatoDePreferencias_ElPrimerVideoNoLoPisa() => UiThread.Run(async () =>
     {
         var prober = new FakeProber().Video("a.mp4", 10, 640, 360, new Rational(25, 1));
@@ -484,4 +557,102 @@ public sealed class PersonalizationTests
         await factory.ImportMediaAsync([Path.GetFullPath("a.mp4")]);
         Assert.Equal((640, 360), (factory.Sequence.Width, factory.Sequence.Height));
     });
+
+    [Theory]
+    [InlineData("Tema", "Tema.")]
+    [InlineData("A/B", "A?B")]
+    public void Temas_NombresConElMismoArchivoConservanAmbosTemas(string first, string second)
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy(first));
+        string free = store.FreeName(second);
+        Assert.NotEqual(Themes.FileName(first), Themes.FileName(free));
+        store.Save(Themes.Graphite.Copy(free));
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find(first)!.Color("BackgroundBrush"));
+    }
+
+    [Fact]
+    public void Temas_GuardarUnaColisionDirectaNoReemplazaOtroTema()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        store.Save(Themes.Graphite.Copy("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find("Tema")!.Color("BackgroundBrush"));
+        store.Save(Themes.Terminal.Copy("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal(Themes.Terminal.Color("BackgroundBrush"), store.Find("Tema.")!.Color("BackgroundBrush"));
+        Assert.True(store.Delete("Tema."));
+        Assert.Empty(store.Load());
+        Assert.Equal("Tema", Assert.Single(store.Own).Name);
+    }
+
+    [Fact]
+    public void Temas_EditarYBorrarUnArchivoConOtroNombreUsaElArchivoLeido()
+    {
+        using var dir = new TempDirectory();
+        File.WriteAllText(dir.File("a.rodaje-tema"), Themes.Serialize(Themes.Light.Copy("Mío")));
+        var store = new ThemeStore(dir.Path);
+        Assert.Empty(store.Load());
+        ThemeDefinition edited = store.Find("Mío")!;
+        edited.Set("BackgroundBrush", Themes.Terminal.Color("BackgroundBrush"));
+        store.Save(edited);
+        Assert.Empty(store.Load());
+        Assert.Equal(Themes.Terminal.Color("BackgroundBrush"), store.Find("Mío")!.Color("BackgroundBrush"));
+        Assert.Single(Directory.GetFiles(dir.Path));
+        Assert.True(store.Delete("Mío"));
+        Assert.Empty(Directory.GetFiles(dir.Path));
+    }
+
+    [Fact]
+    public void Borrador_RenombrarConElMismoArchivoConservaSoloElNombreNuevo()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(store.Find("Tema")!, "Tema.");
+        draft.CommitThemes(store);
+        Assert.Empty(store.Load());
+        Assert.Equal("Tema.", Assert.Single(store.Own).Name);
+        Assert.Single(Directory.GetFiles(dir.Path));
+    }
+
+    [Fact]
+    public void Borrador_RenombrarVariasVecesNoBorraOtroTemaConElMismoArchivo()
+    {
+        using var dir = new TempDirectory();
+        var store = new ThemeStore(dir.Path);
+        store.Save(Themes.Light.Copy("Tema"));
+        ThemeDefinition copy = Themes.Graphite.Copy("Nuevo");
+        store.Own.Add(copy);
+        var draft = new PersonalizationDraft(new AppSettings(), new ShortcutRegistry());
+        draft.RenameTheme(copy, "Tema.");
+        draft.RenameTheme(copy, "Tema..");
+        draft.CommitThemes(store);
+        Assert.Empty(store.Load());
+        Assert.Equal(2, store.Own.Count);
+        Assert.Equal(Themes.Light.Color("BackgroundBrush"), store.Find("Tema")!.Color("BackgroundBrush"));
+        Assert.NotNull(store.Find("Tema.."));
+    }
+
+    [Fact]
+    public void Un_perfil_con_espacio_nulo_no_modifica_ajustes_ni_temas()
+    {
+        using var dir = new TempDirectory();
+        var themes = new ThemeStore(dir.Path);
+        var settings = new AppSettings();
+        string theme = settings.Theme;
+        int scale = settings.UiScale;
+        Assert.False(PersonalProfile.Apply("""{"version":1,"theme":"Claro","uiScale":125,"activeTheme":{"name":"Malo","colors":{}},"workspaces":[null]}""",
+            settings, ShortcutCatalog.CreateRegistry(), themes));
+        Assert.Equal(theme, settings.Theme);
+        Assert.Equal(scale, settings.UiScale);
+        Assert.Empty(themes.Own);
+    }
 }

@@ -42,6 +42,20 @@ public sealed class ModuleMediaTests : IDisposable
         Assert.Equal(PixelFormats.Bgra8, video.PixelFormat);
         Assert.True(same);
     }
+    [MediaFact]
+    public async Task Un_audio_menor_que_una_trama_cabe_en_su_region()
+    {
+        string path = TestMediaGenerator.CreateDefault()!.GetOrCreate(Spec).Path;
+        await using ModuleManager manager = _modules.Manager();
+        await manager.RunAsync("eco", "Audio breve", async call =>
+        {
+            SharedBufferRef input = await ModuleMedia.WriteAudioAsync(call, path, Time.Zero, Time.FromSeconds(0.00001));
+            Assert.Equal(1, input.Audio!.Frames);
+            Assert.Equal(sizeof(float), call.Map(input).Length);
+            return true;
+        });
+    }
+
 }
 
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]

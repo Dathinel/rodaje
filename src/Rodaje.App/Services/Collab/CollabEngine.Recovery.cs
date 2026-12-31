@@ -16,6 +16,7 @@ public sealed partial class CollabEngine
     private readonly List<JournalEntry> _branch = [];
     private readonly List<JournalEntry> _separated = [];
     private readonly HashSet<string> _sendingSeparated = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _resendSeparated = new(StringComparer.Ordinal);
     private readonly List<string> _recoveryHosts = [];
     internal const int MaxSeparatedPerAuthor = 256;
     internal const int MaxSeparatedBytes = 64 * 1024 * 1024;
@@ -41,6 +42,9 @@ public sealed partial class CollabEngine
 
     /// <summary>Solo para las pruebas: si no es nulo, sustituye el guardado del registro en <see cref="Persist"/>.</summary>
     internal Func<JournalState, bool>? SaveJournal { get; set; }
+
+    /// <summary>Permite retener o perder un envío de recuperación en las pruebas del transporte.</summary>
+    internal Func<JsonElement, string, CancellationToken, Task>? SendRecoveryForTests { get; set; }
 
     /// <summary>Las pruebas pueden adelantar las esperas de un fallo de disco prolongado.</summary>
     internal Func<int, CancellationToken, Task> WaitForJournalRetry { get; set; } = Task.Delay;
@@ -293,38 +297,57 @@ public sealed partial class CollabEngine
         _separatedBytes -= SeparatedBytes(entry.Patch);
     }
 
-    private async Task SendSeparatedAsync()
+    internal async Task SendSeparatedAsync()
     {
         List<JournalEntry> deliveries;
         lock (_m)
         {
             RoomState state = _room.State;
             if (!_recoveryReady || state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected) || _separated.Count == 0 || !Persist()) return;
-            deliveries = [.. _separated.Where(e => (!state.IsHost || state.Members.Any(m => m.Key == e.Patch.Author && m.Online))
-                && _sendingSeparated.Add(e.Patch.Id))];
+            deliveries = [];
+            foreach (JournalEntry entry in _separated.Where(e => !state.IsHost || state.Members.Any(m => m.Key == e.Patch.Author && m.Online)))
+            {
+                if (_sendingSeparated.Add(entry.Patch.Id)) deliveries.Add(entry);
+                else _resendSeparated.Add(entry.Patch.Id);
+            }
         }
         foreach (JournalEntry entry in deliveries)
         {
-            try
+            bool resend;
+            do
             {
-                using MemoryStream stream = new();
-                using (Utf8JsonWriter writer = new(stream))
+                try
                 {
-                    writer.WriteStartObject();
-                    writer.WriteString("tipo", "cambio-separado");
-                    writer.WritePropertyName("patch");
-                    writer.WriteRawValue(PatchWire.ToJson(entry.Patch));
-                    writer.WriteEndObject();
+                    using MemoryStream stream = new();
+                    using (Utf8JsonWriter writer = new(stream))
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("tipo", "cambio-separado");
+                        writer.WritePropertyName("patch");
+                        writer.WriteRawValue(PatchWire.ToJson(entry.Patch));
+                        writer.WriteEndObject();
+                    }
+                    using JsonDocument message = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = WireLimits.Default.MaxDepth + 4 });
+                    string target = _room.State.IsHost ? entry.Patch.Author : _room.HostKey;
+                    await (SendRecoveryForTests?.Invoke(message.RootElement, target, _stopToken)
+                        ?? _room.SendDirectAsync(message.RootElement, target, _stopToken)).ConfigureAwait(false);
                 }
-                using JsonDocument message = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = WireLimits.Default.MaxDepth + 4 });
-                string target = _room.State.IsHost ? entry.Patch.Author : _room.HostKey;
-                await _room.SendDirectAsync(message.RootElement, target, _stopToken).ConfigureAwait(false);
+                catch (Exception ex) when (ex is CollabException or OperationCanceledException)
+                {
+                    // Se conserva hasta el acuse; el próximo cambio de conexión vuelve a intentarlo.
+                }
+                finally
+                {
+                    lock (_m)
+                    {
+                        // La reconexión pudo pedirlo otra vez mientras este envío usaba la conexión que se cerraba.
+                        // Se repite solo este cambio: relanzar todos encadena reenvíos entre sí sin fin.
+                        resend = _resendSeparated.Remove(entry.Patch.Id) && _separated.Any(e => e.Patch.Id == entry.Patch.Id);
+                        if (!resend) _sendingSeparated.Remove(entry.Patch.Id);
+                    }
+                }
             }
-            catch (Exception ex) when (ex is CollabException or OperationCanceledException)
-            {
-                // Se conserva hasta el acuse; el próximo cambio de conexión vuelve a intentarlo.
-            }
-            finally { lock (_m) _sendingSeparated.Remove(entry.Patch.Id); }
+            while (resend);
         }
     }
 

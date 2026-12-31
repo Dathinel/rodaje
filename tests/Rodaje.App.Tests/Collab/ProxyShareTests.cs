@@ -383,4 +383,26 @@ public sealed class ProxyShareTests
         Assert.Equal(1, Volatile.Read(ref maker.Calls));
         gate.TrySetResult();
     }
+    [SalaFact]
+    public async Task Una_huella_no_textual_da_error_de_colaboracion()
+    {
+        (RoomService host, RoomService guest, _, _) = await CollabHarness.RoomAsync();
+        await using RoomService h = host;
+        await using RoomService g = guest;
+        Task? reply = null;
+        host.DirectReceived += (from, message) =>
+        {
+            if (ShareMessages.Type(message) != ProxyMessages.Ask) return;
+            reply = host.SendDirectAsync(ShareMessages.Make(ProxyMessages.Ready, w =>
+            {
+                w.WriteString("sha256", MediaHash);
+                w.WriteNumber("huella", 123);
+                w.WriteNumber("tam", 100);
+            }), from);
+        };
+        await Assert.ThrowsAsync<CollabException>(() => ProxyShareGuest.RequestAsync(guest, MediaHash,
+            Path.Combine(guest.RoomFolder, "salida.mp4")).WaitAsync(TimeSpan.FromSeconds(30)));
+        await reply!;
+    }
+
 }

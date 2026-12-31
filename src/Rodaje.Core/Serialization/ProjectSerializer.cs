@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -273,7 +275,29 @@ public static class ProjectSerializer
     /// y la <see cref="IOException"/> dice dónde está.
     /// </para>
     /// </remarks>
-    public static void Save(Project project, string path) => Save(project, path, SaveFileSystem.Real);
+    public static void Save(Project project, string path) =>
+        SaveIfUnchanged(project, path, SaveFileSystem.Real, DefaultAcquisitionBudget, expectedLastWrite: null, cancellationToken: CancellationToken.None);
+
+    /// <summary>
+    /// Guarda el proyecto solo si la marca de escritura del destino sigue siendo <paramref name="expectedLastWrite"/>.
+    /// La comparación se hace dentro de la misma exclusión que la escritura; si la marca esperada no coincide, o el
+    /// destino ya no existe o su marca no se puede leer, no se toca el destino ni se crean temporales. La ausencia o
+    /// ilegibilidad solo es conflicto cuando se esperaba una marca concreta: con <paramref name="expectedLastWrite"/>
+    /// null se guarda siempre. La marca publicada se lee antes de soltar esa exclusión.
+    /// </summary>
+    /// <returns>
+    /// <c>Saved</c> es false si hubo conflicto (y <c>LastWrite</c> trae la marca observada); si es true, <c>LastWrite</c>
+    /// trae la marca publicada. Si <paramref name="expectedLastWrite"/> es null, guarda siempre, como
+    /// <see cref="Save(Project, string)"/>.
+    /// </returns>
+    /// <exception cref="SaveAcquisitionTimeoutException">Si vence el presupuesto de adquisición por contención; no se modificó el destino.</exception>
+    public static SaveResult SaveIfUnchanged(Project project, string path, DateTimeOffset? expectedLastWrite) =>
+        SaveIfUnchanged(project, path, SaveFileSystem.Real, DefaultAcquisitionBudget, expectedLastWrite, CancellationToken.None);
+
+    /// <summary>Resultado de <see cref="SaveIfUnchanged(Project, string, DateTimeOffset?)"/>.</summary>
+    /// <param name="Saved">Se publicó el proyecto; si es false hubo conflicto y no se escribió nada.</param>
+    /// <param name="LastWrite">Marca del destino observada bajo la exclusión; la publicada si Saved es true.</param>
+    public readonly record struct SaveResult(bool Saved, DateTimeOffset? LastWrite);
 
     private static bool IsReservedDeviceName(string fileName)
     {
@@ -303,11 +327,31 @@ public static class ProjectSerializer
         }
     }
 
+    private static readonly TimeSpan DefaultAcquisitionBudget = TimeSpan.FromSeconds(10);
+
     /// <summary>Igual que <see cref="Save(Project, string)"/>, con las operaciones de archivo inyectables.</summary>
-    internal static void Save(Project project, string path, SaveFileSystem fileSystem)
+    internal static void Save(Project project, string path, SaveFileSystem fileSystem) =>
+        SaveIfUnchanged(project, path, fileSystem, DefaultAcquisitionBudget, expectedLastWrite: null, cancellationToken: CancellationToken.None);
+
+    /// <summary>
+    /// Igual que <see cref="Save(Project, string)"/>, con presupuesto monotónico de adquisición y cancelación
+    /// configurables para las pruebas. El presupuesto cubre la franja local y el mutex entre procesos; si vence
+    /// o se cancela antes de empezar a escribir, lanza <see cref="SaveAcquisitionTimeoutException"/> o
+    /// <see cref="OperationCanceledException"/> sin tocar el destino ni sus temporales.
+    /// </summary>
+    internal static void Save(Project project, string path, SaveFileSystem fileSystem, TimeSpan acquisitionBudget, CancellationToken cancellationToken) =>
+        SaveIfUnchanged(project, path, fileSystem, acquisitionBudget, expectedLastWrite: null, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Implementación común de <see cref="Save(Project, string)"/> y <see cref="SaveIfUnchanged(Project, string, DateTimeOffset?)"/>.
+    /// El presupuesto y la cancelación cubren la adquisición de la exclusión; la comprobación de la marca, la
+    /// publicación y la lectura de la marca publicada ocurren bajo esa misma exclusión.
+    /// </summary>
+    internal static SaveResult SaveIfUnchanged(Project project, string path, SaveFileSystem fileSystem, TimeSpan acquisitionBudget, DateTimeOffset? expectedLastWrite, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentOutOfRangeException.ThrowIfLessThan(acquisitionBudget, TimeSpan.Zero);
 
         string fullPath = Path.GetFullPath(path);
         // En Windows «a:b.rodaje» es el flujo «b.rodaje» de un archivo «a» que se crearía vacío y se quedaría al fallar.
@@ -318,11 +362,253 @@ public static class ProjectSerializer
             throw new ArgumentException($"El nombre «{fileName}» no vale como nombre de archivo (caracteres no admitidos o nombre reservado del sistema).", nameof(path));
         }
 
-        string tempPath = fullPath + TempSuffix;
-        string backupPath = fullPath + BackupSuffix;
         string json = Serialize(project);
         ThrowIfNotLoadable(json);
         byte[] bytes = Utf8NoBom.GetBytes(json + "\n");
+
+        // Dos guardados sobre la misma ruta comparten «ruta.tmp» y «ruta.bak»: se serializan desde antes de
+        // escribir el temporal hasta terminar el reemplazo o la limpieza. El mismo presupuesto monotónico cubre
+        // la franja local y el mutex con nombre de Windows; antes de escribir, vencer o cancelar no toca archivos.
+        var watch = Stopwatch.StartNew();
+        SemaphoreSlim gate = SaveGate(fullPath);
+        bool gateAcquired = false;
+        Mutex? crossProcess = null;
+        bool mutexAcquired = false;
+
+        try
+        {
+            ThrowIfAcquisitionCanceled(cancellationToken);
+            TimeSpan remaining = RemainingBudget(watch, acquisitionBudget);
+            if (remaining <= TimeSpan.Zero)
+            {
+                throw AcquisitionTimeout(fullPath, acquisitionBudget);
+            }
+
+            try
+            {
+                gateAcquired = gate.Wait(remaining, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw AcquisitionCanceled(cancellationToken);
+            }
+
+            if (!gateAcquired)
+            {
+                throw AcquisitionTimeout(fullPath, acquisitionBudget);
+            }
+
+            ThrowIfAcquisitionCanceled(cancellationToken);
+
+            if (OperatingSystem.IsWindows())
+            {
+                remaining = RemainingBudget(watch, acquisitionBudget);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw AcquisitionTimeout(fullPath, acquisitionBudget);
+                }
+
+                fileSystem.EnteringCrossProcessWait();
+
+                // La sonda de prueba o una pausa externa puede consumir el saldo: recalcular justo después de ella.
+                remaining = RemainingBudget(watch, acquisitionBudget);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    throw AcquisitionTimeout(fullPath, acquisitionBudget);
+                }
+
+                crossProcess = AcquireCrossProcessSaveLock(fullPath, remaining, acquisitionBudget, cancellationToken);
+                mutexAcquired = true;
+            }
+
+            // Recalcular el saldo y comprobar el vencimiento justo antes de SaveLocked en ambas plataformas:
+            // cubre la franja local y cualquier demora entre la adquisición del mutex y el inicio de la escritura.
+            remaining = RemainingBudget(watch, acquisitionBudget);
+            if (remaining <= TimeSpan.Zero)
+            {
+                throw AcquisitionTimeout(fullPath, acquisitionBudget);
+            }
+
+            // Última comprobación antes de empezar a escribir: una vez iniciada la publicación se completa o se
+            // devuelve su error real, sin convertirla en cancelación.
+            ThrowIfAcquisitionCanceled(cancellationToken);
+
+            // Misma exclusión que SaveLocked: si otra ventana publicó, o el archivo ya no está entre la comprobación
+            // previa del editor y esta, no se pisa ni se crea temporal. Si se esperaba una marca concreta y dejó de
+            // ser comprobable (destino ausente o fecha ilegible), también es conflicto: no se recrea el destino.
+            if (expectedLastWrite is { } expected)
+            {
+                DateTimeOffset? actual = LastWriteOf(fullPath);
+                if (actual is not { } observed || observed != expected)
+                {
+                    return new SaveResult(Saved: false, actual);
+                }
+            }
+
+            SaveLocked(fullPath, bytes, fileSystem);
+
+            // Se lee antes de soltar gate/mutex (finally): otro guardado no puede publicar entre medias.
+            return new SaveResult(Saved: true, LastWriteOf(fullPath));
+        }
+        finally
+        {
+            if (mutexAcquired && crossProcess is not null)
+            {
+                try
+                {
+                    crossProcess.ReleaseMutex();
+                }
+                finally
+                {
+                    crossProcess.Dispose();
+                }
+            }
+
+            if (gateAcquired)
+            {
+                gate.Release();
+            }
+        }
+    }
+
+    private static readonly SemaphoreSlim[] SaveGates = CreateSaveGates();
+
+    private static SemaphoreSlim[] CreateSaveGates()
+    {
+        var gates = new SemaphoreSlim[64];
+        for (int i = 0; i < gates.Length; i++)
+        {
+            gates[i] = new SemaphoreSlim(1, 1);
+        }
+
+        return gates;
+    }
+
+    private static SemaphoreSlim SaveGate(string fullPath)
+    {
+        string key = OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath;
+        int index = key.GetHashCode(StringComparison.Ordinal) & 0x7FFFFFFF;
+        return SaveGates[index % SaveGates.Length];
+    }
+
+    private static TimeSpan RemainingBudget(Stopwatch watch, TimeSpan budget)
+    {
+        TimeSpan remaining = budget - watch.Elapsed;
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+    }
+
+    private static DateTimeOffset? LastWriteOf(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void ThrowIfAcquisitionCanceled(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            throw AcquisitionCanceled(cancellationToken);
+        }
+    }
+
+    private static SaveAcquisitionTimeoutException AcquisitionTimeout(string fullPath, TimeSpan budget) =>
+        new($"No se pudo obtener la exclusión para guardar «{fullPath}» dentro del presupuesto de adquisición de " +
+            $"{budget.TotalSeconds:0.###} s; no se modificó el archivo.");
+
+    private static OperationCanceledException AcquisitionCanceled(CancellationToken cancellationToken) =>
+        new("Se canceló la espera de exclusión antes de escribir el proyecto; no se modificó el archivo.", cancellationToken);
+
+    private static Mutex AcquireCrossProcessSaveLock(
+        string fullPath,
+        TimeSpan remainingBudget,
+        TimeSpan acquisitionBudget,
+        CancellationToken cancellationToken)
+    {
+        ThrowIfAcquisitionCanceled(cancellationToken);
+        if (remainingBudget <= TimeSpan.Zero)
+        {
+            throw AcquisitionTimeout(fullPath, acquisitionBudget);
+        }
+
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(fullPath.ToUpperInvariant()));
+        var mutex = new Mutex(initiallyOwned: false, @"Local\Rodaje.Save." + Convert.ToHexString(hash));
+        bool owned = false;
+        try
+        {
+            int timeoutMilliseconds = ToWaitMilliseconds(remainingBudget);
+            try
+            {
+                if (cancellationToken.CanBeCanceled)
+                {
+                    using var cancelEvent = new ManualResetEvent(false);
+                    using var registration = cancellationToken.Register(
+                        static state => ((ManualResetEvent)state!).Set(),
+                        cancelEvent);
+                    int signaled = WaitHandle.WaitAny([mutex, cancelEvent], timeoutMilliseconds);
+                    if (signaled == WaitHandle.WaitTimeout)
+                    {
+                        throw AcquisitionTimeout(fullPath, acquisitionBudget);
+                    }
+
+                    if (signaled == 1)
+                    {
+                        throw AcquisitionCanceled(cancellationToken);
+                    }
+
+                    owned = true;
+                }
+                else
+                {
+                    if (!mutex.WaitOne(timeoutMilliseconds))
+                    {
+                        throw AcquisitionTimeout(fullPath, acquisitionBudget);
+                    }
+
+                    owned = true;
+                }
+            }
+            catch (AbandonedMutexException)
+            {
+                // El proceso anterior terminó con el mutex tomado; la exclusión ya pasa a este hilo.
+                owned = true;
+            }
+
+            ThrowIfAcquisitionCanceled(cancellationToken);
+            return mutex;
+        }
+        catch
+        {
+            if (owned)
+            {
+                mutex.ReleaseMutex();
+            }
+
+            mutex.Dispose();
+            throw;
+        }
+    }
+
+    private static int ToWaitMilliseconds(TimeSpan remaining)
+    {
+        double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
+        if (milliseconds >= int.MaxValue)
+        {
+            return int.MaxValue;
+        }
+
+        return Math.Max(1, (int)milliseconds);
+    }
+
+    private static void SaveLocked(string fullPath, byte[] bytes, SaveFileSystem fileSystem)
+    {
+        string tempPath = fullPath + TempSuffix;
+        string backupPath = fullPath + BackupSuffix;
         bool tempComplete = false;
         bool hadOriginal = false;
 
@@ -628,5 +914,10 @@ public static class ProjectSerializer
         public virtual void Move(string source, string destination) => File.Move(source, destination);
 
         public virtual void Delete(string path) => File.Delete(path);
+
+        /// <summary>Punto de prueba invocado justo antes de esperar el mutex entre procesos; por omisión no hace nada.</summary>
+        public virtual void EnteringCrossProcessWait()
+        {
+        }
     }
 }

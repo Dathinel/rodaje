@@ -16,6 +16,30 @@ public sealed class MaskEditsTests
 {
     private static TrimFixture Clip() => new TrimFixture().Add("v1", "v", "m2", 0, 200, 0);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Partial_tracking_keeps_the_fixed_value_outside_its_range(bool defaults)
+    {
+        TrimFixture f = Clip();
+        new UndoStack(f.Project).Execute(Edits.AddMask("seq", "v", MaskShape.Ellipse, 0.3, 0.6, 0.2, 0.3));
+        string id = f.Clip("v").Effects.Single().Id;
+        if (defaults)
+        {
+            f.Clip("v").Effects.Single().Parameters.Remove(M.X);
+            f.Clip("v").Effects.Single().Parameters.Remove(M.Y);
+        }
+        MaskTrackKey[] keys = [new(F(50), 0.5, 0.4, 0.2, 0.3, 0), new(F(100), 0.55, 0.4, 0.2, 0.3, 0)];
+        MaskEdits.ApplyTrack(f.Ctx, "v", id, keys, MaskTrackParts.Position);
+        EffectInstance mask = f.Clip("v").Effects.Single();
+        Assert.Equal(defaults ? 0.5 : 0.3, MaskGeometry.Evaluate(mask, F(0)).X, 6);
+        Assert.Equal(defaults ? 0.5 : 0.6, MaskGeometry.Evaluate(mask, F(0)).Y, 6);
+        Assert.Equal(0.5, MaskGeometry.Evaluate(mask, F(50)).X, 6);
+        Assert.Equal(0.525, MaskGeometry.Evaluate(mask, F(75)).X, 6);
+        Assert.Equal(defaults ? 0.5 : 0.3, MaskGeometry.Evaluate(mask, F(199)).X, 6);
+        f.AssertValid();
+    }
+
     [Fact]
     public void Adding_a_mask_is_one_undo_step_and_the_project_stays_valid()
     {

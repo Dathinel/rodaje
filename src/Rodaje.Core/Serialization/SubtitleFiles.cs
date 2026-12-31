@@ -245,8 +245,8 @@ public static partial class SubtitleFiles
 
     private static bool IsVttMetaBlock(string first) =>
         !first.Contains("-->", StringComparison.Ordinal)
-        && (first.StartsWith("NOTE", StringComparison.Ordinal) || first.StartsWith("STYLE", StringComparison.Ordinal)
-            || first.StartsWith("REGION", StringComparison.Ordinal));
+        && (first is "NOTE" or "STYLE" or "REGION" || first.StartsWith("NOTE ", StringComparison.Ordinal)
+            || first.StartsWith("NOTE\t", StringComparison.Ordinal));
 
     private static string CleanLine(string line, bool vtt)
     {

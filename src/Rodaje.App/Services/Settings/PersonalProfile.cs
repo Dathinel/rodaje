@@ -97,7 +97,8 @@ public static class PersonalProfile
             return false;
         }
 
-        if (file is null || file.Version < 1 || file.Version > CurrentVersion)
+        if (file is null || file.Version < 1 || file.Version > CurrentVersion
+            || file.Workspaces?.Any(workspace => workspace is null) == true)
         {
             return false;
         }

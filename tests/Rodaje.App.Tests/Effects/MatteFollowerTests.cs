@@ -237,19 +237,19 @@ public sealed class MatteFollowerTests : IDisposable
     }
 
     /// <summary>Un clip de 10 s dejado en el tramo 2–6 s del origen, con su video gris de 120 cuadros (a 30 por segundo).</summary>
-    private async Task<(EditorSession Session, MatteFollower Follower, string ClipId, string Matte)> ClipWithMatteAsync()
+    private async Task<(EditorSession Session, MatteFollower Follower, string ClipId, string Matte)> ClipWithMatteAsync(Func<string, (long Frames, int Side)?>? probe = null, FakeDialogs? dialogs = null)
     {
         string video = _dir.File("toma.mp4");
         string matte = Touch("fondo.mkv");
         var prober = new FakeProber();
-        var session = new EditorSession(new FakePlayback(), prober, new FakeDialogs(), new SequentialIdGenerator());
+        var session = new EditorSession(new FakePlayback(), prober, dialogs ?? new FakeDialogs(), new SequentialIdGenerator());
         prober.Video(video, 10);
         ImportResult imported = await session.ImportMediaAsync([video]);
         Assert.True(session.AppendToTimeline(imported.MediaIds[0]));
         string clipId = session.Sequence.VideoTracks[0].Clips[0].Id;
         Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.In, Time.FromSeconds(2))));
         Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.Out, Time.FromSeconds(-4))));
-        var follower = new MatteFollower(session, Extend, _refreshed.Add, path => File.Exists(path) ? (120, 512) : null);
+        var follower = new MatteFollower(session, Extend, _refreshed.Add, probe ?? (path => File.Exists(path) ? (120, 512) : null));
         Assert.True(session.Execute(Edits.SetImageMask(session.SequenceId, clipId, LutReference.ForFile(matte), Time.FromSeconds(2))));
         await follower.Idle;
         Assert.Empty(_asked);
@@ -294,4 +294,50 @@ public sealed class MatteFollowerTests : IDisposable
         {
         }
     }
+    [Fact]
+    public void Una_mascara_que_vuelve_a_estar_disponible_se_sondea_otra_vez() => UiThread.Run(async () =>
+    {
+        bool available = false;
+        (EditorSession session, MatteFollower follower, string clipId, string matte) =
+            await ClipWithMatteAsync(_ => available ? (120L, 512) : null);
+        Assert.True(session.Execute(Edits.SetClipEnabled(session.SequenceId, clipId, false)));
+        await follower.Idle;
+        available = true;
+        Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.Out, Time.FromSeconds(2))));
+        await follower.Idle;
+        Assert.Equal(matte, Assert.Single(_asked).Matte);
+    });
+    [Fact]
+    public void Abrir_otro_proyecto_durante_el_sondeo_descarta_el_hueco_anterior() => UiThread.Run(async () =>
+    {
+        bool hold = false;
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        (EditorSession session, MatteFollower follower, string clipId, _) = await ClipWithMatteAsync(_ =>
+        {
+            if (hold)
+            {
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("No se soltó el sondeo.");
+            }
+            return (120, 512);
+        }, new FakeDialogs { Choice = UnsavedChangesChoice.Discard });
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        ((Dictionary<string, (long Frames, int Side)?>)typeof(MatteFollower).GetField("_probed", flags)!.GetValue(follower)!).Clear();
+        ((HashSet<string>)typeof(MatteFollower).GetField("_givenUp", flags)!.GetValue(follower)!).Add("fallo anterior");
+        hold = true;
+        Assert.True(session.Execute(Edits.Trim(session.SequenceId, clipId, TrimEdge.Out, Time.FromSeconds(2))));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        try
+        {
+            Assert.True(await session.NewProjectAsync());
+        }
+        finally
+        {
+            release.Set();
+        }
+        await follower.Idle;
+        Assert.Empty(_asked);
+    });
+
 }

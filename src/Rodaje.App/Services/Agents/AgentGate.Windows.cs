@@ -40,6 +40,7 @@ internal sealed class AgentGate : IAsyncDisposable
     private readonly SemaphoreSlim _slots = new(MaxConnections);
     private readonly FileStream _discovery;
     private readonly Task _accepting;
+    private int _disposed;
 
     private AgentGate(AgentDispatcher dispatcher, string dataRoot)
     {
@@ -99,6 +100,11 @@ internal sealed class AgentGate : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _stop.CancelAsync().ConfigureAwait(false);
         try
         {

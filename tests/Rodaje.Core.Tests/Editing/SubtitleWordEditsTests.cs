@@ -31,6 +31,30 @@ public class SubtitleWordEditsTests
         [.. text.Split(' ').Select((p, i) => new GeneratorWord { Start = S(i), End = S(i + 1), Text = p })];
 
     [Fact]
+    public void Split_and_join_preserve_text_added_by_hand()
+    {
+        TrimFixture f = Subtitle("hola mundo");
+        f.Clip("s1").Generator!.Text = "antes hola mundo extra";
+        string right = SubtitleEdits.SplitAtWord(f.Ctx, "s1", 1);
+        Assert.Equal("antes hola", f.Clip("s1").Generator!.Text);
+        Assert.Equal("mundo extra", f.Clip(right).Generator!.Text);
+        SubtitleEdits.JoinWithNext(f.Ctx, "s1");
+        Assert.Equal("antes hola mundo extra", f.Clip("s1").Generator!.Text);
+        f.AssertValid();
+    }
+
+    [Fact]
+    public void Join_preserves_text_added_to_both_subtitles()
+    {
+        TrimFixture f = Subtitle("hola mundo");
+        string right = SubtitleEdits.SplitAtWord(f.Ctx, "s1", 1);
+        f.Clip("s1").Generator!.Text = "hola extra";
+        f.Clip(right).Generator!.Text = "mundo final";
+        SubtitleEdits.JoinWithNext(f.Ctx, "s1");
+        Assert.Equal("hola extra mundo final", f.Clip("s1").Generator!.Text);
+    }
+
+    [Fact]
     public void Ranges_follow_the_text_and_survive_a_hand_edit()
     {
         IReadOnlyList<WordRange> same = SubtitleEdits.WordRanges("Hola a\ntodos.", Words("Hola a todos"));

@@ -131,4 +131,25 @@ public sealed class InviteCancelTests
         Assert.Contains("Guarda el proyecto", error.Message);
         Assert.Equal(RoomPhase.Closed, host.Room.State.Phase);
     }
+    [SalaFact]
+    public async Task Fallar_al_crear_la_primera_invitacion_cierra_la_sala()
+    {
+        using CollabHost host = Host();
+        await using RoomService room = host.Room;
+        await Assert.ThrowsAsync<CollabException>(() => host.InviteAsync(ProjectFile(), "Ana", Rol.Editar,
+            TimeSpan.FromSeconds(-1), oneUse: true));
+        Assert.Equal(RoomPhase.Closed, room.State.Phase);
+        Assert.Null(host.Engine);
+    }
+
+    [SalaFact]
+    public async Task Fallar_al_crear_otra_invitacion_conserva_la_sala()
+    {
+        using CollabHost host = Host();
+        await using RoomService room = host.Room;
+        await host.InviteAsync(ProjectFile(), "Ana", Rol.Editar, TimeSpan.FromHours(1), oneUse: true);
+        await Assert.ThrowsAsync<CollabException>(() => host.InviteAsync(ProjectFile(), "Ana", Rol.Editar,
+            TimeSpan.FromSeconds(-1), oneUse: true));
+        Assert.Equal(RoomPhase.Hosting, room.State.Phase);
+    }
 }

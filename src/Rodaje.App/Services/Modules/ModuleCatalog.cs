@@ -188,7 +188,8 @@ public static class ModuleCatalog
             return null;
         }
 
-        (int vram, string? runtime) = ReadExtras(manifestPath);
+        if (ReadExtras(manifestPath, problems) is not { } extras) return null;
+        (int vram, string? runtime) = extras;
         return (new ModuleDescriptor(manifest.Id, manifest.Name, manifest.Version.ToString(), directory, entry, module.Functions, vram, runtime, origin),
             manifest.Version);
     }
@@ -218,13 +219,16 @@ public static class ModuleCatalog
     }
 
     /// <summary><c>module.vramMb</c> y <c>module.runtime</c>, campos de la fase 7 que el lector de manifiestos aún no expone.</summary>
-    private static (int VramMb, string? Runtime) ReadExtras(string manifestPath)
+    private static (int VramMb, string? Runtime)? ReadExtras(string manifestPath, List<string>? problems)
     {
         try
         {
             using var stream = File.OpenRead(manifestPath);
             if (stream.Length > MaxManifestBytes)
-                throw new PackageInstallException("El manifiesto del módulo supera el máximo de 256 KB.");
+            {
+                problems?.Add($"{manifestPath}: El manifiesto del módulo supera el máximo de 256 KB.");
+                return null;
+            }
             byte[] bytes = new byte[checked((int)stream.Length)];
             stream.ReadExactly(bytes);
             using JsonDocument doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 32 });

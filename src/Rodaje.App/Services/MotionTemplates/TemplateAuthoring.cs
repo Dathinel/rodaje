@@ -223,13 +223,20 @@ public static class TemplateAuthoring
         Directory.CreateDirectory(folder);
         string slug = Identifier(name);
         string path = Path.Combine(folder, slug + AnimationPreset.FileExtension);
-        for (int n = 2; File.Exists(path); n++)
+        for (int n = 2; ; n++)
         {
+            try
+            {
+                AppDataPaths.WriteAllTextAtomic(path, json, overwrite: false);
+                return (path, $"{PackageLibrary.OwnPackageId}@0.0.0/{Path.GetFileNameWithoutExtension(path)}");
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // La elección del nombre y su publicación deben resistir otra instancia guardando a la vez.
+            }
+
             path = Path.Combine(folder, $"{slug}-{n.ToString(CultureInfo.InvariantCulture)}{AnimationPreset.FileExtension}");
         }
-
-        AppDataPaths.WriteAllTextAtomic(path, json);
-        return (path, $"{PackageLibrary.OwnPackageId}@0.0.0/{Path.GetFileNameWithoutExtension(path)}");
     }
 
     /// <summary>«Exportar…»: el <c>.paquete</c> de un elemento con esa plantilla, listo para instalar en otro equipo.</summary>

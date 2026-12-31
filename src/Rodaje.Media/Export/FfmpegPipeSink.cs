@@ -221,9 +221,8 @@ public sealed class FfmpegPipeSink : IExportSink
 
         _temporaryOutput = request.IsAnalysisPass ? null : ExportOutputGuard.TemporaryPath(output);
         string? metadataFile = WriteMetadataFile(request, output);
-        List<string> subtitleFiles = WriteSubtitleFiles(request, output);
         RegisterTemporaries(output, metadataFile);
-        _temporaries.AddRange(subtitleFiles);
+        List<string> subtitleFiles = WriteSubtitleFiles(request, output);
         Arguments = FfmpegPipeArguments.Build(request, _temporaryOutput, metadataFile, subtitleFiles);
         _buffer ??= GC.AllocateUninitializedArray<byte>(_options.WriteChunkBytes, pinned: true);
         _nextDiskCheck = Stopwatch.GetTimestamp() + (long)(_options.DiskCheckInterval.TotalSeconds * Stopwatch.Frequency);
@@ -798,7 +797,7 @@ public sealed class FfmpegPipeSink : IExportSink
         return path;
     }
 
-    private static List<string> WriteSubtitleFiles(ExportSinkRequest request, string output)
+    private List<string> WriteSubtitleFiles(ExportSinkRequest request, string output)
     {
         if (request.IsAnalysisPass || !request.HasVideo || !FfmpegPipeArguments.AllowsSoftSubtitles(request.Container))
         {
@@ -809,6 +808,12 @@ public sealed class FfmpegPipeSink : IExportSink
         foreach (ExportSubtitleTrack track in request.Metadata.Subtitles.Where(t => t.Cues.Count > 0))
         {
             string path = ExportOutputGuard.TemporaryPath(output) + string.Create(CultureInfo.InvariantCulture, $".{files.Count}.srt");
+            _temporaries.Add(path);
+            if (_options.Journal is { } journal && _journalId is not null)
+            {
+                journal.Register(_journalId, output, _temporaries);
+            }
+
             SubtitleFiles.Write(path, track.Cues, SubtitleFormat.Srt);
             files.Add(path);
         }
@@ -856,12 +861,13 @@ public sealed class FfmpegPipeSink : IExportSink
             return;
         }
 
-        _keptPassLog = null;
         if (ExportOutputGuard.DeleteTemporary(kept))
         {
             Note($"No se pudo borrar el registro de pasadas {kept}.");
+            return;
         }
 
+        _keptPassLog = null;
         // Corre en Dispose: si el registro de exportaciones no se puede escribir, la entrada queda para el próximo arranque.
         if (_options.Journal is { } journal && _journalId is not null)
         {
@@ -880,6 +886,7 @@ public sealed class FfmpegPipeSink : IExportSink
     private void DeleteTemporaries(bool keepPassLog)
     {
         string? passLog = _request is { PassCount: > 1, PassLogPath: { } requested } ? FfmpegPipeArguments.PassLogFile(requested) : null;
+        bool left = false;
         foreach (string path in _temporaries)
         {
             if (keepPassLog && path == passLog)
@@ -887,13 +894,20 @@ public sealed class FfmpegPipeSink : IExportSink
                 continue;
             }
 
-            ExportOutputGuard.DeleteTemporary(path);
+            left |= ExportOutputGuard.DeleteTemporary(path);
         }
 
-        if (!keepPassLog && _options.Journal is { } journal && _journalId is not null)
+        if (!left && !keepPassLog && _options.Journal is { } journal && _journalId is not null)
         {
-            journal.Remove(_journalId);
-            _journalId = null;
+            try
+            {
+                journal.Remove(_journalId);
+                _journalId = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Note($"No se pudo quitar la exportación del diario: {ex.Message}");
+            }
         }
     }
 
@@ -1018,6 +1032,14 @@ public sealed class FfmpegPipeSink : IExportSink
             string temporary = ExportOutputGuard.TemporaryPath(output);
             paths.Add(temporary);
             paths.Add(temporary + ".ffmeta");
+            if (request.HasVideo && FfmpegPipeArguments.AllowsSoftSubtitles(request.Container))
+            {
+                int count = request.Metadata.Subtitles.Count(t => t.Cues.Count > 0);
+                for (int i = 0; i < count; i++)
+                {
+                    paths.Add(temporary + string.Create(CultureInfo.InvariantCulture, $".{i}.srt"));
+                }
+            }
         }
 
         if (request.PassCount > 1 && !string.IsNullOrWhiteSpace(request.PassLogPath))

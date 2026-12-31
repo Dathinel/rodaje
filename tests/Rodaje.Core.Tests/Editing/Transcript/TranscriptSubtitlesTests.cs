@@ -1,5 +1,7 @@
+using Rodaje.Core.Commands;
 using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
+using Rodaje.Core.Serialization;
 using Rodaje.Core.Tests.Editing.Trimming;
 using Rodaje.Core.Timing;
 using static Rodaje.Core.Tests.Editing.Trimming.TrimFixture;
@@ -9,6 +11,36 @@ namespace Rodaje.Core.Tests.Editing.Transcript;
 /// <summary>Borrar texto y los subtítulos de las palabras que se van (F1 del repaso del 19-nov).</summary>
 public sealed class TranscriptSubtitlesTests
 {
+    [Fact]
+    public void Ripple_RecortaTambienElFinalDeUnaPalabraQueCruzaElTramoBorrado()
+    {
+        TrimFixture f = new TrimFixture()
+            .Add("v1", "v", "m2", 0, 200, 0, link: "l")
+            .Add("a1", "a", "m2", 0, 200, 0, link: "l")
+            .WithTranscript(words: 4, step: 30, length: 30);
+        f.Track("v2").Role = TrackRoles.Subtitles;
+        f.AddTitle("v2", "s", 0, 250, 0);
+        ClipGenerator generator = f.Clip("s").Generator!;
+        generator.Text = "A B";
+        generator.Words = [new() { Start = F(0), End = F(100), Text = "A" }, new() { Start = F(100), End = F(125), Text = "B" }];
+        f.AssertValid();
+        string before = ProjectSerializer.Serialize(f.Project);
+        var stack = new UndoStack(f.Project);
+
+        stack.Execute(Edits.DeleteWords(f.Sequence.Id, null, [2], ripple: true));
+
+        List<GeneratorWord> words = f.Clip("s").Generator!.Words!;
+        Assert.Equal(["A", "B"], words.Select(w => w.Text));
+        Assert.Equal((F(0), F(70)), (words[0].Start, words[0].End));
+        Assert.Equal((F(70), F(95)), (words[1].Start, words[1].End));
+        f.AssertValid();
+        string after = ProjectSerializer.Serialize(f.Project);
+        Assert.True(stack.Undo());
+        Assert.Equal(before, ProjectSerializer.Serialize(f.Project));
+        Assert.True(stack.Redo());
+        Assert.Equal(after, ProjectSerializer.Serialize(f.Project));
+    }
+
     // Voz de m2 con palabras w{i} en [10i, 10i + 6) y tres subtítulos en v2: w0-w4 en [0, 46), w5-w9 en [50, 96), w10-w14 en [100, 146).
     private static TrimFixture WithSubtitles()
     {

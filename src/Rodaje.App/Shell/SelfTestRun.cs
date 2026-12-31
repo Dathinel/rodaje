@@ -559,45 +559,49 @@ internal static partial class SelfTestRun
         await Task.Delay(300);
         ShortcutRegistry registry = page.Registry;
 
-        var chord = new KeyChord(0x4A, KeyModifiers.Control | KeyModifiers.Shift);
-        if (registry.FindOwner(chord) is { } taken)
+        await RestoreShortcutsAfterAsync(registry, ExerciseAsync);
+        async Task ExerciseAsync()
         {
-            throw new InvalidOperationException($"Ctrl+Mayús+J ya es de {taken}; la autoprueba necesita una combinación libre.");
-        }
+            var chord = new KeyChord(0x4A, KeyModifiers.Control | KeyModifiers.Shift);
+            if (registry.FindOwner(chord) is { } taken)
+            {
+                throw new InvalidOperationException($"Ctrl+Mayús+J ya es de {taken}; la autoprueba necesita una combinación libre.");
+            }
 
-        page.OpenKey(chord.Key);
-        await page.BindingPanel.ChooseAsync(chord.Modifiers, ActionIds.AddMarker);
-        if (registry.FindOwner(chord) != ActionIds.AddMarker)
-        {
-            throw new InvalidOperationException("El teclado dibujado no asignó Ctrl+Mayús+J.");
-        }
+            page.OpenKey(chord.Key);
+            await page.BindingPanel.ChooseAsync(chord.Modifiers, ActionIds.AddMarker);
+            if (registry.FindOwner(chord) != ActionIds.AddMarker)
+            {
+                throw new InvalidOperationException("El teclado dibujado no asignó Ctrl+Mayús+J.");
+            }
 
-        await CaptureAsync(window, "atajos-teclado");
-        page.BindingPanel.ResetPart();
-        if (registry.FindOwner(chord) is not null)
-        {
-            throw new InvalidOperationException("Restablecer la tecla J no devolvió lo de fábrica.");
-        }
+            await CaptureAsync(window, "atajos-teclado");
+            page.BindingPanel.ResetPart();
+            if (registry.FindOwner(chord) is not null)
+            {
+                throw new InvalidOperationException("Restablecer la tecla J no devolvió lo de fábrica.");
+            }
 
-        var side = new MouseChord(MouseInput.X1, KeyModifiers.Control);
-        page.MouseDrawingView.SetContext(MouseContext.Timeline);
-        page.OpenMouse(MouseInput.X1);
-        await page.BindingPanel.ChooseAsync(side.Modifiers, ActionIds.Split);
-        if (registry.Mouse.Get(MouseContext.Timeline, side) != ActionIds.Split)
-        {
-            throw new InvalidOperationException("El ratón dibujado no asignó Ctrl+lateral atrás.");
-        }
+            var side = new MouseChord(MouseInput.X1, KeyModifiers.Control);
+            page.MouseDrawingView.SetContext(MouseContext.Timeline);
+            page.OpenMouse(MouseInput.X1);
+            await page.BindingPanel.ChooseAsync(side.Modifiers, ActionIds.Split);
+            if (registry.Mouse.Get(MouseContext.Timeline, side) != ActionIds.Split)
+            {
+                throw new InvalidOperationException("El ratón dibujado no asignó Ctrl+lateral atrás.");
+            }
 
-        await CaptureAsync(window, "atajos-raton");
-        page.BindingPanel.ResetPart();
-        if (registry.Mouse.Get(MouseContext.Timeline, side) is not null || registry.Mouse.IsCustomized(MouseContext.Timeline, side))
-        {
-            throw new InvalidOperationException("Restablecer el botón lateral no devolvió lo de fábrica.");
-        }
+            await CaptureAsync(window, "atajos-raton");
+            page.BindingPanel.ResetPart();
+            if (registry.Mouse.Get(MouseContext.Timeline, side) is not null || registry.Mouse.IsCustomized(MouseContext.Timeline, side))
+            {
+                throw new InvalidOperationException("Restablecer el botón lateral no devolvió lo de fábrica.");
+            }
 
-        page.CloseEditor();
-        window.ClosePage();
-        await Task.Delay(200);
+            page.CloseEditor();
+            window.ClosePage();
+            await Task.Delay(200);
+        }
     }
 
     /// <summary>
@@ -868,7 +872,7 @@ internal static partial class SelfTestRun
             finally
             {
                 popup?.Hide();
-                await details;
+                await details.WaitAsync(TimeSpan.FromSeconds(5));
             }
         }
     }

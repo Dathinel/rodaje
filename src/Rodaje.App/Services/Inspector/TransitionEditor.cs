@@ -101,7 +101,15 @@ public sealed class TransitionEditor(EditorSession session)
             return false;
         }
 
-        Time duration = Time.FromSeconds(seconds).SnapToFrame(Session.Sequence.FrameRate);
+        Time duration;
+        try
+        {
+            duration = Time.FromSeconds(seconds).SnapToFrame(Session.Sequence.FrameRate);
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
         if (duration <= Time.Zero)
         {
             duration = Time.FromFrames(1, Session.Sequence.FrameRate);

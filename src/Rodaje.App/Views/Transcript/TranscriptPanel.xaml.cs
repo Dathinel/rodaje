@@ -161,11 +161,9 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
             {
                 foreach (RemovedTranscriptSpan span in Model.RemovedWords.Where(s => s.BeforeWord == i + 1))
                 {
-                    MediaTranscript? transcript = _services?.Session.Project.Transcripts.Find(t => t.Id == span.TranscriptId);
-                    if (transcript is null) continue;
-                    IEnumerable<SpokenWord> words = transcript.Words.Skip(span.FirstWord).Take(span.Count);
-                    if (_services?.Session.Sequence.GetClip(Model.Document.Words[i].ClipId).Clip.TimeMap.Reverse == true)
-                        words = words.Reverse();
+                    if (_services is null) continue;
+                    IEnumerable<SpokenWord> words = TranscriptPanelModel.RemovedSpanWords(_services.Session.Project,
+                        _services.Session.Sequence, span, Model.Document.Words[i].ClipId);
                     var removed = new Run
                     {
                         Text = string.Join(' ', words.Select(w => w.Text)) + " ",

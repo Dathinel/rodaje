@@ -25,12 +25,36 @@ public static class TrackKeyframes
     public readonly record struct Piece(Time Start, Time End, Time Delta);
 
     /// <summary>Corre en <paramref name="delta"/> lo que hay desde <paramref name="from"/>; si se cierra, lo que había entre medio se borra.</summary>
-    public static void Shift(Track track, Time from, Time delta)
+    public static void Shift(Track track, Time from, Time delta, IReadOnlySet<Clip>? exclude = null)
     {
         ArgumentNullException.ThrowIfNull(track);
         if (delta != Time.Zero && HasKeyframes(track))
         {
-            Remap(track, [(from.Ticks, Open, delta.Ticks)]);
+            List<(long Start, long End, long Delta)> pieces = [(from.Ticks, Open, delta.Ticks)];
+            foreach (Clip clip in track.Clips.Where(c => exclude?.Contains(c) == true))
+            {
+                // Ni el origen ni el destino de un tramo móvil pueden pisar automatización excluida.
+                Cut(clip.Start.Ticks, clip.End.Ticks);
+                Cut(clip.Start.Ticks - delta.Ticks, clip.End.Ticks - delta.Ticks);
+            }
+
+            Remap(track, pieces);
+
+            void Cut(long start, long end)
+            {
+                var remaining = new List<(long Start, long End, long Delta)>();
+                foreach (var piece in pieces)
+                {
+                    if (end <= piece.Start || start >= piece.End) remaining.Add(piece);
+                    else
+                    {
+                        if (piece.Start < start) remaining.Add((piece.Start, start, piece.Delta));
+                        if (piece.End > end) remaining.Add((end, piece.End, piece.Delta));
+                    }
+                }
+
+                pieces = remaining;
+            }
         }
     }
 

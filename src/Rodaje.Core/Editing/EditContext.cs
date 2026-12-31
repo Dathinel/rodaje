@@ -328,6 +328,7 @@ public sealed class EditContext
             return;
         }
 
+        TrackKeyframes.Shift(track, from, delta, exclude);
         foreach (Clip clip in track.Clips)
         {
             if (clip.Start >= from && (exclude is null || !exclude.Contains(clip)))
@@ -337,7 +338,6 @@ public sealed class EditContext
         }
 
         track.SortClips();
-        TrackKeyframes.Shift(track, from, delta);
     }
 
     /// <summary>

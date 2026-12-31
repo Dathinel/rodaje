@@ -161,7 +161,7 @@ internal sealed class ReverbStage : IAudioStage
         double z1 = s[LowCut], z2 = s[LowCut + 1], z3 = s[LowCut + 2], z4 = s[LowCut + 3];
         double damping = _damping, undamped = 1 - damping;
         double inputScale = 1 / Math.Sqrt(Lines);
-        double outputScale = _normalize / Math.Sqrt(Lines);
+        double outputScale = _normalize;
         for (int i = 0; i + 1 < interleaved.Length; i += 2, n++)
         {
             double l = interleaved[i], r = interleaved[i + 1];

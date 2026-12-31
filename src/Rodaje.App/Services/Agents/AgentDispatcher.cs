@@ -264,6 +264,13 @@ internal sealed class AgentDispatcher(
     {
         TaskCompletionSource<T> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         StartFlag flag = new();
+        using CancellationTokenRegistration canceled = cancellationToken.Register(() =>
+        {
+            if (flag.TryExpire())
+            {
+                done.TrySetCanceled(cancellationToken);
+            }
+        });
         try
         {
             post(() => UiTask.Run(StartAsync()));

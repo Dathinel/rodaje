@@ -773,7 +773,10 @@ internal static class EffectShaders
                     float2 red = fx0.y > 0.5 ? uv + fx0.zw : 0.5 + d * (1.0 + fx0.z);
                     float2 blue = fx0.y > 0.5 ? uv - fx0.zw : 0.5 + d * (1.0 - fx0.z);
                     float4 g = SampleA(uv);
-                    return float4(SampleA(red).r, g.g, SampleA(blue).b, g.a);
+                    float4 r = SampleA(red), b = SampleA(blue);
+                    float alpha = max(g.a, max(r.a, b.a));
+                    float3 straight = float3(r.a > 1e-6 ? r.r / r.a : 0, g.a > 1e-6 ? g.g / g.a : 0, b.a > 1e-6 ? b.b / b.a : 0);
+                    return float4(straight * alpha, alpha);
                 }
                 case 5:
                 {

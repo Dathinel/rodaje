@@ -174,13 +174,13 @@ public sealed partial class ProxyShareHost : IDisposable
     {
         try
         {
-            if (OverPublicRelay(await DirectShare.ReadDiagnosticAsync(_diagnostic, _stop.Token).ConfigureAwait(false), to))
+            if (OverPublicRelay(await DirectShare.ReadDiagnosticAsync(_diagnostic, _token).ConfigureAwait(false), to))
             {
                 await Fail(to, mediaHash, RelayRefusal).ConfigureAwait(false);
                 return;
             }
 
-            await _one.WaitAsync(_stop.Token).ConfigureAwait(false);
+            await _one.WaitAsync(_token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -208,7 +208,7 @@ public sealed partial class ProxyShareHost : IDisposable
                 Directory.CreateDirectory(_folder);
                 try
                 {
-                    proxy = await _maker.MakeAsync(mediaHash, _folder, new Throttled(this, to, mediaHash, alive), _stop.Token).ConfigureAwait(false);
+                    proxy = await _maker.MakeAsync(mediaHash, _folder, new Throttled(this, to, mediaHash, alive), _token).ConfigureAwait(false);
                 }
                 catch (CollabException ex)
                 {
@@ -249,13 +249,13 @@ public sealed partial class ProxyShareHost : IDisposable
                 }
             }
 
-            await _room.OfferBlobAsync(proxy.Path, proxy.Sha256, proxy.Size, _stop.Token).ConfigureAwait(false);
+            await _room.OfferBlobAsync(proxy.Path, proxy.Sha256, proxy.Size, _token).ConfigureAwait(false);
             await _room.SendDirectAsync(ShareMessages.Make(ProxyMessages.Ready, w =>
             {
                 w.WriteString("sha256", mediaHash);
                 w.WriteString("huella", proxy.Sha256);
                 w.WriteNumber("tam", proxy.Size);
-            }), to, _stop.Token).ConfigureAwait(false);
+            }), to, _token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -371,8 +371,8 @@ public static class ProxyShareGuest
             throw new CollabException(DirectShare.ErrorText(reply, "Quien hospeda la sala no pudo mandarte la copia ligera."));
         }
 
-        if (!reply.TryGetProperty("huella", out JsonElement hh) || hh.GetString() is not { } hash || !MediaManifest.IsHash(hash)
-            || !reply.TryGetProperty("tam", out JsonElement s) || !s.TryGetInt64(out long size) || size is <= 0 or > ProxyMessages.MaxProxyBytes)
+        if (!reply.TryGetProperty("huella", out JsonElement hh) || hh.ValueKind != JsonValueKind.String || hh.GetString() is not { } hash || !MediaManifest.IsHash(hash)
+            || !reply.TryGetProperty("tam", out JsonElement s) || s.ValueKind != JsonValueKind.Number || !s.TryGetInt64(out long size) || size is <= 0 or > ProxyMessages.MaxProxyBytes)
         {
             throw new CollabException("Quien hospeda la sala mandó la copia ligera de una forma que Rodaje no entiende. Comprueba que las dos usáis la misma versión.");
         }

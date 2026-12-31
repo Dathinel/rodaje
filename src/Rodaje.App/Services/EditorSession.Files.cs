@@ -30,7 +30,7 @@ public sealed partial class EditorSession
     public async Task<bool> NewProjectAsync()
     {
         VerifyAccess();
-        if (RefuseWhileBusy() || !await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync())
+        if (!await ConfirmProjectReplacementAsync())
         {
             return false;
         }
@@ -42,13 +42,38 @@ public sealed partial class EditorSession
 
     private Task<bool> ConfirmLeavingRoomAsync() => BeforeProjectReplaced?.Invoke() ?? Task.FromResult(true);
 
+    private async Task<bool> ConfirmProjectReplacementAsync()
+    {
+        if (RefuseWhileBusy())
+        {
+            return false;
+        }
+
+        // Cancelar el gesto anterior es intencionado; las ediciones durante los avisos no se descartan.
+        CancelGesture();
+        long version = _editVersion;
+        if (!await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync() || RefuseWhileBusy())
+        {
+            return false;
+        }
+
+        if (version != _editVersion || IsInGesture)
+        {
+            Notify(NotificationSeverity.Warning, "Se conservó el proyecto actual",
+                "Hubo cambios mientras confirmabas el cambio de proyecto. Revisa el proyecto y vuelve a intentarlo.");
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Abre un <c>.rodaje</c>; sin ruta, se le pide a la persona.</summary>
     public Task<bool> OpenProjectAsync(string? path = null) => OpenProjectAsync(path, null);
 
     internal async Task<bool> OpenProjectAsync(string? path, Action<Project>? prepare)
     {
         VerifyAccess();
-        if (RefuseWhileBusy() || !await ConfirmDiscardChangesAsync() || !await ConfirmLeavingRoomAsync())
+        if (!await ConfirmProjectReplacementAsync())
         {
             return false;
         }
@@ -184,9 +209,15 @@ public sealed partial class EditorSession
     public async Task<bool> SaveAsAsync(string? path = null)
     {
         VerifyAccess();
+        Project project = Project;
         bool picked = path is null;
         path ??= await _dialogs.PickProjectSavePathAsync(SuggestedFileName);
         if (path is null)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(project, Project))
         {
             return false;
         }
@@ -409,8 +440,10 @@ public sealed partial class EditorSession
     public async Task<ImportResult> ImportMediaAsync()
     {
         VerifyAccess();
+        Project target = Project;
         IReadOnlyList<string> files = await _dialogs.PickMediaFilesAsync();
-        return files.Count == 0 ? ImportResult.Empty : await ImportUserMediaAsync(files);
+        VerifyAccess();
+        return files.Count == 0 || !ReferenceEquals(target, Project) ? ImportResult.Empty : await ImportUserMediaAsync(files);
     }
 
     /// <summary>Importación desde el selector o al soltar; el portapapeles y los agentes no reciben este aviso.</summary>
@@ -563,6 +596,12 @@ public sealed partial class EditorSession
         }
     }
 
+    /// <summary>
+    /// Sonda opcional por instancia para las pruebas de conflicto de guardado: se ejecuta en el hilo del trabajador
+    /// justo después de comprobar la marca en disco y antes de entrar en ProjectSerializer.Save. Sin asignar no hace nada.
+    /// </summary>
+    internal Action? BeforeSaveProbe { get; set; }
+
     private async Task<bool> SaveToAsync(string path, bool overwrite = false)
     {
         VerifyAccess();
@@ -615,9 +654,22 @@ public sealed partial class EditorSession
                     return;
                 }
 
-                ProjectSerializer.Save(copy, path);
-                written = LastWriteOf(path);
+                BeforeSaveProbe?.Invoke();
+
+                ProjectSerializer.SaveResult saved = ProjectSerializer.SaveIfUnchanged(copy, path,
+                    !rename && !overwrite ? expected : null);
+                changedOutside = !saved.Saved;
+                written = saved.LastWrite;
             });
+        }
+        catch (SaveAcquisitionTimeoutException)
+        {
+            // En el código de producto solo la adquisición lanza este tipo, antes de SaveLocked: no se escribió nada
+            // desde esta ventana. Se avisa sin dar el guardado por bueno y se conserva el estado sucio, la ruta y la marca.
+            Notify(NotificationSeverity.Error, "No se pudo guardar",
+                $"No se pudo guardar «{Path.GetFileName(path)}» a tiempo: el archivo puede estar ocupado por otro guardado o programa. " +
+                "No se escribió nada desde esta ventana y tus cambios siguen sin guardar; espera unos segundos y vuelve a intentarlo.");
+            return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ProjectFormatException or ArgumentException or NotSupportedException)
         {
@@ -628,7 +680,7 @@ public sealed partial class EditorSession
         if (changedOutside)
         {
             Notify(NotificationSeverity.Warning, "El proyecto cambió fuera de esta ventana",
-                $"Otra ventana o programa guardó «{Path.GetFileName(path)}» después de abrirlo aquí. Guardar encima borra esos cambios; «Guardar como…» los conserva.",
+                $"No se pudo confirmar que «{Path.GetFileName(path)}» siga como al abrirlo (pudo cambiar, desaparecer o no se pudo leer su marca). Guardar encima lo reemplaza o lo crea de nuevo; «Guardar como…» guarda en otro archivo.",
                 new NotificationAction("Guardar encima", () => UiTask.Run(SaveToAsync(path, overwrite: true))),
                 new NotificationAction("Guardar como…", () => UiTask.Run(SaveAsAsync())));
             return false;

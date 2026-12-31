@@ -130,6 +130,24 @@ public sealed class CompatibilityAndSettingsTests
         Assert.Equal(1.0, new ExportRange(Rodaje.Core.Timing.Time.Zero, Rodaje.Core.Timing.Time.FromSeconds(1)).Duration.ToSeconds());
     }
 
+    [Fact]
+    public void The_validator_rejects_non_finite_or_negative_gop_and_loudness_values()
+    {
+        ExportSettings video = new() { Video = new VideoExportSettings { Codec = ExportCodec.H264 } };
+        Assert.Contains(ExportSettingsValidator.Validate(
+            video with { Video = video.Video! with { Gop = new GopSettings { KeyframeSeconds = double.NaN } } }, TestEncoders.H264Nvenc, null),
+            p => p.Code == ExportProblemCode.InvalidValue);
+        Assert.Contains(ExportSettingsValidator.Validate(
+            video with { Video = video.Video! with { Gop = new GopSettings { KeyframeSeconds = double.PositiveInfinity } } }, TestEncoders.H264Nvenc, null),
+            p => p.Code == ExportProblemCode.InvalidValue);
+        Assert.Contains(ExportSettingsValidator.Validate(
+            video with { Video = video.Video! with { Gop = new GopSettings { BFrames = -1, References = -1 } } }, TestEncoders.H264Nvenc, null),
+            p => p.Code == ExportProblemCode.InvalidValue);
+
+        ExportSettings audio = new() { Audio = new AudioExportSettings { Codec = ExportCodec.Aac, Loudness = new LoudnessTarget(double.NaN) } };
+        Assert.Contains(ExportSettingsValidator.Validate(audio, null, TestEncoders.AacMf), p => p.Code == ExportProblemCode.InvalidValue);
+    }
+
     private static ExportProblemCode[] Codes(IReadOnlyList<ExportProblem> problems)
     {
         Assert.All(problems, p => Assert.False(string.IsNullOrWhiteSpace(p.Message)));

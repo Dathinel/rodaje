@@ -26,21 +26,30 @@ public sealed class WaveFileWriter : IDisposable
     private bool _disposed;
 
     public WaveFileWriter(string path, ExportAudioFormat format)
-        : this(path, format, uint.MaxValue)
+        : this(path, format, overwrite: true)
+    {
+    }
+
+    /// <param name="path">Ruta del WAV.</param>
+    /// <param name="format">Frecuencia, canales y muestras.</param>
+    /// <param name="overwrite">Permite reemplazar el destino; falso para conservar una toma que ya exista.</param>
+    public WaveFileWriter(string path, ExportAudioFormat format, bool overwrite)
+        : this(path, format, uint.MaxValue, overwrite)
     {
     }
 
     /// <param name="path">Ruta del WAV; se crea o se reemplaza.</param>
     /// <param name="format">Frecuencia, canales y muestras.</param>
     /// <param name="rf64Threshold">Tamaño del RIFF a partir del cual se escribe RF64; menor solo en las pruebas.</param>
-    internal WaveFileWriter(string path, ExportAudioFormat format, long rf64Threshold)
+    /// <param name="overwrite">Permite reemplazar el destino.</param>
+    internal WaveFileWriter(string path, ExportAudioFormat format, long rf64Threshold, bool overwrite = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(format);
         Path = System.IO.Path.GetFullPath(path);
         Format = format;
         _rf64Threshold = rf64Threshold;
-        _stream = new FileStream(Path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 20);
+        _stream = new FileStream(Path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1 << 20);
         try
         {
             WriteHeader();

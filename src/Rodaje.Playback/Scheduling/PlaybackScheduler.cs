@@ -519,7 +519,7 @@ public sealed class PlaybackScheduler : IDisposable
                 _unavailable.Add(job.Index);
             }
 
-            if (!_disposed && error is not null)
+            if (!_disposed && current && error is not null)
             {
                 _errors++;
                 failed = new DecodeFailedEventArgs(job.Index, error);

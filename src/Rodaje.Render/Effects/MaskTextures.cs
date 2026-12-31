@@ -83,12 +83,14 @@ internal sealed class MaskTextures(IGpu gpu) : IDisposable
 
         if (_matte is null || _matteWidth != frame.Width || _matteHeight != frame.Height)
         {
+            GpuTexture replacement = gpu.CreateTexture(new GpuTextureDesc(frame.Width, frame.Height, GpuFormat.R8Unorm, GpuTextureUsage.Sampled));
             _matte?.Dispose();
-            _matte = gpu.CreateTexture(new GpuTextureDesc(frame.Width, frame.Height, GpuFormat.R8Unorm, GpuTextureUsage.Sampled));
+            _matte = replacement;
             _matteWidth = frame.Width;
             _matteHeight = frame.Height;
         }
 
+        _uploaded = null;
         using (IGpuFrame upload = gpu.BeginFrame())
         {
             upload.Write(_matte, frame.Gray.AsSpan(0, frame.Width * frame.Height), frame.Width);

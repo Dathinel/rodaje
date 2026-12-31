@@ -28,11 +28,13 @@ public static class EdlReader
         var list = new EdlList();
         bool dropFrame = false;
         int unknown = 0;
+        int rejected = 0;
         Rational? rate = options.FrameRate;
         EdlEvent? last = null;
         (string Reel, long Source)? outgoing = null;
         int lineNumber = 0;
-        foreach (string raw in text.Split('\n'))
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } raw)
         {
             lineNumber++;
             if (raw.Length > options.Limits.MaxTextLength)
@@ -94,11 +96,19 @@ public static class EdlReader
 
             if (parts[0].Length is >= 3 and <= 6 && parts[0].All(char.IsAsciiDigit))
             {
-                EdlEvent? edlEvent = Event(parts, rate.Value, list.DropFrame, lineNumber, report);
+                var eventReport = new InterchangeReport();
+                EdlEvent? edlEvent = Event(parts, rate.Value, list.DropFrame, lineNumber, eventReport);
                 if (edlEvent is null)
                 {
+                    last = null;
+                    outgoing = null;
+                    if (++rejected <= 100)
+                    {
+                        report.AddRange(eventReport);
+                    }
                     continue;
                 }
+                report.AddRange(eventReport);
 
                 if (list.Events.Count >= options.Limits.MaxObjects)
                 {
@@ -138,6 +148,10 @@ public static class EdlReader
         }
 
         chosenRate = rate ?? Rational.Fps25;
+        if (rejected > 100)
+        {
+            report.Add(IssueSeverity.Lost, IssueKind.Unknown, $"Y {rejected - 100} eventos más que no se entienden.");
+        }
         return list;
     }
 

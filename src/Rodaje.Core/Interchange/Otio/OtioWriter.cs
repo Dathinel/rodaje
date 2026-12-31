@@ -296,6 +296,7 @@ public static class OtioWriter
         IReadOnlyList<WalkTrack> innerWalkTracks = TimelineWalk.Of(project, inner, flattenCompounds: false, options.Limits, new InterchangeReport());
         foreach (WalkTrack innerWalkTrack in innerWalkTracks)
         {
+            if (!options.IncludeAudio && innerWalkTrack.Track.Kind == TrackKind.Audio) continue;
             WriteTrack(writer, project, innerWalkTrack, inner.FrameRate, projectDirectory, options, clipJsonElements);
         }
 
@@ -406,6 +407,10 @@ public static class OtioWriter
                 if (clip.Speed.Curve is not null)
                 {
                     scalar = (double)(clip.SourceOut.Ticks - clip.SourceIn.Ticks) / clip.Duration.Ticks;
+                    if (clip.Speed.Reverse)
+                    {
+                        scalar = -scalar;
+                    }
                 }
                 else
                 {
