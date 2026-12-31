@@ -63,7 +63,7 @@ El entorno de compilación (SDK de .NET 10 y bibliotecas LGPL de FFmpeg) se desc
 | Tarea | Comando / Acción |
 |---|---|
 | **Compilar y abrir el editor** | Doble clic en `Rodaje.bat` (prepara el entorno en el primer inicio y publica en `dist\Rodaje\`) |
-| **Correr toda la suite de pruebas** | Doble clic en `Probar.bat` (más de 5 000 pruebas automatizadas) |
+| **Correr toda la suite de pruebas** | Doble clic en `Probar.bat` (más de 15 000 pruebas automatizadas) |
 | **Probar la interfaz nativa y la GPU** | `pwsh -NoProfile -File build/probar-interfaz.ps1` genera una toma con audio y deja capturas, lista de acciones y métricas en `TestResults`. Con `-PlanoFijo` se detiene el movimiento antes del giro. |
 | **Probar MCP y la CLI** | Después de compilar, `pwsh -NoProfile -File build/probar-mcp.ps1` recorre las 24 herramientas con medios de prueba y verifica la exportación. |
 | **Medir cobertura de código** | `Probar.bat cobertura` (Core ≥ 99 %, Export ≥ 90 %) |
@@ -82,8 +82,28 @@ Medidas en banco de pruebas estándar (AMD Ryzen 7 7435HS, NVIDIA RTX 3050 Lapto
 | **Sincronía audiovisual** | **0 cuadros de deriva** en reproducción de 10 minutos | Pruebas de integración de reloj WASAPI / D3D11 |
 | **Velocidad de exportación** | 1 min 1080p con 2 capas y efectos a H.264 en **9 segundos** (~200 fps) | Exportador GPU NVENC con buffer de cuadro directo |
 | **Matriz de compatibilidad de formatos** | **37 de 37** formatos de video/audio/imagen validados | [Matriz de formatos](docs/formatos.md) |
-| **Suite de pruebas automáticas** | **Más de 5 000 pruebas** verdes en Windows y Linux | CI de GitHub Actions (`ci.yml`) |
+| **Suite de pruebas automáticas** | **Más de 15 000 pruebas** superadas en Windows; los proyectos multiplataforma, también en Linux y macOS | CI de GitHub Actions (`ci.yml`) |
 | **Advertencias de compilación AOT** | **0 advertencias** (AOT y recortador limpios) | Compilación estricta con Native AOT |
+
+## Auditoría de la 1.0.9
+
+El 29 y el 30 de diciembre de 2026 se depuró Rodaje con varios modelos de IA (DeepSeek, ChatGPT/Codex, Claude y Gemini): unos buscaron fallos y otros los comprobaron y corrigieron.
+
+| Dato | Cifra |
+|---|---|
+| Paquetes de código revisados en el barrido | 633 de 1 142 previstos |
+| Fallos confirmados por lectura durante el barrido | 107 |
+| Correcciones incluidas en la 1.0.9 | Más de 100 |
+| Pruebas en Windows (CI) | 15 433 superadas, 291 omitidas, 0 fallidas |
+
+Lo que queda pendiente:
+
+- 509 paquetes del barrido sin revisar.
+- El botón «Convertir en keyframes» sigue activo con animaciones por línea, palabra o letra; al pulsarlo avisa y no cambia nada.
+- Una prueba de la puerta de agentes falló una vez con el equipo muy cargado.
+- La colaboración está cubierta por pruebas automáticas, pero no se repasó a mano entre dos equipos.
+
+Una auditoría reduce los fallos; no garantiza que no quede ninguno. Si encuentra uno, [abra un aviso](https://github.com/Dathinel/rodaje/issues).
 
 ## Documentación
 
