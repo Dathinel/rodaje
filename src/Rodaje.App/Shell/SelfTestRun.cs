@@ -837,6 +837,20 @@ internal static partial class SelfTestRun
         }
     }
 
+    private static async Task WaitForAsync(Func<bool> condition, int seconds, string failure)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(seconds))
+            {
+                throw new TimeoutException($"En {seconds} s {failure}.");
+            }
+
+            await Task.Delay(100);
+        }
+    }
+
     /// <summary>
     /// Abre Complementos y espera la consulta del catálogo publicado: sin conexión la página sigue y solo lo dice en la nota.
     /// </summary>
@@ -855,22 +869,18 @@ internal static partial class SelfTestRun
         var query = (TextBox)page.FindName("PluginQuery");
         var filter = (ComboBox)page.FindName("StatusFilter");
         query.Text = "quitar ruido";
-        await Task.Delay(200);
-        if (page.Modules.Where(r => r.RowVisibility == Visibility.Visible).Select(r => r.Entry.Id).ToArray() is not ["modulo-audio-ia"]
-            || page.ContentPackages.Any(r => r.RowVisibility == Visibility.Visible))
-            throw new InvalidOperationException("El filtro de tarea no encontró el módulo de audio.");
+        await WaitForAsync(() => page.Modules.Where(r => r.RowVisibility == Visibility.Visible).Select(r => r.Entry.Id).ToArray() is ["modulo-audio-ia"]
+            && !page.ContentPackages.Any(r => r.RowVisibility == Visibility.Visible), 5, "el filtro de tarea no encontró el módulo de audio");
         await CaptureAsync(window, "complementos-busqueda");
         query.Text = "zz-sin-coincidencias-autoprueba";
-        await Task.Delay(100);
-        if (((TextBlock)page.FindName("NoResults")).Visibility != Visibility.Visible ||
-            ((Border)page.FindName("ContentEmptyState")).Visibility != Visibility.Collapsed ||
-            ((Border)page.FindName("ModulesEmptyState")).Visibility != Visibility.Collapsed)
-            throw new InvalidOperationException("Una búsqueda sin coincidencias se confundió con un catálogo vacío.");
+        await WaitForAsync(() => ((TextBlock)page.FindName("NoResults")).Visibility == Visibility.Visible
+            && ((Border)page.FindName("ContentEmptyState")).Visibility == Visibility.Collapsed
+            && ((Border)page.FindName("ModulesEmptyState")).Visibility == Visibility.Collapsed, 5,
+            "una búsqueda sin coincidencias se confundió con un catálogo vacío");
         filter.SelectedIndex = 1;
         query.Text = "";
-        await Task.Delay(120);
-        if (page.Modules.Concat(page.ContentPackages).Any(r => r.Entry.IsInstalled != (r.RowVisibility == Visibility.Visible)))
-            throw new InvalidOperationException("El filtro de instalados no coincide con el inventario.");
+        await WaitForAsync(() => page.Modules.Concat(page.ContentPackages).All(r => r.Entry.IsInstalled == (r.RowVisibility == Visibility.Visible)), 5,
+            "el filtro de instalados no coincide con el inventario");
         if (page.Problems.Any(p => File.Exists(Path.Combine(p.Folder, "dathinel-red.exe"))
             && !File.Exists(Path.Combine(p.Folder, "paquete.json")) && Path.GetFileName(p.Folder) == "red"))
             throw new InvalidOperationException("El gestor confundió el transporte de Sala con un complemento.");
@@ -878,9 +888,7 @@ internal static partial class SelfTestRun
             && r.Entry.Installed?.Manifest.Items.Any(i => i.Name == "Paso de madera") == true) is { } sounds)
         {
             query.Text = "paso de madera";
-            await Task.Delay(200);
-            if (sounds.RowVisibility != Visibility.Visible)
-                throw new InvalidOperationException("No se encontró el sonido por su nombre.");
+            await WaitForAsync(() => sounds.RowVisibility == Visibility.Visible, 5, "no se encontró el sonido por su nombre");
             await CaptureAsync(window, "complementos-elemento");
             await CheckDetailsAsync(sounds, "Paso de madera", "complementos-ficha");
             query.Text = "";
@@ -889,10 +897,9 @@ internal static partial class SelfTestRun
             && window.ServicesForSelfTest.Packages.MissingModelsOf(bundled.Entry.Id).Count > 0)
         {
             query.Text = "qwen";
-            await Task.Delay(200);
-            if (bundled.RowVisibility != Visibility.Visible || !bundled.NeedsModels || !bundled.CanDownload
-                || bundled.InstallVisibility != Visibility.Visible || bundled.InstallText != "Instalar desde archivo…")
-                throw new InvalidOperationException("El traductor incluido sin Qwen no ofreció instalar el paquete desde archivo.");
+            await WaitForAsync(() => bundled.RowVisibility == Visibility.Visible && bundled.NeedsModels && bundled.CanDownload
+                && bundled.InstallVisibility == Visibility.Visible && bundled.InstallText == "Instalar desde archivo…", 5,
+                "el traductor incluido sin Qwen no ofreció instalar el paquete desde archivo");
             await CheckDetailsAsync(bundled, "traducir", "complementos-traductor");
             query.Text = "";
         }

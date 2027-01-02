@@ -176,18 +176,4 @@ internal static partial class SelfTestRun
 
         metrics.Note($"autoprueba: exportar {range.Duration.ToSeconds():F1} s a ProRes en {clock.ElapsedMilliseconds} ms");
     }
-
-    private static async Task WaitForAsync(Func<bool> condition, int seconds, string failure)
-    {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (clock.Elapsed > TimeSpan.FromSeconds(seconds))
-            {
-                throw new TimeoutException($"En {seconds} s {failure}.");
-            }
-
-            await Task.Delay(100);
-        }
-    }
 }
