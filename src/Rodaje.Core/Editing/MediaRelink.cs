@@ -189,13 +189,9 @@ public static class MediaRelinkEdits
 
         long frame = int.Parse(text.AsSpan(9), System.Globalization.CultureInfo.InvariantCulture);
         long scaled = frame * second.Base / original.Base;
-        if (original.DropFrame && SmpteTimecode.CanDropFrame(rate))
+        // Con drop frame, la misma hora también salta los cuadros que no existen.
+        if (original.DropFrame && SmpteTimecode.TryParse(FormattableString.Invariant($"{text[..8]};{scaled:00}"), rate, out timecode))
         {
-            // La misma hora conserva el descarte: cada minuto salta los cuadros que no existen.
-            int dropped = second.Base / 15;
-            long totalMinutes = second.Frame / (second.Base * 60L);
-            long baseFrame = second.Frame - dropped * (totalMinutes - totalMinutes / 10);
-            timecode = new SmpteTimecode(baseFrame + scaled, second.Base, true);
             return true;
         }
 

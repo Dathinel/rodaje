@@ -118,7 +118,8 @@ public static partial class SubtitleEdits
         }
 
         IReadOnlyList<WordRange> ranges = WordRanges(generator.Text, words);
-        if (!ranges[index].Found)
+        bool exact = ranges[index].Found;
+        if (!exact)
         {
             ranges = WordRanges(generator.Text, words, SameBareWord);
         }
@@ -139,7 +140,15 @@ public static partial class SubtitleEdits
         string before = generator.Text;
         if (ranges[index] is { Found: true } range)
         {
-            string text = generator.Text.Remove(range.Start, range.Length).Insert(range.Start, string.Join(' ', parts));
+            string put = string.Join(' ', parts);
+            if (!exact && put.Length > 0 && TrimPunctuation(put).Length == put.Length)
+            {
+                // El texto lleva una puntuación que la palabra no traía: se queda, salvo que la corrección ponga la suya.
+                string shown = generator.Text.Substring(range.Start, range.Length);
+                put = shown.Replace(TrimPunctuation(shown).ToString(), put, StringComparison.Ordinal);
+            }
+
+            string text = generator.Text.Remove(range.Start, range.Length).Insert(range.Start, put);
             // Al borrar quedan dos espacios o una línea vacía: se recogen sin tocar los saltos que haya.
             generator.Text = parts.Length > 0
                 ? text

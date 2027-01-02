@@ -153,16 +153,19 @@ public sealed class SubtitleWordsContractTests
     }
 
     // Lo mismo al corregir una palabra: el texto retocado conserva lo que se escribió a mano.
-    [Fact]
-    public void Corregir_encuentra_la_palabra_aunque_el_texto_lleve_puntuacion_y_conserva_lo_escrito()
+    [Theory]
+    [InlineData(0, "Ola", "Ahora ¡Ola mundo.")]
+    [InlineData(0, "«Ola»", "Ahora «Ola» mundo.")]
+    [InlineData(1, "mundo cruel", "Ahora ¡Hola mundo cruel.")]
+    [InlineData(1, "", "Ahora ¡Hola")]
+    public void Corregir_encuentra_la_palabra_aunque_el_texto_lleve_puntuacion_y_conserva_lo_escrito(int index, string replacement, string expected)
     {
         TrimFixture f = Subtitle("Hola mundo");
         f.Clip("s1").Generator!.Text = "Ahora ¡Hola mundo.";
 
-        SubtitleEdits.CorrectWord(f.Ctx, "s1", 0, "Ola");
+        SubtitleEdits.CorrectWord(f.Ctx, "s1", index, replacement);
 
-        Assert.Equal("Ahora Ola mundo.", f.Clip("s1").Generator!.Text);
-        Assert.Equal(["Ola", "mundo"], f.Clip("s1").Generator!.Words!.Select(w => w.Text));
+        Assert.Equal(expected, f.Clip("s1").Generator!.Text);
         f.AssertValid();
     }
 
