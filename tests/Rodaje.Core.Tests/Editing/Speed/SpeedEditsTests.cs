@@ -483,15 +483,52 @@ public sealed class SpeedEditsTests
         Assert.True(f.Clip("a").Speed!.Reverse);
         Assert.Equal(F(49) + F(1) - Time.FromTicks(1), clip.ToSourceTime(Time.Zero));
         List<Keyframe> mirrored = clip.Effects[0].Parameters["opacity"].Keyframes;
-        Assert.Equal([F(20), F(45), F(50)], mirrored.Select(k => k.Time));
-        Assert.Equal([Interpolation.Hold, Interpolation.EaseOut, Interpolation.EaseIn], mirrored.Select(k => k.Interpolation));
+        Time tick = Time.FromTicks(1);
+        Assert.Equal([F(20) - tick, F(20), F(45) - tick, F(50) - tick], mirrored.Select(k => k.Time));
         Assert.Equal(0.5, mirrored[0].Value);
+        Assert.Equal(Interpolation.Hold, mirrored[1].Interpolation);
+        Assert.Equal(Interpolation.EaseOut, mirrored[2].Interpolation);
+        Assert.Equal(Interpolation.EaseIn, mirrored[3].Interpolation);
         Assert.Equal(fadeAt, clip.Effects[0].Parameters["opacity"].Evaluate(clip.ToEffectTime(F(2))), 3);
 
         TimelineEdits.SetReverse(f.Ctx, "c", true);
         TimelineEdits.SetReverse(f.Ctx, "c", false);
 
         Assert.Equal(original, ProjectSerializer.Serialize(f.Project));
+    }
+
+    [Theory]
+    [InlineData(false, false, 3)]
+    [InlineData(false, true, 2)]
+    [InlineData(true, false, 2)]
+    public void SetReverse_keeps_hold_at_each_tick_and_restores_the_original_keys(bool equalValues, bool adjacent, int keyCount)
+    {
+        var f = new TrimFixture().Add("v1", "c", "m1", 0, 100, 0);
+        Clip clip = f.Clip("c");
+        Time tick = Time.FromTicks(1);
+        Time first = Time.FromSeconds(1);
+        Time second = adjacent ? first + tick : Time.FromSeconds(3);
+        var opacity = new Parameter { Keyframes = [new(first, 0, Interpolation.Hold), new(second, equalValues ? 0 : 1)] };
+        clip.Effects.Add(new EffectInstance { Id = "fx", Type = BuiltInEffects.Transform, Parameters = { ["opacity"] = opacity } });
+        Time[] times = [first - tick, first, first + tick, Time.FromSeconds(2), second - tick, second, second + tick];
+        double[] expected = [.. times.Select(t => opacity.Evaluate(clip.ToEffectTime(t)))];
+        string original = ProjectSerializer.Serialize(f.Project);
+
+        for (int i = 0; i < 3; i++)
+        {
+            TimelineEdits.SetReverse(f.Ctx, "c", true);
+            f.AssertValid();
+            Assert.Equal(expected, times.Select(t => opacity.Evaluate(clip.ToEffectTime(t))));
+            Assert.Equal(keyCount, opacity.Keyframes.Count);
+
+            Project reopened = ProjectSerializer.Deserialize(ProjectSerializer.Serialize(f.Project));
+            TimelineEdits.SetReverse(new EditContext(reopened, reopened.Sequences[0], new SequentialIdGenerator()), "c", false);
+            Assert.Equal(original, ProjectSerializer.Serialize(reopened));
+
+            TimelineEdits.SetReverse(f.Ctx, "c", false);
+            f.AssertValid();
+            Assert.Equal(original, ProjectSerializer.Serialize(f.Project));
+        }
     }
 
     [Fact]
