@@ -55,6 +55,7 @@ public static class OtioReader
 
             int objectCount = 1;
             string timelineName = root.TryGetProperty("name", out JsonElement nameProp) ? nameProp.GetString() ?? "Timeline" : "Timeline";
+            ValidateText(timelineName, options.Limits);
 
             Rational rate = DetermineRate(root, report);
             string? startTimecode = ParseStartTimecode(root, rate, report);
@@ -81,7 +82,7 @@ public static class OtioReader
                 string tracksSchema = GetSchema(tracksElem);
                 if (tracksSchema == "Stack.1")
                 {
-                    ReadMarkersFromElement(tracksElem, sequence, rate, Time.Zero);
+                    ReadMarkersFromElement(tracksElem, sequence, rate, Time.Zero, ref objectCount, options.Limits);
 
                     if (tracksElem.TryGetProperty("children", out JsonElement childrenElem) && childrenElem.ValueKind == JsonValueKind.Array)
                     {
@@ -96,6 +97,7 @@ public static class OtioReader
                             }
 
                             string trackName = trackElem.TryGetProperty("name", out JsonElement tn) ? tn.GetString() ?? "Pista" : "Pista";
+                            ValidateText(trackName, options.Limits);
                             string kindStr = trackElem.TryGetProperty("kind", out JsonElement tk) ? tk.GetString() ?? "Video" : "Video";
                             TrackKind kind = string.Equals(kindStr, "Audio", StringComparison.OrdinalIgnoreCase) ? TrackKind.Audio : TrackKind.Video;
                             var track = new Track
@@ -122,7 +124,7 @@ public static class OtioReader
                 }
             }
 
-            ReadMarkersFromElement(root, sequence, rate, Time.Zero);
+            ReadMarkersFromElement(root, sequence, rate, Time.Zero, ref objectCount, options.Limits);
             sequence.Markers.Sort((a, b) => a.Time.CompareTo(b.Time));
             sequence.Regions.Sort((a, b) => a.Start.CompareTo(b.Start));
 
@@ -147,9 +149,9 @@ public static class OtioReader
                             // La huella firma solo lo estándar: un bloque roto o incoherente no tumba la importación.
                             try
                             {
-                                return RestoreFullProject(rodajeElem);
+                                return RestoreFullProject(rodajeElem, options.Limits);
                             }
-                            catch (Exception ex) when (ex is ProjectFormatException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
+                            catch (Exception ex) when (ex is ProjectFormatException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException or InterchangeException)
                             {
                                 report.Add(IssueSeverity.Lost, IssueKind.Unknown, "El bloque de Rodaje del archivo está dañado: se importa solo lo estándar de OTIO.");
                                 return standardDraft;
@@ -218,6 +220,7 @@ public static class OtioReader
                 Time inTime = GetStartTime(itemElem, rate, report);
                 Time durTime = GetDuration(itemElem, rate, report);
                 string stackName = itemElem.TryGetProperty("name", out JsonElement sn) ? sn.GetString() ?? "Compuesto" : "Compuesto";
+                ValidateText(stackName, options.Limits);
 
                 // Solo la marca de Rodaje dice que dos pilas son el mismo compuesto: el nombre no basta.
                 string? sharedId = itemElem.TryGetProperty("metadata", out JsonElement stackMeta) && stackMeta.ValueKind == JsonValueKind.Object
@@ -252,6 +255,7 @@ public static class OtioReader
                             if (innerTrackSchema == "Track.1")
                             {
                                 string innerTrackName = innerTrackElem.TryGetProperty("name", out JsonElement itn) ? itn.GetString() ?? "Pista" : "Pista";
+                                ValidateText(innerTrackName, options.Limits);
                                 string innerKindStr = innerTrackElem.TryGetProperty("kind", out JsonElement itk) ? itk.GetString() ?? "Video" : "Video";
                                 TrackKind innerKind = string.Equals(innerKindStr, "Audio", StringComparison.OrdinalIgnoreCase) ? TrackKind.Audio : TrackKind.Video;
                                 var innerTrack = new Track
@@ -305,6 +309,13 @@ public static class OtioReader
                 Time inTime = GetStartTime(itemElem, rate, report);
                 Time durTime = GetDuration(itemElem, rate, report);
 
+                // Validar el nombre del clip si existe, aunque no se use en el modelo
+                if (itemElem.TryGetProperty("name", out JsonElement clipNameElem))
+                {
+                    string? clipName = clipNameElem.GetString();
+                    ValidateText(clipName, options.Limits);
+                }
+
                 var clip = new Clip
                 {
                     Id = FormattableString.Invariant($"c{clipCounter++}"),
@@ -314,7 +325,7 @@ public static class OtioReader
                     Enabled = IsEnabled(itemElem),
                 };
 
-                ParseMediaReference(itemElem, clip, project, mediaByPath, baseDirectory, track.Kind, rate, report);
+                ParseMediaReference(itemElem, clip, project, mediaByPath, baseDirectory, track.Kind, rate, options.Limits, report);
                 ParseEffects(itemElem, clip);
 
                 if (clip.Speed?.Freeze == true)
@@ -330,7 +341,7 @@ public static class OtioReader
                     clip.SourceOut = clip.SourceIn + durTime;
                 }
 
-                ReadMarkersFromElement(itemElem, currentSequence, rate, cursor - inTime);
+                ReadMarkersFromElement(itemElem, currentSequence, rate, cursor - inTime, ref objectCount, options.Limits);
 
                 track.Clips.Add(clip);
                 clipElements[clip] = itemElem;
@@ -357,7 +368,7 @@ public static class OtioReader
     }
 
     private static void ParseMediaReference(
-        JsonElement clipElem, Clip clip, Project project, Dictionary<string, MediaRef> mediaByPath, string? baseDirectory, TrackKind kind, Rational rate, InterchangeReport report)
+        JsonElement clipElem, Clip clip, Project project, Dictionary<string, MediaRef> mediaByPath, string? baseDirectory, TrackKind kind, Rational rate, InterchangeLimits limits, InterchangeReport report)
     {
         JsonElement refElem = default;
         bool hasRef = false;
@@ -388,12 +399,13 @@ public static class OtioReader
 
         if (!hasRef)
         {
-            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", "Missing", null, kind, rate);
+            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", "Missing", null, kind, rate, limits);
             return;
         }
 
         string refSchema = GetSchema(refElem);
         string refName = refElem.TryGetProperty("name", out JsonElement rn) ? rn.GetString() ?? "" : "";
+        ValidateText(refName, limits);
 
         if (refSchema == "GeneratorReference.1")
         {
@@ -404,6 +416,7 @@ public static class OtioReader
                 if (paramsElem.TryGetProperty("text", out JsonElement tElem))
                 {
                     text = tElem.GetString() ?? "";
+                    ValidateText(text, limits);
                 }
             }
 
@@ -413,11 +426,12 @@ public static class OtioReader
         }
         else if (refSchema == "MissingReference.1")
         {
-            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", string.IsNullOrEmpty(refName) ? "Missing" : refName, null, kind, rate);
+            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", string.IsNullOrEmpty(refName) ? "Missing" : refName, null, kind, rate, limits);
         }
         else if (refSchema == "ExternalReference.1")
         {
             string targetUrl = refElem.TryGetProperty("target_url", out JsonElement tu) ? tu.GetString() ?? "" : "";
+            ValidateText(targetUrl, limits);
             string? normPath = SequenceBuilder.NormalizePath(targetUrl, baseDirectory);
             if (normPath is null || normPath.StartsWith(@"\\", StringComparison.Ordinal))
             {
@@ -426,7 +440,7 @@ public static class OtioReader
             }
 
             JsonElement? availRange = refElem.TryGetProperty("available_range", out JsonElement ar) && ar.ValueKind == JsonValueKind.Object ? ar : null;
-            clip.MediaId = GetOrCreateMedia(project, mediaByPath, normPath, refName, availRange, kind, rate);
+            clip.MediaId = GetOrCreateMedia(project, mediaByPath, normPath, refName, availRange, kind, rate, limits);
 
             // El rango del clip va en el tiempo del medio, que empieza en su TC; en Rodaje, desde el principio del archivo.
             if (availRange is { } range)
@@ -437,7 +451,7 @@ public static class OtioReader
         else
         {
             report.Add(IssueSeverity.Approximate, IssueKind.Unknown, $"Referencia de medio desconocida «{refSchema}».");
-            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", "Desconocido", null, kind, rate);
+            clip.MediaId = GetOrCreateMedia(project, mediaByPath, "", "Desconocido", null, kind, rate, limits);
         }
     }
 
@@ -511,8 +525,11 @@ public static class OtioReader
     }
 
     private static string GetOrCreateMedia(
-        Project project, Dictionary<string, MediaRef> mediaByPath, string path, string name, JsonElement? availableRange, TrackKind trackKind, Rational defaultRate)
+        Project project, Dictionary<string, MediaRef> mediaByPath, string path, string name, JsonElement? availableRange, TrackKind trackKind, Rational defaultRate, InterchangeLimits limits)
     {
+        ValidateText(path, limits);
+        ValidateText(name, limits);
+
         string key = path.Length > 0 ? path : FormattableString.Invariant($"empty:{name}_{project.Media.Count}");
         if (mediaByPath.TryGetValue(key, out MediaRef? existing))
         {
@@ -592,7 +609,7 @@ public static class OtioReader
         return media.Id;
     }
 
-    private static void ReadMarkersFromElement(JsonElement elem, Sequence sequence, Rational rate, Time offset)
+    private static void ReadMarkersFromElement(JsonElement elem, Sequence sequence, Rational rate, Time offset, ref int objectCount, InterchangeLimits limits)
     {
         if (!elem.TryGetProperty("markers", out JsonElement markersElem) || markersElem.ValueKind != JsonValueKind.Array)
         {
@@ -601,6 +618,8 @@ public static class OtioReader
 
         foreach (JsonElement m in markersElem.EnumerateArray())
         {
+            SpendObject(ref objectCount, limits);
+
             string schema = GetSchema(m);
             if (!schema.StartsWith("Marker.", StringComparison.Ordinal))
             {
@@ -608,6 +627,8 @@ public static class OtioReader
             }
 
             string name = m.TryGetProperty("name", out JsonElement np) ? np.GetString() ?? "" : "";
+            ValidateText(name, limits);
+
             Time markedStart = GetStartTime(m, rate, null, "marked_range");
             Time markedDur = GetDuration(m, rate, null, "marked_range");
 
@@ -617,6 +638,7 @@ public static class OtioReader
                 rodaje.TryGetProperty("color", out JsonElement cElem))
             {
                 colorHex = cElem.GetString();
+                ValidateText(colorHex, limits);
             }
 
             if (string.IsNullOrEmpty(colorHex))
@@ -650,11 +672,17 @@ public static class OtioReader
         }
     }
 
-    private static TimelineDraft RestoreFullProject(JsonElement rodajeElem)
+    private static TimelineDraft RestoreFullProject(JsonElement rodajeElem, InterchangeLimits limits)
     {
         JsonElement seqJson = rodajeElem.GetProperty("sequence");
         JsonElement mediaJson = rodajeElem.GetProperty("media");
         JsonElement seqsJson = rodajeElem.GetProperty("sequences");
+
+        // Contar objetos en los arrays de metadata.rodaje contra el presupuesto
+        int objectCount = 0;
+        CountJsonObjects(seqJson, ref objectCount, limits);
+        CountJsonObjects(mediaJson, ref objectCount, limits);
+        CountJsonObjects(seqsJson, ref objectCount, limits);
 
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -679,6 +707,26 @@ public static class OtioReader
         Project restored = ProjectSerializer.Deserialize(fullJson);
         Sequence mainRestored = restored.Sequences[0];
         return new TimelineDraft(restored, mainRestored);
+    }
+
+    /// <summary>Cuenta recursivamente los elementos de arrays y objetos contra el presupuesto.</summary>
+    private static void CountJsonObjects(JsonElement element, ref int count, InterchangeLimits limits)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in element.EnumerateArray())
+            {
+                SpendObject(ref count, limits);
+                CountJsonObjects(item, ref count, limits);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty prop in element.EnumerateObject())
+            {
+                CountJsonObjects(prop.Value, ref count, limits);
+            }
+        }
     }
 
     private static void RestoreUnchangedClips(TimelineDraft standardDraft, Dictionary<Clip, JsonElement> clipElements, InterchangeReport report)
@@ -884,6 +932,15 @@ public static class OtioReader
         if (++count > limits.MaxObjects)
         {
             throw new InterchangeException($"El archivo pasa del límite de {limits.MaxObjects} objetos.");
+        }
+    }
+
+    /// <summary>Comprueba que el texto no pase de <see cref="InterchangeLimits.MaxTextLength"/>; si lo pasa, lanza <see cref="InterchangeException"/>.</summary>
+    private static void ValidateText(string? text, InterchangeLimits limits)
+    {
+        if (text is not null && text.Length > limits.MaxTextLength)
+        {
+            throw new InterchangeException($"El texto pasa del límite de {limits.MaxTextLength} caracteres.");
         }
     }
 }
