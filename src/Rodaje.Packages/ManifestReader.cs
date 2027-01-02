@@ -45,7 +45,15 @@ public static class ManifestReader
         var info = new FileInfo(path);
         if (!info.Exists)
         {
-            if (preserveReadErrors) _ = File.GetAttributes(path);
+            try
+            {
+                // Si no se pudo mirar (sin permiso, disco caído) se dice eso y no que falta.
+                if (preserveReadErrors) _ = File.GetAttributes(path);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+            }
+
             return Fail($"Falta {PackageManifest.FileName}.");
         }
 

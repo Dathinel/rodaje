@@ -151,4 +151,18 @@ public sealed class SubtitleWordsContractTests
         Assert.Equal(before[1].At, after[1].At);
         Assert.Equal(before[2].At, after[3].At);
     }
+
+    // El texto visible se retocó a mano: una palabra de más y un punto que la transcripción no traía.
+    [Fact]
+    public void Dividir_encuentra_la_palabra_aunque_el_texto_lleve_puntuacion_y_conserva_lo_escrito()
+    {
+        TrimFixture f = Subtitle("Hola mundo");
+        f.Clip("s1").Generator!.Text = "Ahora ¡Hola mundo.";
+
+        string right = SubtitleEdits.SplitAtWord(f.Ctx, "s1", 1);
+
+        Assert.Equal("Ahora ¡Hola", f.Clip("s1").Generator!.Text);
+        Assert.Equal("mundo.", f.Clip(right).Generator!.Text);
+        f.AssertValid();
+    }
 }

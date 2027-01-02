@@ -80,4 +80,75 @@ public sealed class Hallazgos109Tests
 
         Assert.Equal(1, notified);
     });
+
+    [Fact]
+    public void A_failed_busy_notification_does_not_block_the_next_save() => UiThread.Run(async () =>
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File("corto.rodaje");
+        var session = new EditorSession(new FakePlayback(), new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
+        bool fail = true;
+        session.PropertyChanged += (_, e) =>
+        {
+            if (fail && e.PropertyName == nameof(EditorSession.IsBusy) && session.IsBusy)
+            {
+                throw new InvalidOperationException("Falló el panel");
+            }
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SaveAsAsync(path));
+        fail = false;
+
+        Assert.True(await session.SaveAsAsync(path).WaitAsync(TimeSpan.FromSeconds(15)));
+        Assert.False(session.IsBusy);
+    });
+
+    [Fact]
+    public void Overwriting_from_an_old_conflict_notice_never_writes_another_project() => UiThread.Run(async () =>
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File("compartido.rodaje");
+        var session = new EditorSession(new FakePlayback(), new FakeProber(), new FakeDialogs { Choice = UnsavedChangesChoice.Discard }, new SequentialIdGenerator());
+        var notices = new List<EditorNotification>();
+        var retracted = new List<EditorNotification>();
+        session.Notified += (_, n) => notices.Add(n);
+        session.NotificationRetracted += (_, n) => retracted.Add(n);
+        session.Execute(new RenameProjectCommand("El de siempre"));
+        Assert.True(await session.SaveAsAsync(path));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
+        session.Execute(new RenameProjectCommand("Con cambios"));
+        Assert.False(await session.SaveAsync());
+        EditorNotification conflict = notices[^1];
+        byte[] onDisk = File.ReadAllBytes(path);
+
+        Assert.True(await session.NewProjectAsync());
+        conflict.Action!.Run();
+        Assert.True(await session.SaveAsAsync(dir.File("otro.rodaje"))); // Espera en la misma fila a lo que se hubiera lanzado.
+
+        Assert.Equal(onDisk, File.ReadAllBytes(path));
+        Assert.Contains(conflict, retracted);
+    });
+
+    [Fact]
+    public void A_save_from_another_window_while_opening_is_a_conflict() => UiThread.Run(async () =>
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File("compartido.rodaje");
+        var other = new EditorSession(new FakePlayback(), new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
+        Assert.True(await other.SaveAsAsync(path));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(-5));
+        byte[] newer = [];
+        var session = new EditorSession(new FakePlayback(), new FakeProber(), new FakeDialogs(), new SequentialIdGenerator());
+
+        // Ya leyó el contenido y todavía no es el proyecto de la ventana: justo entonces guarda la otra.
+        Assert.True(await session.OpenProjectAsync(path, _ =>
+        {
+            File.AppendAllText(path, "\n");
+            newer = File.ReadAllBytes(path);
+        }));
+        session.Execute(new RenameProjectCommand("De esta ventana"));
+
+        Assert.False(await session.SaveAsync());
+        Assert.Equal(newer, File.ReadAllBytes(path));
+        Assert.True(session.IsDirty);
+    });
 }

@@ -35,7 +35,7 @@ Lo que queda abierto en Rodaje, por prioridad. Cada punto se quita al cerrarlo y
 ### Prioridad baja
 
 24. **Copia de trabajo de la Cuadrilla.** Pasar a usar el clon de `Dathinel/cuadrilla` (`cuadrilla-publicable`) como copia de trabajo de la Cuadrilla en lugar de `mesa-agentes`: mover `datos\`, poner `rutas_equivalentes` y `pago.devin` en su `mesa.json` y reinstalar la skill.
-25. **Cierre de PR #461 y borrado de rama auxiliar.** Cerrar el PR borrador «NO UNIR» y borrar la rama `revision/base-v1.0.1` (`CLAUDE.md`); decide Daniel (por confirmar).
+25. **Borrado de la rama auxiliar del PR #461.** El PR ya está cerrado; falta borrar `revision/base-v1.0.1` en GitHub, con autorización de Daniel.
 26. **Contrato de mosaico RAW en un solo sitio.** Unificar el contrato entre `modulo-raw` y el editor en una sola definición (`CLAUDE.md`).
 28. **Rendimiento de plantillas de movimiento.** Corregir las pérdidas al arrancar con dos capas y al reproducir cuatro en 1080p60. Falta medir la composición con y sin rótulo y el coste por miniatura en un lote de plantillas distintas. Detalle de la medición local en [la tabla 2.4](propuestas/plantillas-movimiento.md#24-rendimiento-cifras-objetivo).
 30. **Reproducción de 1080p a 0,25× a 60 fps y exportación WARP sin medir.** Falta verificar 0 cuadros tarde en 10 s y ≥ 3 cuadros/s en WARP (`docs/interpolacion.md`).
@@ -62,6 +62,8 @@ Lo que queda abierto en Rodaje, por prioridad. Cada punto se quita al cerrarlo y
 53. **Conversión `file:` ↔ `blob:` con archivos reales.** `Rodaje.Core.Collab.IBlobMap` la define y Core la usa, pero la implementación (leer la LUT o la máscara de archivo, guardarla como blob y resolverla en el otro equipo) es de `Rodaje.App` (B11); sin ella, una referencia `file:` viaja vacía. El análisis de estabilizar, los medios generados y la organización de la biblioteca siguen fuera del `.rodaje` (§9 del diseño).
 55. **Movimientos continuos casi indistinguibles.** En el repaso Tambaleo se veía, Flotar variaba poco y Pulso y Temblor no se distinguieron de los keyframes del título; revisar las amplitudes de fábrica con el ojo de Daniel (`docs/rendimiento-keyframes.md`).
 56. **Sin probar con ratón real:** selección por arrastre y Supr sobre una frase entera en el panel Transcripción (F2/F4), alta de keyframes con la reproducción en marcha, el zoom de la gráfica con la rueda, el recorrido del visor con X e Y, cancelar una exportación, F6 desde el buscador, importar FCPXML y «Borrar el render en caché».
+57. **Dos guardados a la vez fuera de un mismo Windows.** La comprobación de la marca y el reemplazo van bajo un mutex con nombre, que solo existe entre procesos de un mismo Windows. En Linux, o entre dos equipos sobre una carpeta de red, dos guardados en los mismos milisegundos pueden darse por buenos y queda el último (`ProjectSerializer.SaveIfUnchanged`). Haría falta un archivo de bloqueo junto al proyecto.
+58. **Recuperar la misma copia en dos ventanas a la vez.** El nombre libre se elige antes de escribir; si las dos lo eligen en el mismo instante, la segunda reemplaza a la primera (`AutosaveService.RecoverOnceAsync`). Las copias siguen en el autoguardado hasta que la apertura sale bien.
 
 ### Colaboración (B11): de la revisión de Gemini y de la propia
 - La revisión independiente de bloque de toda la colaboración la hizo Gemini el 22-nov (ChatGPT sin cuota hasta el 24-nov): ver «Revisión de bloque de colaboración (Gemini, 22-nov)» más abajo. No incluye B16 (#676, aún sin unir).

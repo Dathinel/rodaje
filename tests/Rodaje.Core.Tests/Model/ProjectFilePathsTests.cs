@@ -56,6 +56,15 @@ public sealed class ProjectFilePathsTests : IDisposable
         Assert.DoesNotContain("Material común", project.Media[1].Path, StringComparison.Ordinal);
     }
 
+    // Fuera de Windows «//servidor/recurso» parece una ruta local completa y se guardaba relativa al proyecto.
+    [Fact]
+    public void UnaReferenciaEnUnRecursoDeRedDeWindowsSeGuardaTalCualEnCualquierSistema()
+    {
+        const string share = "file://servidor/recurso/cine.cube";
+
+        Assert.Equal(share, Lut(ProjectFilePaths.ForSaving(WithLut(share), Path.Combine(_root, "copia"), _root)));
+    }
+
     [Fact]
     public void AbrirYGuardarSinMapeoConservaLasReferenciasAbsolutasDeOtroSistema()
     {

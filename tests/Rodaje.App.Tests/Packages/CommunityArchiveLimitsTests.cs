@@ -43,4 +43,37 @@ public sealed class CommunityArchiveLimitsTests
         PackageInstallException error = Assert.Throws<PackageInstallException>(() => CommunityArchive.Inspect(path, null, null, default));
         Assert.Contains("Demasiados archivos", error.Message, StringComparison.Ordinal);
     }
+
+    // ZipArchive lee entradas hasta que dejan de parecerlo, sin mirar el tamaño declarado: con el directorio «corto», el
+    // límite contaba una y se materializaban todas.
+    [Fact]
+    public void Rechaza_entradas_detras_del_directorio_declarado()
+    {
+        using var folder = new TempDirectory();
+        string path = folder.File("corto.paquete");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) zip.CreateEntry("paquete.json");
+        byte[] bytes = File.ReadAllBytes(path);
+        int end = bytes.Length - 22;
+        int directory = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 16));
+        File.WriteAllBytes(path, [.. bytes[..end], .. bytes[directory..end], .. bytes[end..]]);
+
+        PackageInstallException error = Assert.Throws<PackageInstallException>(() => CommunityArchive.Inspect(path, null, null, default));
+        Assert.Contains("no coincide", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rechaza_un_segundo_cierre_escondido_en_el_comentario()
+    {
+        using var folder = new TempDirectory();
+        string path = folder.File("doble.paquete");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) zip.CreateEntry("paquete.json");
+        byte[] bytes = File.ReadAllBytes(path);
+        byte[] hidden = bytes[^22..];
+        BinaryPrimitives.WriteUInt16LittleEndian(hidden.AsSpan(20), 99); // No llega al final: antes se saltaba.
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(bytes.Length - 2), 22);
+        File.WriteAllBytes(path, [.. bytes, .. hidden]);
+
+        PackageInstallException error = Assert.Throws<PackageInstallException>(() => CommunityArchive.Inspect(path, null, null, default));
+        Assert.Contains("directorio ZIP", error.Message, StringComparison.Ordinal);
+    }
 }

@@ -315,6 +315,13 @@ public sealed partial class ModuleManager : IAsyncDisposable
 
     private async Task ReserveVramAsync(ModuleDescriptor module, ModuleConnection connection, int vramMb, ModuleJob job)
     {
+        if (vramMb <= 0)
+        {
+            // Sin reserva propia no se queda con la de otra conexión del mismo módulo que se está cerrando.
+            job.Token.ThrowIfCancellationRequested();
+            return;
+        }
+
         while (true)
         {
             lock (_reservationGate)

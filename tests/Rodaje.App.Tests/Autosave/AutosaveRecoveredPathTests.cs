@@ -40,4 +40,17 @@ public class AutosaveRecoveredPathTests
         Assert.Equal(temp.File("_CON.v2 (recuperado).rodaje"), AutosaveService.RecoveredPathNextTo(original, "CON.v2"));
         Assert.Equal(temp.File("Proyecto (recuperado).rodaje"), AutosaveService.RecoveredPathNextTo(original, " .. "));
     }
+
+    [Theory]
+    [InlineData(231, true)]
+    [InlineData(232, false)]
+    public void UnNombreCuyoTemporalNoCabe_PideOtroDestino(int length, bool fits)
+    {
+        using var temp = new TempDirectory();
+        string name = new('a', length); // + « (recuperado)» + «.rodaje» + «.tmp»: 255 es el tope.
+
+        string? target = AutosaveService.RecoveredPathNextTo(temp.File(name + ".rodaje"), name);
+
+        Assert.Equal(fits ? temp.File(name + " (recuperado).rodaje") : null, target);
+    }
 }

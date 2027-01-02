@@ -687,7 +687,8 @@ public sealed partial class EditorSession : ObservableObject
     /// Cambia de proyecto: historial nuevo, selección vacía y el reproductor desde el principio. Con
     /// <paramref name="unsaved"/>, el proyecto ya no es igual a su archivo (se corrigió al abrirlo) y empieza con cambios.
     /// </summary>
-    private void ReplaceProject(Project project, string sequenceId, string? filePath, string originDescription, bool unsaved = false)
+    private void ReplaceProject(Project project, string sequenceId, string? filePath, string originDescription, bool unsaved = false,
+        DateTimeOffset? diskWrite = null)
     {
         History.Changed -= OnHistoryChanged;
         Project = project;
@@ -708,7 +709,7 @@ public sealed partial class EditorSession : ObservableObject
         _editVersion++;
         FilePath = filePath;
         LastSavedAt = null;
-        _diskWrite = filePath is null ? Task.FromResult<DateTimeOffset?>(null) : DiskProbe.WithinAsync(() => LastWriteOf(filePath), null);
+        _diskWrite = Task.FromResult(diskWrite);
         UiTask.Run(ShowSavedAtAsync(_diskWrite));
         _previewOff.Clear();
         _playbackStale = false;

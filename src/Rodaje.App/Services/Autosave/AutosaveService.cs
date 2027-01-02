@@ -394,7 +394,8 @@ public sealed partial class AutosaveService : IDisposable
         {
             string suffix = i == 1 ? " (recuperado)" : $" (recuperado {i})";
             string fileName = WindowsFileNames.AvoidReserved(baseName + suffix + ProjectSerializer.FileExtension);
-            if (fileName.Length > 255)
+            // Al guardar se escribe antes «nombre.rodaje.tmp», que también tiene que caber.
+            if (fileName.Length + ProjectSerializer.TempSuffix.Length > 255)
             {
                 return null;
             }

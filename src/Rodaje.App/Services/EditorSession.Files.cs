@@ -102,13 +102,16 @@ public sealed partial class EditorSession
         BeginBusy();
         Project loaded;
         ClampSummary clamped;
+        DateTimeOffset? diskWrite;
         try
         {
-            (loaded, clamped) = await Task.Run(() =>
+            (loaded, clamped, diskWrite) = await Task.Run(() =>
             {
+                // Antes de leer: si otra ventana guarda mientras tanto, esta marca queda vieja y guardar aquí pregunta.
+                DateTimeOffset? mark = LastWriteOf(full);
                 Project project = ProjectSerializer.Load(full, out ClampSummary summary);
                 ProjectPaths.MakeAbsolute(project, Path.GetDirectoryName(full)!);
-                return (project, summary);
+                return (project, summary, mark);
             });
         }
         catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -141,7 +144,7 @@ public sealed partial class EditorSession
         // Un proyecto de la v1.0.0 con valores más allá del límite de hoy (posición, ancla, giro, tasa, clips tras el final)
         // se acota al leerlo. Antes era en silencio y el proyecto quedaba «Guardado» aunque ya no era igual al archivo:
         // ahora queda con cambios y el aviso dice qué se acotó y cuánto de cada clase.
-        ReplaceProject(loaded, first.Id, full, "Proyecto abierto", unsaved: clamped.Total > 0);
+        ReplaceProject(loaded, first.Id, full, "Proyecto abierto", unsaved: clamped.Total > 0, diskWrite: diskWrite);
         if (clamped.Total > 0)
         {
             Notify(NotificationSeverity.Warning, "Se ajustaron valores fuera de rango", ClampedNotice(loaded, clamped));
@@ -610,15 +613,22 @@ public sealed partial class EditorSession
         Task previous = _saving;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _saving = finished.Task;
-        BeginBusy();
         try
         {
-            await previous;
-            return await WriteProjectAsync(path, overwrite);
+            BeginBusy();
+            try
+            {
+                await previous;
+                return await WriteProjectAsync(path, overwrite);
+            }
+            finally
+            {
+                EndBusy();
+            }
         }
         finally
         {
-            EndBusy();
+            // Aunque falle quien escucha IsBusy: si no, el siguiente guardado esperaría para siempre.
             finished.SetResult();
         }
     }
@@ -679,10 +689,19 @@ public sealed partial class EditorSession
 
         if (changedOutside)
         {
+            // El aviso sigue a la vista al cambiar de proyecto: «Guardar encima» escribiría el nuevo sobre este archivo.
+            bool IsStale() => !ReferenceEquals(target, Project) || !string.Equals(path, FilePath, StringComparison.OrdinalIgnoreCase);
             Notify(NotificationSeverity.Warning, "El proyecto cambió fuera de esta ventana",
                 $"No se pudo confirmar que «{Path.GetFileName(path)}» siga como al abrirlo (pudo cambiar, desaparecer o no se pudo leer su marca). Guardar encima lo reemplaza o lo crea de nuevo; «Guardar como…» guarda en otro archivo.",
-                new NotificationAction("Guardar encima", () => UiTask.Run(SaveToAsync(path, overwrite: true))),
-                new NotificationAction("Guardar como…", () => UiTask.Run(SaveAsAsync())));
+                new NotificationAction("Guardar encima", () =>
+                {
+                    if (!IsStale())
+                    {
+                        UiTask.Run(SaveToAsync(path, overwrite: true));
+                    }
+                }),
+                new NotificationAction("Guardar como…", () => UiTask.Run(SaveAsAsync())),
+                IsStale);
             return false;
         }
 

@@ -57,4 +57,26 @@ public sealed class Pending109AudioTests
         stage.Process(next, default);
         Assert.All(next, value => Assert.InRange(Math.Abs(value - 0.1), 0, 0.01));
     }
+
+    [Theory]
+    [InlineData(1, 1, 20000, 0.03)]
+    [InlineData(1, 1, 2000, 0.03)]
+    [InlineData(0, 0, 2000, 0.03)]
+    [InlineData(0, 1, 20000, 0.15)] // Otra curva da otro nivel en la cresta; lo que no puede es caer a cero (0,38).
+    public void Cambiar_drive_o_caracter_a_mitad_de_onda_no_da_un_chasquido(double before, double after, double toneHz, double limit)
+    {
+        var settings = new SaturationSettings(6, before, toneHz, 0, 1);
+        var stage = new SaturationStage(settings, 48000);
+        // 100 Hz: 480 muestras por ciclo; se corta en la cresta, donde un salto a cero se oye más.
+        float[] wave = [.. Enumerable.Range(0, 4800 + 120 + 8).SelectMany(i => Enumerable.Repeat((float)(0.5 * Math.Sin(2 * Math.PI * i / 480)), 2))];
+        Span<float> first = wave.AsSpan(0, (4800 + 120) * 2), next = wave.AsSpan(first.Length);
+        stage.Process(first, default);
+        float last = first[^2];
+        Assert.True(Math.Abs(last) > 0.2);
+
+        stage.Configure(settings with { DriveDb = 6.5, Character = after });
+        stage.Process(next, default);
+
+        Assert.InRange(Math.Abs(next[0] - last), 0, limit);
+    }
 }

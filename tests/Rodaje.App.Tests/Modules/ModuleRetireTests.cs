@@ -535,6 +535,30 @@ public sealed class ModuleRetireTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Una llamada de CPU al mismo módulo, en otra conexión, se apuntaba como dueña de la reserva de la que se estaba
+    /// cerrando: al cerrarse esta, su VRAM quedaba retenida.
+    /// </summary>
+    [Fact]
+    public async Task Una_llamada_sin_VRAM_no_se_queda_con_la_reserva_de_otra_conexion()
+    {
+        using EchoModules gpu = new EchoModules().Add("vision", vramMb: 1500).Add("cpu");
+        await using ModuleManager manager = gpu.Manager(new ModuleManagerOptions { DedicatedVideoMemory = () => 4L << 30 });
+        await manager.InvokeAsync("cpu", "eco", null, "Abrir");
+        var (started, finish, call) = HeldCall(manager);
+        await started;
+        ModuleJob job = manager.Jobs.Jobs[0];
+        var vision = (ModuleConnection)Connection(manager, "vision");
+
+        await (Task)typeof(ModuleManager).GetMethod("ReserveVramAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(manager, [vision.Descriptor, Connection(manager, "cpu"), 0, job])!;
+        finish.SetResult(0);
+        await call;
+        await manager.CloseModuleAsync("vision");
+
+        Assert.Empty(manager.Budget.Resident);
+    }
+
     [Fact]
     public async Task El_retiro_de_una_conexion_quitada_no_suelta_la_VRAM_de_su_reemplazo()
     {

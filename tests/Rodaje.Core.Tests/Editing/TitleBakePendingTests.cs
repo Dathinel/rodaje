@@ -92,4 +92,37 @@ public class TitleBakeAxisInterpolationTests
         }
         f.AssertValid();
     }
+
+    [Fact]
+    public void Un_eje_que_solo_se_aparta_a_mitad_del_giro_tambien_se_hornea()
+    {
+        TrimFixture f = new TrimFixture().AddTitle("v2", "t", 0, 125, 0);
+        Clip clip = f.Clip("t");
+        clip.Generator!.Edges.Out = false;
+        clip.Generator.Style!.In = new StyleAnimation
+        {
+            DurationSeconds = 1,
+            Curves =
+            {
+                ["x"] = [new StyleKey(0, 100), new StyleKey(1, 100)],
+                ["opacity"] = [new StyleKey(0, 0), new StyleKey(0.5, 1)],
+            },
+        };
+        clip.Effects.Add(new EffectInstance
+        {
+            Id = "fx", Type = BuiltInEffects.Transform,
+            Parameters = { ["rotation"] = new Parameter { Keyframes = [new Keyframe(Time.Zero, 0), new Keyframe(Time.FromSeconds(1), 180)] } },
+        });
+
+        TitleEdits.ConvertAnimationToKeyframes(f.Ctx, "t");
+
+        EffectInstance transform = Assert.Single(clip.Effects);
+        foreach (double seconds in new[] { 0.25, 0.5, 0.75 })
+        {
+            double expected = TitleMotion.Compose(0, 0, 1, 180 * seconds, 1, 100, 0, 1, 0, 1).Y;
+            Assert.True(Math.Abs(expected) > 50);
+            Assert.InRange(transform.Parameters["y"].Evaluate(Time.FromSeconds(seconds)), expected - 0.05, expected + 0.05);
+        }
+        f.AssertValid();
+    }
 }
