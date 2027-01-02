@@ -9,7 +9,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **23. Primer uso del render en caché.** Sin sombreadores guardados, la primera composición tarda hasta 20 s (`render-en-cache.md`).
 - **49. Mover una frase por texto no mueve sus subtítulos.** `MoveWords` no arrastra la pista de subtítulos (D-061).
 - **20. FCPXML con clips solapados pierde la transición.** La importación los separa en dos pistas y la descarta (`intercambio.md`).
-- **3. Pruebas intermitentes.** `FailPathTests` (Sala) a veces no llega a comprobar nada y `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows: esperan un tiempo fijo en lugar de una señal.
+- **3. Pruebas intermitentes.** `FailPathTests` (Sala) no llega a comprobar nada si al pool le sobran hilos: otro hilo se lleva siempre la continuación. Con 4 a 8 hilos pasa; la prueba tendría que ocupar el pool. `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows por esperar un tiempo fijo en lugar de una señal.
 
 ## Edición
 
@@ -73,7 +73,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 
 ## Aparcado
 
-- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU.
+- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42) y **un 94 % de un núcleo con un clip abierto y quieto**.
 - **Linux, detalles:** fuentes del sistema sin fontconfig, texto solo de izquierda a derecha, nombres de teclas en inglés, leve aliasing al reducir a menos de 0,5× con Vulkan y cierre de PulseAudio sin confirmación.
 - **Mac, fase 11:** exige cuenta de desarrollador de Apple para firmar. El descubrimiento por red local de Sala no se ha probado en un Mac real.
 - **`modulo-raw` en Linux y macOS:** hay que compilar LibRaw en la CI.
