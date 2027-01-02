@@ -157,20 +157,39 @@ public static class MediaRelinkEdits
     /// <summary>
     /// Cuánto se corren los clips de <paramref name="media"/> al enlazarlo con <paramref name="probe"/>. Solo en un medio
     /// provisional (D-062), cuyos clips se leyeron contra el TC que se suponía al medio: con el archivo de verdad, el punto
-    /// de entrada es <c>TC del clip − TC inicial del archivo</c>. Cero si algún TC no se entiende a la tasa del archivo.
+    /// de entrada es <c>TC del clip − TC inicial del archivo</c>. Si el TC supuesto no existe a la tasa del archivo (el
+    /// cuadro 29 a 25 fps, o drop frame), vale la misma hora con el cuadro proporcional. Cero si algún TC no se entiende.
     /// </summary>
     public static Time RebaseShift(MediaRef media, RelinkProbe probe)
     {
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(probe);
         if (!RelinkProbe.Of(media).IsProvisional || probe.IsProvisional || probe.FrameRate is not { } rate
-            || !SmpteTimecode.TryParse(media.Timecode ?? "00:00:00:00", rate, out SmpteTimecode assumed)
+            || !TryParseAt(media.Timecode ?? "00:00:00:00", media.FrameRate, rate, out SmpteTimecode assumed)
             || !SmpteTimecode.TryParse(probe.Timecode ?? "00:00:00:00", rate, out SmpteTimecode actual))
         {
             return Time.Zero;
         }
 
         return Time.FromFrames(assumed.Frame - actual.Frame, rate);
+    }
+
+    private static bool TryParseAt(string text, Rational? own, Rational rate, out SmpteTimecode timecode)
+    {
+        if (SmpteTimecode.TryParse(text, rate, out timecode))
+        {
+            return true;
+        }
+
+        if (own is not { } from || !SmpteTimecode.TryParse(text, from, out SmpteTimecode original)
+            || !SmpteTimecode.TryParse(text[..8] + ":00", rate, out SmpteTimecode second))
+        {
+            return false;
+        }
+
+        long frame = int.Parse(text.AsSpan(9), System.Globalization.CultureInfo.InvariantCulture);
+        timecode = second.AddFrames(frame * second.Base / original.Base);
+        return true;
     }
 
     /// <summary>

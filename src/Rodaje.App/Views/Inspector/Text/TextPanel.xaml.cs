@@ -210,10 +210,10 @@ internal sealed partial class TextPanel : UserControl, IEditorView
         InText.Text = TitleEditor.DescribeAnimation(style.In, entry: true) ?? "Este estilo no trae animación de entrada.";
         OutText.Text = TitleEditor.DescribeAnimation(style.Out, entry: false) ?? "Este estilo no trae animación de salida.";
         bool any = (style.In is not null && generator.Edges.In) || (style.Out is not null && generator.Edges.Out);
-        ConvertButton.IsEnabled = any;
-        AnimationHint.Text = any
-            ? "Siguen a los bordes del clip: recortar o alargar el título las conserva."
-            : "Elige un estilo con animación para que el título entre o salga solo.";
+        ConvertButton.IsEnabled = _editor?.CanConvertToKeyframes == true;
+        AnimationHint.Text = !any ? "Elige un estilo con animación para que el título entre o salga solo."
+            : ConvertButton.IsEnabled ? "Siguen a los bordes del clip: recortar o alargar el título las conserva."
+            : "Siguen a los bordes del clip. Las animaciones por línea, palabra o letra no se pueden pasar a keyframes.";
         AnimationSection.Summary = any ? "Animado" : "Sin animación";
     }
 

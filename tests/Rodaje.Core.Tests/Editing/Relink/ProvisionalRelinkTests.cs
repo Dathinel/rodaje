@@ -85,6 +85,20 @@ public sealed class ProvisionalRelinkTests
         Assert.NotNull(match.Target.Probe);
     }
 
+    /// <summary>Un TC que no existe a la tasa del archivo daba corrimiento cero: el clip quedaba enlazado a otro momento sin aviso.</summary>
+    [Theory]
+    [InlineData("01:00:00:29", 30, 1, 274)]
+    [InlineData("01:00:00;15", 30000, 1001, 262)]
+    [InlineData("01:00:00:10", 30, 1, 260)]
+    public void A_timecode_that_does_not_exist_at_the_rate_of_the_file_still_finds_its_moment(string assumed, int num, int den, long frames)
+    {
+        MediaRef media = Imported().Media[0];
+        media.FrameRate = new Rational(num, den);
+        media.Timecode = assumed;
+
+        Assert.Equal(Frames(frames), MediaRelinkEdits.RebaseShift(media, Real(60, "00:59:50:00")));
+    }
+
     [Fact]
     public void Media_with_known_data_still_needs_the_same_duration()
     {

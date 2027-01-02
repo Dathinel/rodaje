@@ -333,11 +333,18 @@ public sealed class TitleEditor(EditorSession session, TimeProvider? clock = nul
             Targets().Where(c => (animateIn is { } entry && c.Generator!.Edges.In != entry) || (animateOut is { } exit && c.Generator!.Edges.Out != exit)),
             clip => Edits.SetTitleEdges(Session.SequenceId, clip.Id, animateIn, animateOut));
 
-    /// <summary>Pasa a keyframes la entrada y la salida activas de cada título que las tiene.</summary>
+    /// <summary>¿Algún título seleccionado tiene una entrada o salida activa que se pueda pasar a keyframes?</summary>
+    public bool CanConvertToKeyframes => Targets().Any(HasBlockAnimation);
+
+    /// <summary>Pasa a keyframes la entrada y la salida activas de cada título que las tiene; las de línea, palabra o letra se quedan en su estilo.</summary>
     public bool ConvertToKeyframes() =>
-        ExecuteOnTargets(
-            Targets().Where(c => c.Generator is { Style: { } s, Edges: var e } && ((s.In is not null && e.In) || (s.Out is not null && e.Out))),
-            clip => Edits.ConvertTitleAnimation(Session.SequenceId, clip.Id));
+        ExecuteOnTargets(Targets().Where(HasBlockAnimation), clip => Edits.ConvertTitleAnimation(Session.SequenceId, clip.Id));
+
+    // Las mismas condiciones que TitleEdits.ConvertAnimationToKeyframes: un título que no las cumple haría fallar el paso de todos.
+    private static bool HasBlockAnimation(Clip clip) =>
+        clip.Generator is { Style: { } style, Edges: var edges }
+        && ((edges.In && style.In is { PerUnit: false } && TitleMotion.Ticks(style.In) > 0)
+            || (edges.Out && style.Out is { PerUnit: false } && TitleMotion.Ticks(style.Out) > 0));
 
     // Una edición por título, todas en un solo paso del historial.
     private bool ExecuteOnTargets(IEnumerable<Clip> clips, Func<Clip, ICommand> edit) =>
