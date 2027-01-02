@@ -2,7 +2,7 @@
 
 Este registro guarda el porqué de cada elección importante de Rodaje. Una decisión no se borra cuando cambia: se marca como sustituida y otra explica el cambio.
 
-**Estado.** Vigentes: D-003 a D-014, D-016 a D-029 y D-031 a D-043 (D-017 la amplía D-019; D-028 la corrige D-033 en la parte de 9:16; D-029.1 la amplía D-039). Sustituidas: D-001 (por D-014), D-002 en la licencia y D-030 (por D-032), D-015 en el visor (por D-022) y en la caché (por D-017).
+**Estado.** Vigentes: D-003 a D-014, D-016 a D-029 y D-031 a D-043 (D-017 la amplía D-019; D-028 la corrige D-033 en la parte de 9:16; D-029.1 la amplía D-039). Sustituidas: D-001 (por D-014), D-002 en la licencia y D-030 (por D-032), D-015 en el visor (por D-022) y en la caché (por D-017), D-045 a D-049 (por D-069).
 
 ---
 
@@ -427,7 +427,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Consecuencia.** Q sobre un video y su audio enlazados que empiezan en instantes distintos no hace nada con ripple por pista; con «todas las pistas» sí se puede.
 - **Nota (13 de octubre, tarea 144): reversa, curva y comparación por par.** `LinkSync.OffsetBetween` daba «no comparable» a toda pareja con reversa o curva salvo la idéntica, así que el rechazo de arriba no las protegía. Ahora la reversa a velocidad constante se mide exacta, como hacia adelante con el ancla en `SourceOut` y lo recorrido restado; con la misma curva y la misma fase (`Offset − Start`) el desfase es exacto, y con otra fase se da la mayor diferencia en los instantes en que alguno pasa por un nudo de la curva (no depende de los recortes y no se anula aunque empiecen en el mismo cuadro). El congelado sigue sin medirse. Además, `EnsureNoNewDesync` compara cada par de enlazados con su estado de antes (desfase y, con curva, fase) en vez de buscar el tamaño entre los de antes. Lo que cambia: Q/W y el borrado ripple por pista que desfasarían una pareja en reversa o con curva se rechazan; un par que pasa a desfasarse con el tamaño o el signo de otro desfase previo también; el aviso de desfase muestra esas parejas, y «Volver a sincronizar» sigue sin moverlas (pide velocidad normal).
 
-## D-045. Gemini como agente que escribe, con Claude de revisor (14 de octubre de 2026)
+## D-045. Gemini como agente que escribe, con Claude de revisor (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** Para gastar menos cuota de Claude, Gemini (Antigravity CLI, `agy`) escribe tareas pequeñas y Claude las guía, las revisa y las une. Medido en un clon aparte, con `agy` 1.3.4 y Gemini 3.8 Flash:
   - Una corrida exploratoria, con esfuerzo alto y sin nombrar archivos, leyó 42 archivos y gastó el 1,89 % de la cuota semanal. Nombrando el archivo fuente y el destino exactos, con esfuerzo medio, cada corrida gasta entre 0,03 y 0,07 puntos semanales (entre 37 000 y 52 000 tokens, de 38 a 69 s).
@@ -461,7 +461,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   - **Siguiente uso:** cobertura a partir del código fuente, o cazas contra documentos con contratos explícitos (formato de paquetes, protocolo de módulos), siempre con las exclusiones de arriba.
 - **Consecuencia.** Una tarea crea un solo archivo, lo que basta para pruebas y documentación. Las correcciones en `src/` que toquen varios archivos siguen en manos de Claude.
 
-## D-046. Tres carriles de trabajo: Gemini local, sesiones en la nube con crédito y Claude Code local (14 de octubre de 2026)
+## D-046. Tres carriles de trabajo: Gemini local, sesiones en la nube con crédito y Claude Code local (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** El crédito de sesiones en la nube (USD 250, vence el 4 de noviembre) solo cubre las sesiones que se inician a mano, no las rutinas. Por eso la rutina de depuración gastaba los límites del plan. Medido: una sesión pequeña lanzada a mano bajó el crédito de 238 a 237 dólares y no movió ni la barra semanal (86 %) ni la de la sesión (2 %).
 - **Decisión.** El trabajo se reparte en tres carriles:
@@ -490,7 +490,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Unir sin preguntar un PR de «revisar» o «bloqueado» (Daniel, 14-oct)** solo si se cumplen las tres: (a) la única razón es el tamaño, o una aserción cambiada que la tarea pedía; (b) la CI está en verde en Linux y Windows, y se leyeron el diff y la descripción; (c) no toca `build/`, `.github/`, `CLAUDE.md`, `LICENSE`, `TRADEMARK.md`, dependencias ni `UpstreamAttribution.cs`. En cualquier otro caso se le pregunta a Daniel.
 - **Consecuencia.** Las tareas de la cola llevan `Agente` (`gemini-local` o `claude-nube`), y sin él son de la sesión local. Hay pocas tareas que se verifiquen solo en Linux, así que las sesiones en la nube sirven sobre todo para cazas contra documentos con contratos explícitos.
 
-## D-047. Coste medido de Gemini y de Claude dentro de Antigravity (14 de octubre de 2026)
+## D-047. Coste medido de Gemini y de Claude dentro de Antigravity (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** Antigravity tiene dos bolsas separadas, cada una con su límite semanal y su ventana de 5 h: Gemini (Flash y Pro) y «Claude y GPT» (Opus, Sonnet y GPT-OSS). Lo medido a continuación sale del `/usage` de Daniel, con `gemini-cola.ps1` y una sola corrida por caso.
 - **Medido.**
@@ -501,7 +501,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Decisión.** Gemini sigue siendo el que escribe, porque su bolsa rinde mucho más. Sonnet hizo más pruebas con menos tokens y en menos tiempo, pero su bolsa da para unas 12 tareas a la semana y para unas 6 en cada ventana de 5 h. Se reserva para revisiones consultivas acotadas (`build/revisar-pr-agy.ps1`) y para tareas que Gemini no saque adelante. No hay respaldo automático de Gemini a Claude en el lote; si algún día se hace, con un tope de 5 tareas por lote.
 - **Nota sobre las cazas.** Al repetir con las respuestas guardadas las 4 cazas con pruebas descartadas o candidatas, ya con las citas comparadas sin sintaxis Markdown, las 33 descartadas siguen descartadas: citan comentarios del código fuente, no `docs/arquitectura`. Los 4 candidatos de `ManualClock` siguen siendo falsos. Se mantiene: 0 defectos reales en esas 21 cazas.
 
-## D-048. Las sesiones en la nube con crédito son el motor de la depuración para la 1.0.1 (14 de octubre de 2026)
+## D-048. Las sesiones en la nube con crédito son el motor de la depuración para la 1.0.1 (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** El trabajo que sí encontró defectos reales fueron las cazas en la nube contra documentos con contratos explícitos: #298 (contenido de paquetes) y #303 (`CloseAllGaps`). En cambio, el lote de cobertura de Gemini del 14 de octubre intentó 3 tareas, no terminó ninguna, gastó 145 974 tokens y se paró por un `Eligibility check failed: UNAVAILABLE (503)`. Además, la semanal del plan de Daniel está casi agotada hasta el 18 de octubre.
 - **Decisión.**
@@ -516,7 +516,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
     - Reintentos de CI: como máximo 2 por PR, solo con intermitencias conocidas o pruebas ajenas a los archivos del PR, anotadas en `intermitentes.md`.
   - **Frenos:** si main queda en rojo tras una unión y no es una intermitencia conocida, se congelan las uniones, se para y no se revierte nada sin Daniel. También para con 4 sesiones seguidas sin PR útil, si falla `gh` o al llegar a los topes.
 
-## D-049. Gemini audita en solo lectura: uniones y zonas de la interfaz (14 de octubre de 2026)
+## D-049. Gemini audita en solo lectura: uniones y zonas de la interfaz (14 de octubre de 2026). Sustituida por D-069
 
 - **Decisión.** `build/auditar-agy.ps1` usa Gemini 3.8 Flash vía `agy` (modo plan, `--sandbox`, salida JSON con esquema) solo para leer. El material va como archivos de datos y nunca como instrucciones, y los informes van a `.proceso/gemini/`. Hay dos modos:
   - `-Uniones`: audita los PR unidos que todavía no se auditaron, con su diff y su descripción. Devuelve ok o sospechoso; los sospechosos van a `pendientes-revision.md` y nunca se revierte nada.
@@ -702,3 +702,9 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Alternativas descartadas.** Un complemento `rodaje-agentes` en el catálogo (no es pesado y duplicaría la exportación fuera de la app); un protocolo propio (el de módulos ya da marco, límites, cancelación y AOT); mover la lógica de edición de la interfaz a `Rodaje.Core` (depende de `Rodaje.Media`, `Rodaje.Packages` y Preferencias).
 - **Fuera de la v1.** Linux, un cliente de consola aparte para uso interactivo, la puerta dentro de una sala y las órdenes de las ~140 fábricas restantes, que entran por familias.
 - **Verificación.** Pruebas de `Rodaje.App.Tests` (sin el interruptor no existe ninguna tubería; token erróneo; ruta fuera de carpeta; gesto abierto; sala) y los guiones de `tests/escenarios` con `build\escenarios.ps1`.
+
+## D-069. La coordinación de agentes sale del repositorio (1 de enero de 2027; aprobada por Daniel)
+
+- **Contexto.** D-045 a D-049 repartían el trabajo entre Gemini, la nube y Claude con trece scripts propios en `build/`. Ya no se usan: la delegación la hace T3 Code.
+- **Decisión.** `AGENTS.md` dice cómo se reparte, se revisa y se integra. En `build/` solo queda lo que compila, prueba o publica Rodaje. Los scripts retirados (`gemini-*`, `nube-*`, `generar-cola-*`, `auditar-agy`, `revisar-pr*`) siguen en el historial de Git.
+- **Ramas.** Solo `main` y `test` son permanentes. Daniel autoriza llevar `test` a `main` con las pruebas verificadas; etiquetas, releases y catálogo siguen pidiendo su permiso.
