@@ -14,6 +14,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Títulos.** «Convertir en keyframes» también funciona con varios títulos elegidos si solo algunos se pueden convertir, y el botón se apaga si ninguno puede. La conversión ya no pierde el desplazamiento que solo aparece a mitad de un giro.
 - **Reenlazar.** Un medio con código de tiempo de otra tasa se coloca en su momento en vez de quedarse sin ajustar.
 - **Subtítulos y sincronía.** Dividir por una palabra la encuentra aunque el texto retocado lleve puntuación. Sincronizar por el sonido ya no falla por un clip que ya estaba en su sitio en una pista bloqueada.
+- **Keyframes.** Acortar o mover clips ya no cambia la forma de la automatización de la pista que queda cortada por un borde. Invertir un clip conserva los valores retenidos (Hold).
 - **Audio.** Cambiar la saturación mientras suena ya no da un chasquido.
 - **Paquetes y módulos.** Un paquete que esconde entradas detrás de su índice se rechaza antes de abrirlo, y si falta `paquete.json` se dice así. Una tarea de CPU ya no retiene la memoria de video de un módulo que se está cerrando.
 - **Agentes.** Al apagar la puerta se espera a que terminen las órdenes en curso: ninguna puede lanzar otro trabajo después del cierre.
