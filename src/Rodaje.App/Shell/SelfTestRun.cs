@@ -1151,6 +1151,9 @@ internal static partial class SelfTestRun
                 throw new InvalidOperationException($"Relieve de opciones incorrecto. Se esperaba {expected}, se obtuvo {raised}.");
         }
 
+        // Con un aviso de color a la vista: al cambiar de tema tiene que cambiar también su fondo.
+        window.Session.Notify(NotificationSeverity.Success, "Autoprueba", "Aviso abierto al cambiar de tema.");
+        await Task.Delay(100);
         view.ShowForSelfTest(3, Services.Settings.Themes.LightName);
         await Task.Delay(400);
         var depth = (CheckBox)view.FindName("ControlDepthBox");
@@ -1167,6 +1170,18 @@ internal static partial class SelfTestRun
         if (((FrameworkElement)window.Content!).ActualTheme != ElementTheme.Light || dialog.ActualTheme != ElementTheme.Light)
         {
             throw new InvalidOperationException("Con el tema Claro, la ventana o el diálogo siguen con los controles de WinUI en oscuro.");
+        }
+
+        if (window.Content is not FrameworkElement content || content.FindName("Notification") is not InfoBar { IsOpen: true } notice
+            || Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(notice) == 0
+            || Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(notice, 0) is not Border { Background: Microsoft.UI.Xaml.Media.SolidColorBrush { Color: var back } })
+        {
+            throw new InvalidOperationException("No se encontró el aviso abierto al cambiar de tema.");
+        }
+
+        if (Math.Min(back.R, Math.Min(back.G, back.B)) < 128)
+        {
+            throw new InvalidOperationException($"Con el tema Claro, el aviso abierto conserva el fondo oscuro ({back}).");
         }
 
         await CaptureElementAsync(view, "preferencias-personalizacion");
