@@ -46,6 +46,9 @@ internal sealed partial class MediaItem(MediaRef media, bool isUsed, Subclip? su
 
     public string Name => _name;
 
+    /// <summary>Lo que lee el Narrador: WinUI toma de aquí el nombre de la fila.</summary>
+    public override string ToString() => Name;
+
     public bool HasLocalName => !IsSubclip && Name != _source.Name;
 
     internal void RefreshName(LibraryOrganization organization)
@@ -299,6 +302,8 @@ internal sealed partial class FolderItem(LibraryFolder folder, string summary)
 
     public string Name { get; } = folder.Name;
 
+    public override string ToString() => Name;
+
     public string Summary { get; } = summary;
 
     public string Tooltip { get; } = $"{folder.Name}\n{summary}\nAbre con un clic o usa el clic derecho para organizar. Suelta medios aquí para moverlos.";
@@ -331,6 +336,8 @@ internal sealed partial class ElementItem(LibraryElement element) : ObservableOb
 
     public string Name { get; } = element.Name;
 
+    public override string ToString() => Name;
+
     public string Source { get; } = element.Source;
 
     public string Tooltip { get; } = (string.IsNullOrEmpty(element.Description) ? element.Name : $"{element.Name}\n{element.Description}")
@@ -351,6 +358,8 @@ internal sealed partial class ElementItem(LibraryElement element) : ObservableOb
 internal sealed partial class ModuleItem(PluginEntry entry)
 {
     public string Name { get; } = entry.Name;
+
+    public override string ToString() => Name;
 
     public string Description { get; } = entry.Description;
 

@@ -15,6 +15,8 @@ internal sealed partial class JobItem(JobRow row)
 
     public string Title { get; } = row.Title;
 
+    public override string ToString() => Title;
+
     public string Status { get; } = row.Status;
 
     public double Percent { get; } = row.Progress * 100;

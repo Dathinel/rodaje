@@ -152,6 +152,9 @@ public static class Personalization
     /// <summary>Negro o blanco, el que más contraste dé sobre el fondo.</summary>
     public static uint ForegroundOn(uint background) => Contrast(White, background) >= Contrast(Ink, background) ? White : Ink;
 
+    /// <summary>El texto del tema si se lee sobre el fondo; si no (un clip oscuro en un tema claro), negro o blanco.</summary>
+    public static uint TextOn(uint background, uint text) => Contrast(text, background) >= TextContrast ? text : ForegroundOn(background);
+
     /// <summary>
     /// Si <paramref name="color"/> no llega a <paramref name="minimum"/> sobre <paramref name="background"/>, lo aleja del
     /// fondo (lo oscurece sobre fondo claro, lo aclara sobre oscuro) en pasos de 2 % hasta llegar.

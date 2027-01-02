@@ -124,7 +124,7 @@
                 <Canvas x:Name="TrackCanvas" IsHitTestVisible="False" Visibility="Collapsed" />
                 <Border x:Name="MaskHint" IsHitTestVisible="False" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
                         Margin="8" Padding="8,4" CornerRadius="4" Background="{StaticResource ScrimBrush}" MaxWidth="560">
-                    <TextBlock x:Name="MaskHintText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}"
+                    <TextBlock x:Name="MaskHintText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}"
                                TextWrapping="Wrap" TextTrimming="None" />
                 </Border>
                 <!-- Recorte que se ajusta (PlayerView.Image): la imagen entera, lo que se quita en sombra y ocho asas. -->
@@ -143,8 +143,8 @@
                             ToolTipService.ToolTip="Arrastra: a la izquierda, sin color; a la derecha, con color">
                         <FontIcon Glyph="&#xE8AB;" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource BackgroundBrush}" />
                     </Border>
-                    <TextBlock x:Name="CompareBefore" Text="Antes" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" IsHitTestVisible="False" />
-                    <TextBlock x:Name="CompareAfter" Text="Después" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" IsHitTestVisible="False" />
+                    <TextBlock x:Name="CompareBefore" Text="Antes" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource SafeZoneTextBrush}" IsHitTestVisible="False" />
+                    <TextBlock x:Name="CompareAfter" Text="Después" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource SafeZoneTextBrush}" IsHitTestVisible="False" />
                 </Canvas>
                 <!-- Roll y slide: los dos cuadros del corte mientras se arrastra (PlayerView.TrimPreview). -->
                 <Grid x:Name="TrimPreviewHost" Visibility="Collapsed" IsHitTestVisible="False" Background="{StaticResource BackgroundBrush}"
@@ -171,8 +171,7 @@
                 </Canvas>
             </Grid>
             <!-- Pantalla completa: los controles aparecen al mover el ratón y se van a los 2,5 s (PlayerView.FullScreen). -->
-            <Grid x:Name="FullScreenControls" VerticalAlignment="Bottom" Visibility="Collapsed" Padding="16,12" ColumnSpacing="12"
-                  Background="{StaticResource ScrimBrush}">
+            <Grid x:Name="FullScreenControls" VerticalAlignment="Bottom" Visibility="Collapsed" Padding="16,12" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -181,6 +180,8 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <!-- Con el color del tema, y no el velo negro: los botones y los tiempos llevan la tinta del tema. -->
+                <Border Grid.ColumnSpan="6" Margin="-16,-12" Background="{StaticResource PanelBrush}" Opacity="0.85" />
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <Button x:Name="OverlayPreviousButton" Style="{StaticResource ToolButtonStyle}" Content="&#xE892;" Click="OnPreviousFrame"
                             AutomationProperties.Name="Fotograma anterior" />

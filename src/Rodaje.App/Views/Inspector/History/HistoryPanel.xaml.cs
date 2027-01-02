@@ -16,6 +16,8 @@ internal sealed partial class HistoryItem(HistoryEntry entry)
 
     public string Description => Entry.Description;
 
+    public override string ToString() => Description;
+
     public string StepText => Entry.Position.ToString(CultureInfo.InvariantCulture);
 
     public double TextOpacity => Entry.IsApplied ? 1 : 0.4;

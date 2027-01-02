@@ -32,7 +32,7 @@
                         <Image Source="{x:Bind Displayed, Mode=OneWay}" Stretch="UniformToFill" />
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="{x:Bind SubclipVisibility}">
-                            <TextBlock Text="Subclip" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" FontSize="{StaticResource MicroFontSize}" />
+                            <TextBlock Text="Subclip" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}" FontSize="{StaticResource MicroFontSize}" />
                         </Border>
                         <Border Background="{StaticResource DangerBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="{x:Bind OfflineVisibility, Mode=OneWay}">
@@ -40,16 +40,16 @@
                         </Border>
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4,4,4,22"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind DuplicateVisibility, Mode=OneWay}">
-                            <TextBlock Text="Repetido" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" FontSize="{StaticResource MicroFontSize}" />
+                            <TextBlock Text="Repetido" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}" FontSize="{StaticResource MicroFontSize}" />
                         </Border>
                         <FontIcon Glyph="&#xE711;" FontSize="{StaticResource IconHeroFontSize}" Foreground="{StaticResource DangerBrush}" Visibility="{x:Bind RejectedVisibility, Mode=OneWay}" />
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4"
                                 HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{x:Bind BadgeVisibility, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind Badge, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" FontSize="{StaticResource MicroFontSize}" />
+                            <TextBlock Text="{x:Bind Badge, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}" FontSize="{StaticResource MicroFontSize}" />
                         </Border>
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                            <TextBlock Text="{x:Bind DurationText}" Style="{StaticResource TimecodeTextStyle}" FontSize="{StaticResource MicroFontSize}" />
+                            <TextBlock Text="{x:Bind DurationText}" Style="{StaticResource TimecodeTextStyle}" Foreground="{StaticResource ScrimTextBrush}" FontSize="{StaticResource MicroFontSize}" />
                         </Border>
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4" Margin="4"
                                 HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{x:Bind FavoriteVisibility, Mode=OneWay}">

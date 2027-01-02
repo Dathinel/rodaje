@@ -96,6 +96,23 @@ public sealed class PersonalizationTests
     }
 
     [Fact]
+    public void Nombre_de_un_clip_se_lee_en_todos_los_temas()
+    {
+        foreach (ThemeDefinition theme in Themes.BuiltIn)
+        {
+            foreach (string clip in (string[])["VideoClipBrush", "AudioClipBrush", "TextClipBrush"])
+            {
+                uint body = theme.Color(clip);
+                Assert.True(
+                    Personalization.Contrast(Personalization.TextOn(body, theme.Color("TextBrush")), body) >= Personalization.TextContrast,
+                    $"{theme.Name}: {clip}");
+            }
+        }
+
+        Assert.Equal(0xFFECECECu, Personalization.TextOn(0xFF33587C, 0xFFECECEC));
+    }
+
+    [Fact]
     public void Colores_SeLeenYEscribenEnHex()
     {
         Assert.True(Personalization.TryParseColor("#E8833A", out uint opaque));

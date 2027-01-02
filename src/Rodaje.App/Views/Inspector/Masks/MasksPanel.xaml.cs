@@ -50,6 +50,8 @@ internal sealed partial class MaskItem : IEquatable<MaskItem>
 
     public string Name { get; }
 
+    public override string ToString() => Name;
+
     public string Note { get; }
 
     public string ModeLabel { get; }
