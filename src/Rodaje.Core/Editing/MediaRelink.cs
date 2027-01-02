@@ -188,7 +188,18 @@ public static class MediaRelinkEdits
         }
 
         long frame = int.Parse(text.AsSpan(9), System.Globalization.CultureInfo.InvariantCulture);
-        timecode = second.AddFrames(frame * second.Base / original.Base);
+        long scaled = frame * second.Base / original.Base;
+        if (original.DropFrame && SmpteTimecode.CanDropFrame(rate))
+        {
+            // La misma hora conserva el descarte: cada minuto salta los cuadros que no existen.
+            int dropped = second.Base / 15;
+            long totalMinutes = second.Frame / (second.Base * 60L);
+            long baseFrame = second.Frame - dropped * (totalMinutes - totalMinutes / 10);
+            timecode = new SmpteTimecode(baseFrame + scaled, second.Base, true);
+            return true;
+        }
+
+        timecode = second.AddFrames(scaled);
         return true;
     }
 
