@@ -23,6 +23,16 @@ Antes de delegar, consulta el catálogo real de T3 por equipo y el uso de cada p
 - Al recibir 429/quota agotada, registrar proveedor/modelo y ventana de recuperación, reasignar a otro proveedor legítimamente disponible, no insistir en bucle. Mantener contexto mediante diffs, casos de prueba y handoff corto. No crear cuentas adicionales para eludir límites. No abrir tareas duplicadas; el líder elige equipo y modelo y verifica que el resultado se produjo.
 - Fuentes vivas: https://opencode.ai/docs/console/models (precio y privacidad), https://opencode.ai/docs/console/go (cuotas y Use balance), https://build.nvidia.com/explore (NVIDIA) y https://ai.google.dev/gemini-api/docs/pricing (Gemini). Consultar catálogo local con `opencode models` o herramientas T3, sin lanzar inferencia para averiguar precios.
 
+### Familias distintas para revisar
+
+Daniel usa varias IA para tener enfoques distintos (1-ene-2027): los modelos de una misma familia tienden a pasar por alto los mismos errores.
+
+- La familia la da el modelo, no la aplicación ni el proveedor. Kiro puede ejecutar Claude Sonnet, y Antigravity ofrece Gemini y también Claude: otro Claude no cuenta como segunda opinión para el trabajo de Claude. Mira el identificador completo del modelo antes de delegar.
+- Lo delicado (guardado, borrado de archivos, concurrencia, seguridad, exportación) lo revisa un modelo de otra familia que la de quien lo escribió y la de quien lo integra. También cuentan los retoques del líder.
+- El encargo de revisión no incluye la conclusión del líder. Pide archivo y línea, la secuencia que provoca el fallo, la prueba que fallaría y si está confirmado o es probable.
+- Un hallazgo se comprueba antes de arreglarlo, y la revisión no sustituye a las pruebas.
+- Si no queda otra familia con cuota, se dice; no se presenta como independiente una revisión de la misma familia.
+
 ## Ramas
 
 Solo hay dos ramas permanentes:
