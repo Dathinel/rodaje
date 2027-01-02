@@ -75,7 +75,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 
 ## Aparcado
 
-- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42) y un 10 % de un núcleo con un clip abierto y quieto.
+- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42), entre 2 y 14 cuadros perdidos al reproducir 20 s, con casi dos núcleos ocupados, y un 10 % de un núcleo con un clip abierto y quieto.
 - **Linux, detalles:** fuentes del sistema sin fontconfig, métricas `hhea` en las fuentes sin `USE_TYPO_METRICS` (`TitleFontSet.cs`), texto solo de izquierda a derecha, nombres de teclas en inglés, leve aliasing al reducir a menos de 0,5× con Vulkan y cierre de PulseAudio sin confirmación.
 - **Mac, fase 11:** exige cuenta de desarrollador de Apple para firmar. El descubrimiento por red local de Sala no se ha probado en un Mac real.
 - **`modulo-raw` en Linux y macOS:** hay que compilar LibRaw en la CI.
