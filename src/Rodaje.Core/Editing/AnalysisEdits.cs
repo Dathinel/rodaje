@@ -267,7 +267,12 @@ public static class AnalysisEdits
             Time shift = start - clip.Start;
             foreach ((Track track, Clip member) in TrackOps.ResolveLinkGroup(ctx, clipId))
             {
-                EditContext.EnsureUnlocked(track);
+                // Uno que ya está en su sitio no se mueve: su pista bloqueada no impide alinear los demás.
+                if (shift != Time.Zero)
+                {
+                    EditContext.EnsureUnlocked(track);
+                }
+
                 Time destination = member.Start + shift;
                 if (destination < Time.Zero || member == reference && shift != Time.Zero)
                     throw new EditException("Un clip enlazado quedaría antes del inicio o movería la referencia de sincronización.");

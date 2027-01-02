@@ -87,7 +87,10 @@ public static class ProjectFilePaths
         RewriteFileOptions(copy, path =>
         {
             string native = path.Replace('/', Path.DirectorySeparatorChar);
-            if (PortablePath.Classify(path) != StoredPathKind.Relative && !Path.IsPathFullyQualified(native))
+            StoredPathKind kind = PortablePath.Classify(path);
+            // «//servidor/recurso» es de Windows, pero fuera de Windows también parece una ruta local completa.
+            if (kind != StoredPathKind.Relative
+                && (!Path.IsPathFullyQualified(native) || (kind == StoredPathKind.WindowsAbsolute && !OperatingSystem.IsWindows())))
             {
                 return null; // Una ruta absoluta de otro sistema se conserva hasta que la persona la mapee.
             }

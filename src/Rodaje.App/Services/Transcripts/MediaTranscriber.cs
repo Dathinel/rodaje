@@ -31,8 +31,14 @@ internal static class MediaTranscriber
             return null;
         }
 
+        return SameDuration(stored, media) ? stored : null;
+    }
+
+    /// <summary>El medio dura, a un cuadro, lo mismo que al transcribirlo.</summary>
+    public static bool SameDuration(MediaTranscript transcript, MediaRef media)
+    {
         Time frame = Time.FromFrames(1, media.FrameRate is { } rate && Sequence.IsValidFrameRate(rate) ? rate : Rational.Fps25);
-        return Math.Abs((stored.MediaDuration - media.Duration).Ticks) <= frame.Ticks ? stored : null;
+        return Math.Abs((transcript.MediaDuration - media.Duration).Ticks) <= frame.Ticks;
     }
 
     /// <summary>

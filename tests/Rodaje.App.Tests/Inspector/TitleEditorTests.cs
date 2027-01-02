@@ -255,6 +255,44 @@ public class TitleEditorTests
     });
 
     [Fact]
+    public void ConvertirEnKeyframes_SoloConAnimacionPorPalabra_NoSeOfreceNiCreaUnPaso() => UiThread.Run(async () =>
+    {
+        (EditorSession session, TitleEditor editor, _) = await WithTitle(Entry(TextUnit.Word));
+        int history = session.History.Count;
+
+        Assert.False(editor.CanConvertToKeyframes);
+        Assert.False(editor.ConvertToKeyframes());
+        Assert.Equal(history, session.History.Count);
+        Assert.NotNull(Title(session).Generator!.Style!.In);
+    });
+
+    /// <summary>Con varios títulos, uno animado por palabra hacía fallar el paso entero y no se convertía ninguno.</summary>
+    [Fact]
+    public void ConvertirEnKeyframes_ConVariosTitulos_ConvierteLosDeBloqueYDejaLosDePalabra() => UiThread.Run(async () =>
+    {
+        (EditorSession session, TitleEditor editor, _) = await WithTitle(Entry(TextUnit.Block));
+        string block = Title(session).Id;
+        Assert.True(session.AddTitleAtPlayhead(Entry(TextUnit.Word)));
+        string word = Title(session).Id;
+        session.Select([block, word]);
+        int history = session.History.Count;
+
+        Assert.True(editor.CanConvertToKeyframes);
+        Assert.True(editor.ConvertToKeyframes());
+
+        Assert.Equal(history + 1, session.History.Count);
+        Assert.Null(session.Sequence.FindClip(block)!.Value.Clip.Generator!.Style!.In);
+        Assert.NotNull(session.Sequence.FindClip(word)!.Value.Clip.Generator!.Style!.In);
+    });
+
+    private static TextStyle Entry(TextUnit unit)
+    {
+        TextStyle style = TitleStyles.Default();
+        style.In = new StyleAnimation { DurationSeconds = 0.5, Unit = unit, Curves = { ["opacity"] = [new StyleKey(0, 0), new StyleKey(0.5, 1)] } };
+        return style;
+    }
+
+    [Fact]
     public void SinTituloSeleccionadoNoHaceNada() => UiThread.Run(async () =>
     {
         (EditorSession session, TitleEditor editor, _) = await WithTitle();

@@ -23,7 +23,7 @@ public sealed class ExportJobListLeakTests
         (ExportEntry entry, WeakReference project) = EnqueueWithProject(list, "uno.mp4");
 
         await FinishAsync(list, runner, ExportJobState.Completed);
-        Collect();
+        Collect(project);
 
         Assert.False(project.IsAlive);
         Assert.Contains(entry, list.Entries);
@@ -51,7 +51,7 @@ public sealed class ExportJobListLeakTests
             await FinishAsync(list, runner, ExportJobState.Completed);
         }
 
-        Collect();
+        Collect([.. projects]);
 
         Assert.Equal(100, list.Entries.Count);
         Assert.Equal(0, projects.Count(p => p.IsAlive));
@@ -118,11 +118,22 @@ public sealed class ExportJobListLeakTests
         list.Finished -= handler;
     }
 
-    private static void Collect()
+    // El hilo del pool que avisó del final puede no haber vuelto aún y su marco retiene el trabajo: se repite un rato. Una
+    // fuga de verdad sigue viva al terminar.
+    private static void Collect(params WeakReference[] released)
     {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        for (int i = 0; i < 100; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            if (!released.Any(p => p.IsAlive))
+            {
+                return;
+            }
+
+            Thread.Sleep(20);
+        }
     }
 
     /// <summary>Trabajos que terminan cuando la prueba lo dice; no guarda lo pedido (la simulación sí, en <c>Started</c>).</summary>

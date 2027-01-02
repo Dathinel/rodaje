@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 
 namespace Rodaje.App;
@@ -10,6 +11,7 @@ internal static partial class Program
 {
     static partial void InitializeWindowsAppSdk()
     {
+        SystemErrorDialogs.Disable();
         // Equivale al inicializador de WinRT del SDK autocontenido, pero después de descartar --cli.
         Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
         Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY_PID", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));

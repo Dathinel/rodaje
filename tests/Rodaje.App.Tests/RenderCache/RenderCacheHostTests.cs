@@ -265,7 +265,7 @@ public sealed class RenderCacheHostTests : IDisposable
         Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
         try
         {
-            host.Clear();
+            await host.ClearAsync();
             Assert.Empty((await player.NextAsync()).Item2.Spans);
             Assert.Empty((await player.NextAsync()).Item2.Spans);
         }
@@ -277,6 +277,73 @@ public sealed class RenderCacheHostTests : IDisposable
         Assert.DoesNotContain(host.Strip, s => s.State == CacheStripState.Cached);
         host.OnSourceFailed(movie);
         Assert.Empty((await player.NextAsync()).Item2.Spans);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Mientras_se_borran_archivos_la_interfaz_no_espera(bool clear)
+    {
+        Project project = Titles(seconds: 3);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+        var clock = new ManualClock();
+        var player = new FakePlayer();
+        // Un tope de 1 byte: la limpieza periódica desaloja todo lo que se guarde después de abrir.
+        using var host = new RenderCacheHost(player, RenderCacheMode.Manual, _folder, clear ? 10 : 1.0 / (1L << 30), null, null, _ => false,
+            () => null, clock, Timeout.InfiniteTimeSpan);
+        var store = (RenderCacheStore)typeof(RenderCacheHost).GetField("_store",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(host)!;
+        string movie = Commit(store, scan, first: 0, count: 60);
+        if (clear)
+        {
+            host.OnPlan(new RenderCachePlan(project, "sec", 1, 0, 0));
+            Assert.NotEmpty((await player.NextAsync()).Item2.Spans);
+        }
+
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        store.AfterEnumerate = () =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+        };
+        clock.Ticks += TimeSpan.FromMinutes(11).Ticks;
+        Task work = clear ? Task.Run(host.ClearAsync) : Task.Run(host.Tick);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "No empezó a borrar.");
+            await Task.Run(() => host.Status).WaitAsync(TimeSpan.FromSeconds(10));
+            if (clear)
+            {
+                Assert.Empty((await player.NextAsync()).Item2.Spans);
+                // Lo que se publique a medio borrar tampoco ofrece los fragmentos que van a desaparecer.
+                host.Configure(RenderCacheMode.Manual, _folder, 10);
+                Assert.Empty((await player.NextAsync()).Item2.Spans);
+            }
+
+            Assert.False(work.IsCompleted);
+            Assert.True(File.Exists(movie));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await work;
+        Assert.False(File.Exists(movie));
+        Assert.Equal(0, store.Count);
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public long Ticks { get; set; } = DateTimeOffset.UtcNow.Ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow() => new(Ticks, TimeSpan.Zero);
+
+        public override long GetTimestamp() => Ticks;
     }
 
     private static string Commit(RenderCacheStore store, RenderCacheScan scan, long first, int count)

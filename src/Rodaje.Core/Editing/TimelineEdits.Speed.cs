@@ -815,13 +815,16 @@ public static partial class TimelineEdits
         return new SpeedCurve { Span = Time.FromTicks((long)Int128.Clamp(span, 1, RetimeMath.MaxExtent)), Points = [.. curve.Points] };
     }
 
+    // La interpolación lineal de un tick no usa Ease. La marca permite reconocer el salto tras guardar el proyecto.
+    private static readonly BezierEase ReflectedHoldJump = new(0, BezierEase.MaxY, 1, BezierEase.MinY);
+
     /// <summary>
-    /// Refleja los keyframes de los efectos del clip en su tramo del origen (<c>t → SourceIn + SourceOut − t</c>), en orden
-    /// inverso; la suavización de cada tramo pasa al keyframe que ahora lo empieza, con entrada y salida cambiadas.
+    /// Refleja los keyframes de los efectos del clip en su tramo del origen, en orden inverso. La suavización pasa al
+    /// keyframe que ahora empieza el tramo. Un salto Hold se refleja sobre los ticks que muestrea el clip.
     /// </summary>
     private static void ReflectKeyframes(Clip clip)
     {
-        Time sum = clip.SourceIn + clip.SourceOut;
+        Time tick = Time.FromTicks(1);
         foreach (Parameter parameter in clip.Effects.SelectMany(e => e.Parameters.Values))
         {
             List<Keyframe> old = parameter.Keyframes;
@@ -831,17 +834,50 @@ public static partial class TimelineEdits
                 continue;
             }
 
-            parameter.Keyframes = [.. Enumerable.Range(0, n).Select(k =>
+            Time sum = clip.SourceIn + clip.SourceOut;
+            for (int i = 1; i < n; i++)
             {
-                Keyframe source = old[n - 1 - k];
-                Keyframe guide = old[k < n - 1 ? n - 2 - k : n - 1];
-                return new Keyframe(sum - source.Time, source.Value, Mirror(guide.Interpolation))
+                if (IsHoldJump(i) || (old[i - 1].Interpolation == Interpolation.Hold && old[i - 1].Value != old[i].Value))
+                {
+                    // ToEffectTime lee hasta SourceOut − 1. En un salto, ese tick cambia qué valor se ve.
+                    sum -= tick;
+                    break;
+                }
+            }
+
+            var reflected = new List<Keyframe>(n);
+            for (int i = n - 1; i >= 0; i--)
+            {
+                Keyframe source = old[i];
+                Keyframe guide = old[i > 0 ? i - 1 : n - 1];
+                var key = new Keyframe(sum - source.Time, source.Value, Mirror(guide.Interpolation))
                 {
                     Ease = MirrorEase(guide.Ease),
                     SpatialIn = source.SpatialOut,
                     SpatialOut = source.SpatialIn,
                 };
-            })];
+                if (IsHoldJump(i))
+                {
+                    reflected.Add(key);
+                    i--;
+                }
+                else if (i > 0 && guide.Interpolation == Interpolation.Hold && guide.Value != source.Value && source.Time - guide.Time > tick)
+                {
+                    reflected.Add(key with { Interpolation = Interpolation.Linear, Ease = ReflectedHoldJump });
+                    reflected.Add(new Keyframe(key.Time + tick, guide.Value, Interpolation.Hold) { Ease = key.Ease });
+                }
+                else
+                {
+                    reflected.Add(key);
+                }
+            }
+
+            parameter.Keyframes = reflected;
+
+            bool IsHoldJump(int end) => end >= 2 && old[end - 2].Interpolation == Interpolation.Linear
+                && old[end - 2].Ease == ReflectedHoldJump && old[end - 1].Time - old[end - 2].Time == tick
+                && old[end - 1].Interpolation == Interpolation.Hold && !old[end - 1].IsSpatial
+                && old[end - 2].Value != old[end - 1].Value && old[end - 1].Value == old[end].Value;
         }
     }
 

@@ -104,18 +104,16 @@ internal static class CommunityArchive
         input.Position = input.Length - tail.Length;
         input.ReadExactly(tail);
         int end = tail.Length - 22;
-        for (; end >= 0; end--)
-        {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end)) == 0x06054b50
-                && end + 22 + BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 20)) == tail.Length) break;
-        }
-        if (end < 0) throw new PackageInstallException("El directorio ZIP está incompleto.");
+        // El último cierre, que es el que usará ZipArchive: uno falso dentro del comentario no puede apuntar a otro directorio.
+        while (end >= 0 && BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end)) != 0x06054b50) end--;
+        if (end < 0 || end + 22 + BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(end + 20)) != tail.Length) throw new PackageInstallException("El directorio ZIP está incompleto.");
         ReadOnlySpan<byte> footer = tail.AsSpan(end);
         if (BinaryPrimitives.ReadUInt32LittleEndian(footer[4..]) != 0)
             throw new PackageInstallException("No se admiten paquetes ZIP repartidos en varios discos.");
         ulong count = BinaryPrimitives.ReadUInt16LittleEndian(footer[10..]);
         ulong size = BinaryPrimitives.ReadUInt32LittleEndian(footer[12..]);
         ulong offset = BinaryPrimitives.ReadUInt32LittleEndian(footer[16..]);
+        ulong directoryEnd = (ulong)(input.Length - tail.Length + end);
         if (count == ushort.MaxValue || size == uint.MaxValue || offset == uint.MaxValue)
         {
             long position = input.Length - tail.Length + end;
@@ -138,10 +136,12 @@ internal static class CommunityArchive
             count = BinaryPrimitives.ReadUInt64LittleEndian(record[32..]);
             size = BinaryPrimitives.ReadUInt64LittleEndian(record[40..]);
             offset = BinaryPrimitives.ReadUInt64LittleEndian(record[48..]);
+            directoryEnd = recordAt;
         }
         if (count > (ulong)Limits.MaxEntries) throw new PackageInstallException("Demasiados archivos en el paquete.");
         if (offset > (ulong)input.Length || size > (ulong)input.Length - offset)
             throw new PackageInstallException("El directorio ZIP queda fuera del archivo.");
+        if (offset + size > directoryEnd) throw new PackageInstallException("El tamaño del directorio ZIP no coincide con el archivo.");
         input.Position = (long)offset;
         long limit = (long)(offset + size);
         Span<byte> header = stackalloc byte[46];
@@ -159,6 +159,10 @@ internal static class CommunityArchive
             input.Position += extra;
         }
         if ((ulong)entries != count) throw new PackageInstallException("El recuento de entradas ZIP no coincide con su directorio.");
+        // ZipArchive sigue leyendo más allá del tamaño declarado mientras parezcan entradas. Una firma o un registro ZIP64 sí valen.
+        input.ReadExactly(header[..4]);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) == 0x02014b50)
+            throw new PackageInstallException("El tamaño del directorio ZIP no coincide con el archivo.");
         input.Position = 0;
     }
 

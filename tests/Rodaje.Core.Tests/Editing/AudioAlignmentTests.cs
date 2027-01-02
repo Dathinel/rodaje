@@ -105,4 +105,17 @@ public sealed class AudioAlignmentTests
         fast.Clip("cam-v").Speed = new ClipSpeed { Rate = new Rational(2, 1) };
         AssertFails(() => AnalysisEdits.AlignByAudio(fast.Ctx, "cam-v", [("rec", F(4))]), "1×");
     }
+
+    [Fact]
+    public void A_clip_already_in_place_on_a_locked_track_does_not_stop_the_others()
+    {
+        TrimFixture f = Shoot().Add("v2", "fijo", "m2", 10, 60, 50).Lock("v2");
+
+        IReadOnlyList<(string, Time)> shifts = AnalysisEdits.AlignByAudio(f.Ctx, "cam-v", [("fijo", Time.Zero), ("rec", F(4))]);
+
+        Assert.Equal([("fijo", Time.Zero), ("rec", F(44))], shifts);
+        f.AssertClip("fijo", 10, 60, 50);
+        f.AssertClip("rec", 0, 50, 44);
+        AssertFails(() => AnalysisEdits.AlignByAudio(f.Ctx, "cam-v", [("fijo", F(4))]), "bloqueada");
+    }
 }

@@ -13,6 +13,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Rodaje.Media.Tests" />
     <InternalsVisibleTo Include="Rodaje.Export.Tests" />
+    <InternalsVisibleTo Include="Rodaje.App.Tests" />
   </ItemGroup>
 
   <ItemGroup>

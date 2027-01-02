@@ -365,7 +365,10 @@ public static class TitleEdits
             double[][] valuesAt = [.. times.Select(ValuesAt)];
             double neutral = BuiltInEffects.TransformParameters.DefaultValue(Motion[i]);
             Parameter? before = original.GetValueOrDefault(Motion[i]);
-            if (!times.Where((at, j) => Math.Abs(valuesAt[j][i] - (before?.Evaluate(at) ?? neutral)) > 1e-9).Any())
+            double Original(Time at) => before?.Evaluate(at) ?? neutral;
+            // También entre muestras: con un giro de media vuelta, la posición solo se aparta a mitad del tramo.
+            if (!times.Where((at, j) => Math.Abs(valuesAt[j][i] - Original(at)) > 1e-9).Any()
+                && times.Zip(times.Skip(1)).All(t => Matches(t.First, t.Second, Original)))
             {
                 continue;
             }

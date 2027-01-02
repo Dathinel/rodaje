@@ -20,7 +20,11 @@ public static partial class SubtitleEdits
     /// emparejan en orden; si el texto se editó a mano, cada palabra busca el siguiente trozo igual (sin distinguir
     /// mayúsculas) y las que no lo encuentran quedan sin rango.
     /// </summary>
-    public static IReadOnlyList<WordRange> WordRanges(string text, IReadOnlyList<GeneratorWord> words)
+    public static IReadOnlyList<WordRange> WordRanges(string text, IReadOnlyList<GeneratorWord> words) =>
+        WordRanges(text, words, static (token, word) => token.Equals(word, StringComparison.OrdinalIgnoreCase));
+
+    private static IReadOnlyList<WordRange> WordRanges(string text, IReadOnlyList<GeneratorWord> words,
+        Func<ReadOnlySpan<char>, ReadOnlySpan<char>, bool> same)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(words);
@@ -37,7 +41,7 @@ public static partial class SubtitleEdits
             ranges[i] = WordRange.None;
             for (int j = cursor; j < tokens.Count; j++)
             {
-                if (text.AsSpan(tokens[j].Start, tokens[j].Length).Equals(words[i].Text, StringComparison.OrdinalIgnoreCase))
+                if (same(text.AsSpan(tokens[j].Start, tokens[j].Length), words[i].Text))
                 {
                     ranges[i] = tokens[j];
                     cursor = j + 1;
@@ -47,6 +51,28 @@ public static partial class SubtitleEdits
         }
 
         return ranges;
+    }
+
+    /// <summary>Igual salvo la puntuación de los bordes, que se pone a mano: «¡Hola» y «hola».</summary>
+    private static bool SameBareWord(ReadOnlySpan<char> token, ReadOnlySpan<char> word)
+    {
+        ReadOnlySpan<char> bare = TrimPunctuation(token);
+        return bare.Length > 0 && bare.Equals(TrimPunctuation(word), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ReadOnlySpan<char> TrimPunctuation(ReadOnlySpan<char> text)
+    {
+        while (text.Length > 0 && char.IsPunctuation(text[0]))
+        {
+            text = text[1..];
+        }
+
+        while (text.Length > 0 && char.IsPunctuation(text[^1]))
+        {
+            text = text[..^1];
+        }
+
+        return text;
     }
 
     /// <summary>
@@ -92,6 +118,12 @@ public static partial class SubtitleEdits
         }
 
         IReadOnlyList<WordRange> ranges = WordRanges(generator.Text, words);
+        bool exact = ranges[index].Found;
+        if (!exact)
+        {
+            ranges = WordRanges(generator.Text, words, SameBareWord);
+        }
+
         long span = Math.Max(0, (old.End - old.Start).Ticks);
         long total = Math.Max(1, parts.Sum(p => p.Length));
         long done = 0;
@@ -108,7 +140,15 @@ public static partial class SubtitleEdits
         string before = generator.Text;
         if (ranges[index] is { Found: true } range)
         {
-            string text = generator.Text.Remove(range.Start, range.Length).Insert(range.Start, string.Join(' ', parts));
+            string put = string.Join(' ', parts);
+            if (!exact && put.Length > 0 && TrimPunctuation(put).Length == put.Length)
+            {
+                // El texto lleva una puntuación que la palabra no traía: se queda, salvo que la corrección ponga la suya.
+                string shown = generator.Text.Substring(range.Start, range.Length);
+                put = shown.Replace(TrimPunctuation(shown).ToString(), put, StringComparison.Ordinal);
+            }
+
+            string text = generator.Text.Remove(range.Start, range.Length).Insert(range.Start, put);
             // Al borrar quedan dos espacios o una línea vacía: se recogen sin tocar los saltos que haya.
             generator.Text = parts.Length > 0
                 ? text
@@ -146,6 +186,11 @@ public static partial class SubtitleEdits
 
         string text = clip.Generator!.Text;
         WordRange split = WordRanges(text, words)[index];
+        if (!split.Found)
+        {
+            split = WordRanges(text, words, SameBareWord)[index];
+        }
+
         if (!split.Found)
         {
             throw new EditException("La palabra elegida ya no se encuentra en el texto del subtítulo.");

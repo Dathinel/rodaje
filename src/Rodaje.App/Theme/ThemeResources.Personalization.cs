@@ -200,7 +200,7 @@ internal static partial class ThemeResources
         return target is { } t ? Personalization.WithAlpha(t, Personalization.Alpha(original)) : null;
     }
 
-    /// <summary>El fondo de página siempre; en un tema claro, el botón de acento de WinUI con el acento y su texto (AA, <see cref="Themes.WithAccent"/>) y las pestañas.</summary>
+    /// <summary>El fondo de página siempre; en un tema claro, el botón de acento de WinUI con el acento y su texto (AA, <see cref="Themes.WithAccent"/>), las pestañas y los avisos.</summary>
     private static uint? FixedColor(string key, ThemeDefinition theme, bool light, uint hover, uint pressed) => key switch
     {
         "ApplicationPageBackgroundThemeBrush" => theme.Color("BackgroundBrush"),
@@ -212,6 +212,11 @@ internal static partial class ThemeResources
         "TabViewItemHeaderForeground" when light => theme.Color("TextMutedBrush"),
         "TabViewItemHeaderForegroundSelected" or "TabViewItemHeaderForegroundPointerOver" or "TabViewItemHeaderForegroundPressed" when light => theme.Color("TextBrush"),
         "TabViewItemHeaderBackgroundSelected" when light => theme.Color("PanelBrush"),
+        // Lo mismo con los fondos de color de InfoBar y el ámbar de las advertencias: los del tema claro de WinUI.
+        "InfoBarSuccessSeverityBackgroundBrush" when light => 0xFFDFF6DD,
+        "InfoBarWarningSeverityBackgroundBrush" when light => 0xFFFFF4CE,
+        "InfoBarErrorSeverityBackgroundBrush" when light => 0xFFFDE7E9,
+        "SystemFillColorCautionBrush" when light => 0xFF9D5D00,
         _ => null,
     };
 

@@ -79,8 +79,8 @@ internal sealed class SaturationStage : IAudioStage
                 double shaped = Curve(previous);
                 _state[at] = previous;
                 _state[at + 1] = shaped / _drive;
-                _state[at + 2] = 0;
-                _state[at + 3] = _bias == 0 ? shaped / _drive : 0;
+                // Quitar la continua y el tono guardan la salida, que no cambia de escala: borrarla suena como un chasquido.
+                if (_state[(PerChannel * 2) + 1] == 0) _state[at + 2] = shaped / _drive;
                 _state[at + 4] = _state[at + 5] = shaped;
             }
             _state[PerChannel * 2] = _drive;

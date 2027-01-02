@@ -40,6 +40,7 @@ internal sealed class AgentGate : IAsyncDisposable
     private readonly SemaphoreSlim _slots = new(MaxConnections);
     private readonly FileStream _discovery;
     private readonly Task _accepting;
+    private readonly List<Task> _serving = []; // Solo la toca AcceptAsync; al cerrar se lee cuando esa ya terminó.
     private int _disposed;
 
     private AgentGate(AgentDispatcher dispatcher, string dataRoot)
@@ -114,6 +115,10 @@ internal sealed class AgentGate : IAsyncDisposable
         {
         }
 
+        // Las conexiones canceladas terminan antes de soltar lo que usan (RunAsync las espera 2 s como mucho) y así ninguna
+        // lanza otro trabajo después. Su fallo ya lo informó UiTask.
+        await Task.WhenAll(_serving).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
         // Un trabajo lanzado por esta puerta no sigue escribiendo cuando se apaga o cambian sus carpetas.
         _dispatcher.Jobs.CancelRunning();
         await _discovery.DisposeAsync().ConfigureAwait(false);
@@ -175,7 +180,9 @@ internal sealed class AgentGate : IAsyncDisposable
                     continue;
                 }
 
-                UiTask.Run(ServeAsync(pipe));
+                _serving.RemoveAll(static t => t.IsCompleted);
+                _serving.Add(ServeAsync(pipe));
+                UiTask.Run(_serving[^1]);
                 pipe = null;
             }
         }

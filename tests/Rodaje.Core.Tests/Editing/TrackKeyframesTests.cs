@@ -70,6 +70,33 @@ public class TrackKeyframesTests
         Assert.Equal(S(13), after.Keyframes[^1].Time);
     }
 
+    [Theory]
+    [InlineData(1.0 / 3, 2, 2.0 / 3, -1, 1.12, 8.88)]
+    [InlineData(1, 0, 0, 1, 0, 5.6)]
+    public void MovingPartOfABezier_PreservesItsShapeWithinTheModelLimits(
+        double x1, double y1, double x2, double y2, double start, double end)
+    {
+        Project project = Create();
+        Track track = Seq(project).AudioTracks[0];
+        track.Effects.Add(WithVolume((0, 0), (10, -20)).Effects[0]);
+        Parameter curve = Curve(track);
+        curve.Keyframes[0] = curve.Keyframes[0] with
+        {
+            Interpolation = Interpolation.Bezier,
+            Ease = new BezierEase(x1, y1, x2, y2),
+        };
+        Parameter before = curve.Clone();
+
+        TrackKeyframes.Move(track, [new(S(start), S(end), S(12))]);
+
+        for (double t = start + 0.1; t < end; t += 0.125)
+        {
+            Assert.Equal(before.Evaluate(S(t)), curve.Evaluate(S(t + 12)), 1e-8);
+        }
+
+        Assert.Empty(ModelValidator.Validate(project));
+    }
+
     [Fact]
     public void FlatStretches_GetNoExtraKeyframes()
     {

@@ -11,7 +11,7 @@ Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0
 - **Versión y publicación:** la versión única está en `Directory.Build.props`; `build\distribuir.ps1` arma instalador, zip y notas (`build\instalador\notas-version.md`) y `build\publicar-release.ps1` los sube. Antes de publicar, `docs/pendientes-legales.md`.
 - **Estructura:** `src/` (capas), `modules/` (módulos de IA), `tests/` (pruebas y bibliotecas de apoyo), `build/` (scripts), `docs/` (índice en `docs/README.md`), `schema/` (esquemas del `.rodaje`). Carpetas e identificadores en inglés (D-011); `.md`, mensajes y scripts que se ejecutan a mano, en español.
 - **Atribución:** el aviso del término 1 de `LICENSE` y `src/Rodaje.App/Services/UpstreamAttribution.cs` deben coincidir literalmente (lo comprueba `UpstreamAttributionTests`).
-- **Worktrees** en `.claude\worktrees\` (ignorado); se unen con `git merge`, un commit por tarea.
+- **Ramas:** solo `main` (releases) y `test` (desarrollo y validación) son permanentes; reglas en `AGENTS.md`. Los worktrees temporales salen de `test` y se unen a `test` con `git merge`, un commit por tarea.
 - **Espacios de nombres en las pruebas:** `Rodaje.X.Tests.Timing` tapa a `Rodaje.Core.Timing`: nombre completo o `using`.
 - **Complementos:** contenido en `Dathinel/rodaje-transiciones`, `-filtros`, `-fuentes`, `-titulos`, `-zonas`, `-camaras`, `-sonidos`, `-preajustes-pro` y `-360` (CC0/OFL); módulos en `Dathinel/modulo-*` (GPLv3, `build\empaquetar-modulo.ps1`); x264/x265 en `Dathinel/rodaje-codificadores-gpl` (GPL, `build\armar-codificadores-gpl.ps1`, D-034); descarga firmada desde `Dathinel/rodaje-catalogo` (release `v9`; `docs/descarga.md`).
 - **Decisiones:** `docs/decisiones.md` (D-001 a D-058). Un cambio de fondo que contradiga una decisión vigente se registra como decisión nueva.
@@ -47,3 +47,5 @@ Editor de video nativo para Windows (.NET 10, Native AOT, WinUI 3), versión 1.0
 - **HDR:** fases A, B y C completas (D-052 a D-055, D-058); fase D parte 1 en `main` (D-059: el módulo lee el mosaico Bayer y el editor lo revela con Malvar-He-Cutler en un compute shader; sin GPU, con `modulo-raw` 1.0.0 o con RAW no Bayer sigue por `revelar`); parte 2 hecha el 16-nov (D-065: intermedio FFV1 16 bits PQ BT.2020 opcional en «Importar CinemaDNG», #540, #545, #552 y el PR de la fase 4; cifras en `hdr.md`); falta medir con un CinemaDNG real (tamaño) y el repaso con ratón de `pruebas-a-mano.md`.
 - **Decisiones:** hasta D-059. Daniel pidió tomar siempre la opción recomendada.
 - **Herramientas de IA:** Subtitular, Rastrear y Lanzador con sus PR de la nube unidos el 1-nov y AOT republicado; entradas `app` en el catálogo (v9 desde el 15-nov).
+
+@AGENTS.md

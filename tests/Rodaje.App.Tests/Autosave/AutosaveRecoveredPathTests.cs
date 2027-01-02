@@ -40,4 +40,49 @@ public class AutosaveRecoveredPathTests
         Assert.Equal(temp.File("_CON.v2 (recuperado).rodaje"), AutosaveService.RecoveredPathNextTo(original, "CON.v2"));
         Assert.Equal(temp.File("Proyecto (recuperado).rodaje"), AutosaveService.RecoveredPathNextTo(original, " .. "));
     }
+
+    [Fact]
+    public void DosRecuperacionesALaVez_NoReservanElMismoNombre()
+    {
+        using var temp = new TempDirectory();
+        string original = temp.File("Corto.rodaje");
+
+        string? first = AutosaveService.ReserveRecoveredPathNextTo(original, "Corto", out IDisposable? one);
+        string? second = AutosaveService.ReserveRecoveredPathNextTo(original, "Corto", out IDisposable? two);
+        one?.Dispose();
+        two?.Dispose();
+
+        Assert.Equal(temp.File("Corto (recuperado).rodaje"), first);
+        Assert.Equal(temp.File("Corto (recuperado 2).rodaje"), second);
+        Assert.Empty(Directory.GetFiles(temp.Path));
+    }
+
+    [Theory]
+    [InlineData(231, true)]
+    [InlineData(232, false)]
+    public void LaReservaRespetaElMismoLimiteDeNombre(int length, bool fits)
+    {
+        using var temp = new TempDirectory();
+        string name = new('a', length);
+
+        string? target = AutosaveService.ReserveRecoveredPathNextTo(temp.File(name + ".rodaje"), name, out IDisposable? held);
+        using (held)
+        {
+            Assert.Equal(fits, held is not null);
+            Assert.Equal(fits ? temp.File(name + " (recuperado).rodaje") : null, target);
+        }
+    }
+
+    [Theory]
+    [InlineData(231, true)]
+    [InlineData(232, false)]
+    public void UnNombreCuyoTemporalNoCabe_PideOtroDestino(int length, bool fits)
+    {
+        using var temp = new TempDirectory();
+        string name = new('a', length); // + « (recuperado)» + «.rodaje» + «.tmp»: 255 es el tope.
+
+        string? target = AutosaveService.RecoveredPathNextTo(temp.File(name + ".rodaje"), name);
+
+        Assert.Equal(fits ? temp.File(name + " (recuperado).rodaje") : null, target);
+    }
 }

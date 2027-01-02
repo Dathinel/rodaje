@@ -68,7 +68,8 @@ public sealed class ArchiveContractTests : IDisposable
             ("transiciones/deslizar.json", "{}"),
             ("otra/paquete.json", Samples.Manifest()));
 
-        Assert.Throws<PackageInstallException>(() => _installer.Install(archive));
+        PackageInstallException error = Assert.Throws<PackageInstallException>(() => _installer.Install(archive));
+        Assert.Contains("Falta paquete.json", error.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(_locations.Packages));
     }
 

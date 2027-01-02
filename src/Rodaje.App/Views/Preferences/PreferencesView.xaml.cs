@@ -226,9 +226,11 @@ internal sealed partial class PreferencesView : UserControl
     }
 
     /// <summary>«Borrar el render en caché»: devuelve los bytes liberados; nulo sin render en caché.</summary>
-    public Func<long>? ClearRenderCache { get; set; }
+    public Func<Task<long>>? ClearRenderCache { get; set; }
 
-    private void OnClearRenderCacheClick(object sender, RoutedEventArgs e)
+    private void OnClearRenderCacheClick(object sender, RoutedEventArgs e) => UiTask.Run(ClearRenderCacheAsync());
+
+    private async Task ClearRenderCacheAsync()
     {
         if (ClearRenderCache is not { } clear)
         {
@@ -236,9 +238,15 @@ internal sealed partial class PreferencesView : UserControl
         }
 
         RenderCacheClearButton.IsEnabled = false;
-        long freed = clear();
-        RenderCacheClearText.Text = string.Create(SpanishNumbers.Format, $"Liberados {freed / (1024.0 * 1024 * 1024):0.##} GB.");
-        RenderCacheClearButton.IsEnabled = true;
+        try
+        {
+            long freed = await clear();
+            RenderCacheClearText.Text = string.Create(SpanishNumbers.Format, $"Liberados {freed / (1024.0 * 1024 * 1024):0.##} GB.");
+        }
+        finally
+        {
+            RenderCacheClearButton.IsEnabled = true;
+        }
     }
 
     // Colaboración
