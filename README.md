@@ -41,13 +41,13 @@ Necesita Windows 10 (19041 o posterior) u 11 de 64 bits y una tarjeta gráfica c
 
 ## Qué hace
 
-- **Montar al fotograma exacto.** Cortar, recortar, ripple, roll, slip y slide, edición de tres y cuatro puntos, clips compuestos y pista principal magnética. Todo se deshace con `Ctrl+Z`.
+- **Montar al fotograma exacto.** Cortar, recortar, ripple, roll, slip y slide, edición de tres y cuatro puntos, clips compuestos y pista principal magnética. Las ediciones se deshacen con `Ctrl+Z`.
 - **Color y efectos en la GPU.** Ruedas de tres vías, curvas, LUT `.cube`, máscaras, transiciones y fotogramas clave.
 - **Títulos y subtítulos.** Estilos, animaciones y plantillas sobre el visor, y subtítulos automáticos palabra por palabra.
 - **Audio.** Sonoridad LUFS, ecualizador, compresor, bajar la música bajo la voz y grabar voz en off.
 - **IA en tu equipo.** Subtitular, traducir, texto a voz, quitar ruido, quitar fondo, quitar silencios, reencuadrar en vertical y [montaje automático (beta)](docs/guia/montaje-automatico.md). Nada se sube a la nube.
 - **Exportar.** MP4, MOV, MKV y WebM en H.264, HEVC, AV1, VP9 y ProRes, con cola en segundo plano y comprobación del archivo final.
-- **Trabajar con otros.** [Edición en sala](docs/guia/README.md) entre equipos, intercambio EDL, FCPXML y OpenTimelineIO, [complementos](docs/guia/complementos.md) y [control por agentes](docs/guia/agentes.md) (CLI y MCP local).
+- **Trabajar con otros.** Edición en sala entre equipos, intercambio EDL, FCPXML y OpenTimelineIO, [complementos](docs/guia/complementos.md) y [control por agentes](docs/guia/agentes.md) (CLI y MCP local).
 
 ## Cifras
 
@@ -56,9 +56,8 @@ Medidas en un portátil con Ryzen 7 7435HS y RTX 3050, Windows 11.
 | | | Detalle |
 |---|---|---|
 | Ventana a la vista | 50 ms en caliente, 215 ms en frío | [Arranque](docs/arranque-y-distribucion.md) |
-| Saltos al cuadro exacto | 2 864 de 2 864 | `VideoDecoderAccuracyTests` |
+| Saltos al cuadro exacto | 2 864 de 2 864 | [Cómo se mide](docs/arquitectura/audio.md) |
 | Exportar 1 min en 1080p, dos capas y efectos | 9 s en H.264 por GPU | NVENC |
-| Formatos comprobados | 37 de 37 | [Formatos](docs/formatos.md) |
 | Pruebas automáticas | más de 15 000 en Windows; las capas sin interfaz, también en Linux y macOS | [CI](https://github.com/Dathinel/rodaje/actions/workflows/ci.yml) |
 
 ## Compilar y probar

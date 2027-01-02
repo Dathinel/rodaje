@@ -456,19 +456,28 @@ internal static partial class SelfTestRun
     private static async Task CheckClipColorAsync(MainWindow window)
     {
         EditorSession session = window.Session;
-        if (session.MainTrack is not { Clips.Count: > 0 } main)
+        // Con contraste alto el cuerpo de los clips es del color del fondo: no hay nada que medir.
+        if (session.MainTrack is not { Clips.Count: > 0 } main || Theme.ThemeResources.IsHighContrast)
         {
             return;
         }
 
         // Varios clips y un título, como en un montaje: con uno solo el fallo no salía. Sin selección, que tiñe el clip.
         int steps = session.History.Count;
+        int clips = main.Clips.Count;
         Time position = session.Position;
         Time third = Time.FromTicks(main.Clips[0].Duration.Ticks / 3);
         foreach (int part in (int[])[1, 2])
         {
+            // Con algo elegido solo se corta lo elegido, y tras el primer corte queda elegido el trozo de la izquierda.
+            session.ClearSelection();
             session.Seek(main.Clips[0].Start + Time.FromTicks(third.Ticks * part));
             session.SplitAtPlayhead();
+        }
+
+        if (session.MainTrack?.Clips.Count != clips + 2)
+        {
+            throw new InvalidOperationException($"Partir el primer clip en tres dejó {session.MainTrack?.Clips.Count} clips en la pista principal; había {clips}.");
         }
 
         session.Seek(position);

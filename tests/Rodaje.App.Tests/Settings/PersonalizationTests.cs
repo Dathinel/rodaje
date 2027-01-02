@@ -112,6 +112,33 @@ public sealed class PersonalizationTests
         Assert.Equal(0xFFECECECu, Personalization.TextOn(0xFF33587C, 0xFFECECEC));
     }
 
+    /// <summary>El cuerpo de un clip con etiqueta es su color al 38 % sobre la pista; la zona apagada de un fundido, el panel al 70 % encima.</summary>
+    [Fact]
+    public void Nombre_de_un_clip_con_etiqueta_se_lee_tambien_bajo_un_fundido()
+    {
+        uint[] labels = [0xE5484D, 0xF76B15, 0xFFC53D, 0x46A758, 0x12A594, 0x3E63DD, 0x8E4EC6, 0xD6409F];
+        foreach (ThemeDefinition theme in Themes.BuiltIn)
+        {
+            foreach (string track in (string[])["VideoTrackBrush", "AudioTrackBrush"])
+            {
+                foreach (uint label in labels)
+                {
+                    uint body = Over(label, 0x60, theme.Color(track));
+                    uint faded = Over(theme.Color("PanelBrush"), 0xB3, body);
+                    uint text = theme.Color("TextBrush");
+                    Assert.True(Personalization.Contrast(text, body) >= Personalization.TextContrast, $"{theme.Name}: {label:X6} sobre {track}");
+                    Assert.True(Personalization.Contrast(text, faded) >= Personalization.TextContrast, $"{theme.Name}: {label:X6} bajo un fundido en {track}");
+                }
+            }
+        }
+
+        static uint Over(uint top, uint alpha, uint bottom)
+        {
+            uint Channel(int shift) => (((((top >> shift) & 0xFF) * alpha) + (((bottom >> shift) & 0xFF) * (255 - alpha))) / 255) << shift;
+            return 0xFF000000 | Channel(16) | Channel(8) | Channel(0);
+        }
+    }
+
     [Fact]
     public void Colores_SeLeenYEscribenEnHex()
     {

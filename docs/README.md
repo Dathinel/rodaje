@@ -82,7 +82,7 @@ Mapa de los documentos técnicos y las guías de Rodaje. Cada documento aparece 
 |---|---|
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Requisitos, compilación, pruebas, estilo, commits y DCO |
 | [CHANGELOG.md](../CHANGELOG.md) | Cambios de usuario por versión |
-| [LICENCIAS.md](../LICENCIAS.md) | Licencias de las dependencias y componentes de terceros |
+| [LICENCIAS.md](../LICENCIAS.md) | Licencias de las dependencias y componentes de terceros; los textos de SkiaSharp, en [legal/licencias](legal/licencias) |
 | [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) | Avisos y textos de terceros que acompañan a la distribución |
 | [LICENSE](../LICENSE) | Texto de la GPLv3 con los términos adicionales de Rodaje |
 | [LICENSE-EXCEPTION](../LICENSE-EXCEPTION) | Permiso adicional para los componentes de Microsoft |

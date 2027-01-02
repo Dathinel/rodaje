@@ -329,9 +329,9 @@ internal sealed partial class PlayerView
         CompareLine.Height = image.Height;
         Canvas.SetLeft(CompareGrip, x - (CompareGrip.Width / 2));
         Canvas.SetTop(CompareGrip, image.Top + (image.Height / 2) - (CompareGrip.Height / 2));
-        Canvas.SetLeft(CompareBefore, Math.Max(image.Left + 8, x - 60));
+        Canvas.SetLeft(CompareBefore, Math.Max(image.Left + 8, x - 64));
         Canvas.SetTop(CompareBefore, image.Top + 8);
-        Canvas.SetLeft(CompareAfter, Math.Min(image.Right - 60, x + 10));
+        Canvas.SetLeft(CompareAfter, Math.Min(image.Right - 68, x + 10));
         Canvas.SetTop(CompareAfter, image.Top + 8);
     }
 

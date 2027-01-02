@@ -37,6 +37,7 @@ internal sealed class TimelineBrushes
         ScrimText = Get("ScrimTextBrush");
         Transparent = Get("TransparentBrush");
         Danger = Get("DangerBrush");
+        DangerText = Get("DangerTextBrush");
 
         Refresh();
         Theme.ThemeResources.ThemeChanged += (_, _) => Refresh();
@@ -54,6 +55,7 @@ internal sealed class TimelineBrushes
         TimeRange.Color = WithAlpha(Color(Text), 0x14);
         Ghost.Color = WithAlpha(Color(Accent), 0x50);
         MainLane.Color = WithAlpha(Color(Accent), 0x1A);
+        LabelFade.Color = WithAlpha(Color(Panel), 0xB3);
         _videoInk.Color = InkOn(VideoClip);
         _textInk.Color = InkOn(TextClip);
         _audioInk.Color = InkOn(AudioClip);
@@ -112,6 +114,11 @@ internal sealed class TimelineBrushes
 
     /// <summary>Rojo de los avisos (desfase de un enlazado).</summary>
     public Brush Danger { get; }
+
+    public Brush DangerText { get; }
+
+    /// <summary>La zona apagada de un fundido en un clip con etiqueta: su nombre lleva la tinta del tema y no se lee sobre <see cref="Scrim"/>.</summary>
+    public SolidColorBrush LabelFade { get; } = new();
 
     /// <summary>
     /// Fondo de la tira de película mientras llegan las miniaturas, y la separación entre ellas. Liso a propósito: un

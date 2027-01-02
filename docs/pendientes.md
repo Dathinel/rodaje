@@ -17,6 +17,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **18. Alcance del rizado en Transcripción.** El panel usa siempre la pista, no el alcance elegido en la línea de tiempo (D-061).
 - **33. Recuperar texto con audio externo.** Copia la velocidad del audio al video y solo encuentra video del mismo archivo (D-061).
 - **34. «Mostrar lo quitado» con planos intercalados.** No muestra el texto cortado si entre los dos clips hay uno de otro medio (D-061).
+- **50. «Detectar ritmo» con muy pocos pulsos.** Con 4 pulsos (una voz) deja aplicar igual y no avisa (`AnalysisChoices.cs`).
 - **46. Miniaturas del proyecto anterior.** Al abrir otro proyecto, una pista se pintó un rato con una tira del anterior. Visto en proyectos de prueba que repiten ids; falta confirmarlo con proyectos reales.
 - **57. Dos guardados a la vez desde equipos distintos.** El mutex solo protege dentro de un mismo Windows: en Linux o sobre una carpeta de red puede quedar el último sin avisar (`ProjectSerializer.SaveIfUnchanged`). Haría falta un archivo de bloqueo junto al proyecto.
 
@@ -50,6 +51,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **«Busca tus archivos»** crea una fila por medio en vez de una lista virtual (`MediaSearchDialog`).
 - **Diagnóstico.** Revisar rutas locales en los mensajes y registros, y las tareas de interfaz que fallan sin pasar la sesión a fallida (`CollabEngine`).
 - **Estructura.** Mover `OverPublicRelay` a `DirectShare` y unir `Throttled` con `ThrottledProgress`.
+- **Guía.** Falta una página en `docs/guia/` para abrir una sala, invitar y entrar.
 - **Roles.** El validador de Rodaje no comprueba el rol del autor: depende de que Sala corte antes a quien solo mira.
 
 ## Por medir
@@ -74,7 +76,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 ## Aparcado
 
 - **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42) y **un 94 % de un núcleo con un clip abierto y quieto**.
-- **Linux, detalles:** fuentes del sistema sin fontconfig, texto solo de izquierda a derecha, nombres de teclas en inglés, leve aliasing al reducir a menos de 0,5× con Vulkan y cierre de PulseAudio sin confirmación.
+- **Linux, detalles:** fuentes del sistema sin fontconfig, métricas `hhea` en las fuentes sin `USE_TYPO_METRICS` (`TitleFontSet.cs`), texto solo de izquierda a derecha, nombres de teclas en inglés, leve aliasing al reducir a menos de 0,5× con Vulkan y cierre de PulseAudio sin confirmación.
 - **Mac, fase 11:** exige cuenta de desarrollador de Apple para firmar. El descubrimiento por red local de Sala no se ha probado en un Mac real.
 - **`modulo-raw` en Linux y macOS:** hay que compilar LibRaw en la CI.
 - **Revelado RAW en tiempo real** sobre la línea de tiempo: sin plan; hoy se importa a un intermedio.

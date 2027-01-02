@@ -131,7 +131,6 @@ internal sealed class ClipVisual
         _envelope.Stroke = brushes.Text;
         _envelopePoints.Fill = brushes.Text;
         _envelopePoints.Stroke = brushes.Background;
-        _fades.Fill = brushes.Scrim;
         _fades.Stroke = brushes.Text;
         _fadeHandles.Fill = brushes.Text;
         _fadeHandles.Stroke = brushes.Background;
@@ -170,7 +169,7 @@ internal sealed class ClipVisual
         Root.Children.Add(_badge);
         _sync.Child = _syncText;
         _sync.Background = brushes.Danger;
-        _syncText.Foreground = brushes.Text;
+        _syncText.Foreground = brushes.DangerText;
         Root.Children.Add(_sync);
         _section.Child = _sectionText;
         _sectionText.Foreground = brushes.TagInk;
@@ -239,6 +238,7 @@ internal sealed class ClipVisual
         var label = _brushes.Marked(d.Clip.Color);
         _body.Background = label is { } tint ? tint.Line : title ? _brushes.TextClip : _brushes.ClipFill(d.Kind);
         _name.Foreground = label is null ? _brushes.ClipInk(d.Kind, title) : _brushes.Text;
+        _fades.Fill = label is null ? _brushes.Scrim : _brushes.LabelFade;
         _edge.Width = d.Width;
         _edge.Background = label is { } mark ? mark.Solid : title ? _brushes.TextClipEdge : _brushes.ClipEdge(d.Kind);
         UpdateSync(d);

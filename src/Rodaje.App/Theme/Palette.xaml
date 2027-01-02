@@ -44,6 +44,8 @@
     <Color x:Key="ScrimColor">#B3000000</Color>
     <!-- El velo es oscuro en todos los temas: su texto, claro en todos. -->
     <Color x:Key="ScrimTextColor">#ECECEC</Color>
+    <!-- El rojo de peligro es el mismo en todos los temas: encima, tinta oscura (4,7:1; en blanco, 3,9:1). -->
+    <Color x:Key="DangerTextColor">#141414</Color>
     <!-- Encima del video: sombra del recorte y zonas seguras (contorno y texto claros sobre cualquier imagen). -->
     <Color x:Key="ShadeColor">#99000000</Color>
     <Color x:Key="SafeZoneFillColor">#70000000</Color>
@@ -85,6 +87,7 @@
     <SolidColorBrush x:Key="MeterHighBrush" Color="{StaticResource MeterHighColor}" />
     <SolidColorBrush x:Key="ScrimBrush" Color="{StaticResource ScrimColor}" />
     <SolidColorBrush x:Key="ScrimTextBrush" Color="{StaticResource ScrimTextColor}" />
+    <SolidColorBrush x:Key="DangerTextBrush" Color="{StaticResource DangerTextColor}" />
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="{StaticResource AccentForegroundColor}" />
     <SolidColorBrush x:Key="ShadeBrush" Color="{StaticResource ShadeColor}" />
     <SolidColorBrush x:Key="SafeZoneFillBrush" Color="{StaticResource SafeZoneFillColor}" />

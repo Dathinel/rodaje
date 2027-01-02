@@ -20,7 +20,7 @@ internal static partial class ThemeResources
 
     private static readonly HashSet<string> Untouched = new(StringComparer.Ordinal)
     {
-        "DangerBrush", "TransparentBrush", "ScrimBrush", "ScrimTextBrush", "ShadeBrush", "SafeZoneFillBrush", "SafeZoneStrokeBrush", "SafeZoneTextBrush", "SafeZoneNoteBrush",
+        "DangerBrush", "DangerTextBrush", "TransparentBrush", "ScrimBrush", "ScrimTextBrush", "ShadeBrush", "SafeZoneFillBrush", "SafeZoneStrokeBrush", "SafeZoneTextBrush", "SafeZoneNoteBrush",
     };
 
     /// <summary>Se dispara tras aplicar un tema o acento; las vistas que derivan colores (línea de tiempo) los recalculan.</summary>

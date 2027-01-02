@@ -36,7 +36,7 @@
                         </Border>
                         <Border Background="{StaticResource DangerBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="{x:Bind OfflineVisibility, Mode=OneWay}">
-                            <TextBlock Text="Sin conexión" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextBrush}" FontSize="{StaticResource MicroFontSize}" />
+                            <TextBlock Text="Sin conexión" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource DangerTextBrush}" FontSize="{StaticResource MicroFontSize}" />
                         </Border>
                         <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" Margin="4,4,4,22"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind DuplicateVisibility, Mode=OneWay}">

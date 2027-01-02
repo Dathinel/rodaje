@@ -24,7 +24,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Render en caché.** «Borrar el render en caché» y la limpieza periódica ya no traban la ventana mientras se borran los archivos.
 - **Intercambio.** Un OTIO con una cantidad desmedida de objetos se rechaza con su aviso en vez de agotar la memoria.
 - **Temas.** Con un tema claro, los avisos de éxito, advertencia y error ya se leen: salían con fondo oscuro y letra oscura. También la advertencia de las herramientas de IA, que iba en amarillo.
-- **Línea de tiempo.** Los clips y sus nombres salen con su color entero. Windows los mezclaba a la mitad con el fondo de la pista por la tira que espera a las miniaturas. En los temas claros el nombre del clip va ahora en blanco, y también se leen la duración sobre las miniaturas de la biblioteca, la velocidad del clip y la barra de pantalla completa.
+- **Línea de tiempo.** Los clips y sus nombres salen con su color entero. Windows los mezclaba a la mitad con el fondo de la pista por la tira que espera a las miniaturas. En los temas claros el nombre del clip va ahora en blanco, y también se leen la duración sobre las miniaturas de la biblioteca, la velocidad del clip, el nombre de un clip con etiqueta bajo un fundido y la barra de pantalla completa. «Sin conexión», «Antes» y «Después» se leen con cualquier tema e imagen.
 - **Narrador.** Los medios, filtros, marcadores, trabajos y las demás filas de las listas se leen por su nombre.
 - **Procesos.** Un `ffmpeg.exe` o un módulo dañado da su aviso al momento. Antes, una ventana de Windows esperaba un clic y nada más podía arrancar mientras tanto.
 

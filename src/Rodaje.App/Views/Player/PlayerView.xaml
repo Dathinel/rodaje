@@ -143,8 +143,12 @@
                             ToolTipService.ToolTip="Arrastra: a la izquierda, sin color; a la derecha, con color">
                         <FontIcon Glyph="&#xE8AB;" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource BackgroundBrush}" />
                     </Border>
-                    <TextBlock x:Name="CompareBefore" Text="Antes" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource SafeZoneTextBrush}" IsHitTestVisible="False" />
-                    <TextBlock x:Name="CompareAfter" Text="Después" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource SafeZoneTextBrush}" IsHitTestVisible="False" />
+                    <Border x:Name="CompareBefore" Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" IsHitTestVisible="False">
+                        <TextBlock Text="Antes" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}" />
+                    </Border>
+                    <Border x:Name="CompareAfter" Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="4,1" IsHitTestVisible="False">
+                        <TextBlock Text="Después" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource ScrimTextBrush}" />
+                    </Border>
                 </Canvas>
                 <!-- Roll y slide: los dos cuadros del corte mientras se arrastra (PlayerView.TrimPreview). -->
                 <Grid x:Name="TrimPreviewHost" Visibility="Collapsed" IsHitTestVisible="False" Background="{StaticResource BackgroundBrush}"
