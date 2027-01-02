@@ -12,7 +12,7 @@ internal static partial class SystemErrorDialogs
     private const uint FailCriticalErrors = 0x0001; // SEM_FAILCRITICALERRORS; no toca los informes de fallos.
 
     /// <summary>Para todo el proceso; lo heredan los procesos que lance.</summary>
-    public static void Disable() => SetErrorMode(GetErrorMode() | FailCriticalErrors);
+    public static void Disable() => _ = SetErrorMode(GetErrorMode() | FailCriticalErrors);
 
     [LibraryImport("kernel32.dll")]
     private static partial uint GetErrorMode();
