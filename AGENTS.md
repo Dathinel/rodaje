@@ -10,6 +10,19 @@ Límites para todos los agentes:
 - No activar «Extra Usage» ni gastar dinero o saldo de pago por uso sin aprobación de Daniel. Si un plan se queda sin cuota, se usa otro modelo ya incluido o gratuito y se dice.
 - No publicar ni hacer push sin autorización. Única excepción: llevar `test` a `main` en `Dathinel/rodaje` con las pruebas verificadas (ver «De `test` a `main`»).
 
+## Selección de modelos y coste en T3 (verificado 2027-01-01)
+
+Antes de delegar, consulta el catálogo real de T3 por equipo y el uso de cada proveedor. El identificador completo proveedor/modelo, no el nombre comercial, determina qué cuota se consume. Usa primero modelos con capacidad y coste marginal cero; reserva frontera para planificación, decisiones difíciles y auditoría. Deep y los demás pueden implementar y probar según las reglas del proyecto.
+
+- OpenCode Console gratuito (IDs vistos en Bestia y precio cero confirmado en la documentación oficial): `opencode/deepseek-v4.1-flash-free`, `opencode/hy4-flash-free`, `opencode/mimo-v2.6-flash-free`, `opencode/muse-ember-1.1-free`, `opencode/nemotron-3.5-lightning-free`, `opencode/nemotron-3.5-super-vl-free`, `opencode/flint-v1.1-free`, `opencode/crux-alpha-free`, `opencode/iceman-free` y `opencode/big-pickle`. Son promociones sujetas a disponibilidad y límites, independientes del cupo Go; revisa precio y catálogo antes de usarlas. Preferir DeepSeek Free para código y Nemotron Super VL Free para visión cuando la capacidad esté disponible. Los términos de retención/entrenamiento varían: enviar solo código público o material autorizado, sin datos privados ni secretos.
+- OpenCode Go (`opencode-go/*`): plan incluido de pago mensual; DeepSeek normal/Fast, GLM, Kimi, Qwen, MiniMax, Luna, Haiku, etc. comparten límites del plan. Agotado Go no significa agotado todo OpenCode. Fast consume más cuota; preferir normal para lotes. No activar Use balance / Extra Usage.
+- OpenCode Console sin sufijo Free: puede facturar por tokens aunque el mismo modelo exista en Go o NVIDIA. No usar crédito de pago por uso sin autorización.
+- NVIDIA (`nvidia/*`): catálogo local incluye `nvidia/z-ai/glm-5.3-flash`, `nvidia/moonshotai/kimi-k3.1-pro`, `nvidia/qwen/qwen4-35b-a3b`, `nvidia/minimaxai/minimax-m3.1-flash`, `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`. Son candidatos del endpoint de desarrollo gratuito si la cuenta conserva acceso y cuota; no asumir acceso ilimitado ni que todos los endpoints son gratuitos. Verificar el endpoint y sus términos.
+- Gemini API (`google/*`): comprobar nivel y facturación del proyecto de AI Studio, y cuota gratuita por modelo; no confundir API directa con Antigravity o con Gemini en Go. Usar únicamente el nivel gratuito confirmado o créditos ya autorizados.
+- Codex/ChatGPT, Claude, Antigravity, Copilot y Kiro: usar la cuenta y quota incluidas que T3 tiene conectadas; comprobar modelos disponibles y ventanas de uso. Luna en razonamiento bajo para tareas rutinarias; modelos frontera para el líder cuando el encargo lo justifique. No confundir el catálogo con disponibilidad efectiva.
+- Al recibir 429/quota agotada, registrar proveedor/modelo y ventana de recuperación, reasignar a otro proveedor legítimamente disponible, no insistir en bucle. Mantener contexto mediante diffs, casos de prueba y handoff corto. No crear cuentas adicionales para eludir límites. No abrir tareas duplicadas; el líder elige equipo y modelo y verifica que el resultado se produjo.
+- Fuentes vivas: https://opencode.ai/docs/console/models (precio y privacidad), https://opencode.ai/docs/console/go (cuotas y Use balance), https://build.nvidia.com/explore (NVIDIA) y https://ai.google.dev/gemini-api/docs/pricing (Gemini). Consultar catálogo local con `opencode models` o herramientas T3, sin lanzar inferencia para averiguar precios.
+
 ## Ramas
 
 Solo hay dos ramas permanentes:
