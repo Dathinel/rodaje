@@ -2,7 +2,13 @@
 
 Para encargos amplios, planifica y separa tareas independientes. Usa las herramientas nativas de delegación y equipos de T3 cuando estén disponibles. Busca primero recursos y resultados existentes. El líder coordina, revisa evidencias, integra solo cambios verificados y reasigna bloqueos. Evita trabajos duplicados y vigila cuota y espacio en disco.
 
-Reserva modelos de frontera para planificación y validación compleja, y modelos económicos para tareas rutinarias. Deep se limita al rastreo de una copia sanitizada de solo lectura, sin consola, escritura ni secretos. La ejecución queda con los agentes autorizados. Confirma los resultados reales de cada delegación y no afirmes haber delegado sin evidencia. No publiques ni hagas push sin autorización.
+Reserva modelos de frontera para planificación y validación compleja, y modelos económicos para tareas rutinarias. Cualquier modelo disponible en T3, también los de DeepSeek («Deep»), puede leer, editar, ejecutar pruebas y corregir dentro del proyecto con los permisos normales de T3 (decisión de Daniel, 1-ene-2027; sustituye a la que limitaba Deep a rastrear una copia de solo lectura). Confirma los resultados reales de cada delegación y no afirmes haber delegado sin evidencia.
+
+Límites para todos los agentes:
+
+- No exponer secretos (claves, tokens, `.env`, credenciales) ni ponerlos en un encargo.
+- No activar «Extra Usage» ni gastar dinero o saldo de pago por uso sin aprobación de Daniel. Si un plan se queda sin cuota, se usa otro modelo ya incluido o gratuito y se dice.
+- No publicar ni hacer push sin autorización, y nunca a `main`.
 
 ## Ramas
 
