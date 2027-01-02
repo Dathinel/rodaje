@@ -134,7 +134,7 @@ Código fuente correspondiente:
   Todo junto, con el árbol de cada biblioteca: rodaje-ffmpeg-lgpl-fuente.tar,
     publicado con la release ffmpeg-n9.0.2-17-g2a571b6068-rodaje1 de
     https://github.com/Dathinel/rodaje
-Línea de configuración: docs/ffmpeg-configure.txt del código fuente de Rodaje
+Línea de configuración: docs/legal/ffmpeg-configure.txt del código fuente de Rodaje
 (sin --enable-gpl ni --enable-nonfree).
 
 El texto de la LGPL versión 3 está en app\ffmpeg\LICENSE.txt. La LGPLv3
@@ -17044,7 +17044,7 @@ That's all there is to it!
 
 -------------------------------------------------------------------------------
 Crates de Rust compilados dentro de rav1e y librsvg (cargo cinstall y cargo vendor; ver
-docs/crates-ffmpeg.md del código fuente de Rodaje)
+docs/legal/crates-ffmpeg.md del código fuente de Rodaje)
 -------------------------------------------------------------------------------
 
 Crates de Rust compilados estáticamente dentro de las DLL de FFmpeg (win64-lgpl-shared,

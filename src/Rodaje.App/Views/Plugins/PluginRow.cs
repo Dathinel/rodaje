@@ -67,6 +67,8 @@ internal sealed partial class PluginRow(PluginEntry entry, IPackageDownloader do
 
     public string Name { get; } = entry.Name;
 
+    public override string ToString() => Name;
+
     public string Description { get; } = entry.Description;
 
     public string Glyph { get; } = entry.Kind == PackageKind.Module ? "\uE945" : "\uE7B8";
@@ -134,4 +136,6 @@ internal sealed partial class ProblemRow(PackageProblem problem)
     public string Folder { get; } = problem.Directory;
 
     public string Message { get; } = problem.Message;
+
+    public override string ToString() => $"{Folder}: {Message}";
 }

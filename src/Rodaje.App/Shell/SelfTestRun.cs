@@ -450,6 +450,68 @@ internal static partial class SelfTestRun
     }
 
     /// <summary>
+    /// El cuerpo de los clips sale en pantalla con su color entero. WinUI lo mezclaba al 50 % con la pista por un degradado
+    /// repetido en la misma línea de tiempo, y ni el XAML ni <c>RenderTargetBitmap</c> lo delataban.
+    /// </summary>
+    private static async Task CheckClipColorAsync(MainWindow window)
+    {
+        EditorSession session = window.Session;
+        // Con contraste alto el cuerpo de los clips es del color del fondo: no hay nada que medir.
+        if (session.MainTrack is not { Clips.Count: > 0 } main || Theme.ThemeResources.IsHighContrast)
+        {
+            return;
+        }
+
+        // Varios clips y un título, como en un montaje: con uno solo el fallo no salía. Sin selección, que tiñe el clip.
+        int steps = session.History.Count;
+        int clips = main.Clips.Count;
+        Time position = session.Position;
+        Time third = Time.FromTicks(main.Clips[0].Duration.Ticks / 3);
+        foreach (int part in (int[])[1, 2])
+        {
+            // Con algo elegido solo se corta lo elegido, y tras el primer corte queda elegido el trozo de la izquierda.
+            session.ClearSelection();
+            session.Seek(main.Clips[0].Start + Time.FromTicks(third.Ticks * part));
+            session.SplitAtPlayhead();
+        }
+
+        if (session.MainTrack?.Clips.Count != clips + 2)
+        {
+            throw new InvalidOperationException($"Partir el primer clip en tres dejó {session.MainTrack?.Clips.Count} clips en la pista principal; había {clips}.");
+        }
+
+        session.Seek(position);
+        session.AddTitleAtPlayhead();
+        session.ClearSelection();
+        await Task.Delay(1000);
+        if (WindowCapture.Client(window.Hwnd) is not { } shot)
+        {
+            throw new InvalidOperationException("No se pudo capturar la ventana para medir el color de los clips.");
+        }
+
+        var body = ((Microsoft.UI.Xaml.Media.SolidColorBrush)Application.Current.Resources["VideoClipBrush"]).Color;
+        int solid = 0;
+        for (int i = 0; i < shot.Bgra.Length; i += 4)
+        {
+            if (Math.Abs(shot.Bgra[i] - body.B) <= 2 && Math.Abs(shot.Bgra[i + 1] - body.G) <= 2 && Math.Abs(shot.Bgra[i + 2] - body.R) <= 2)
+            {
+                solid++;
+            }
+        }
+
+        if (solid < 200)
+        {
+            throw new InvalidOperationException($"Los clips de video no salen con su color {body}: solo {solid} píxeles de la ventana lo tienen.");
+        }
+
+        while (session.History.Count > steps && session.Undo())
+        {
+        }
+
+        SelectFirstClip(window);
+    }
+
+    /// <summary>
     /// Con la ventana compuesta de verdad (la imagen del render incluida), recorre la fila y la columna del medio del lienzo
     /// desde fuera: el primer píxel distinto del gris del visor tiene que ser el contorno, justo un píxel antes de la imagen,
     /// en los cuatro lados. Después muestra el aviso del visor vacío y comprueba que queda dentro de la imagen.

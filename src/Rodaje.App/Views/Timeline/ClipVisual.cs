@@ -53,8 +53,6 @@ internal sealed class ClipVisual
     private readonly Border _edge = new() { Height = 2 };
     private readonly Border _outline = new() { BorderThickness = new Thickness(2) };
     private readonly Rectangle _strip = new();
-    private readonly LinearGradientBrush _stripBrush;
-    private readonly TranslateTransform _stripShift = new();
     private readonly Canvas _thumbs = new();
     private readonly RectangleGeometry _thumbsBounds = new();
     private readonly List<Image> _thumbPool = [];
@@ -125,8 +123,7 @@ internal sealed class ClipVisual
     public ClipVisual(TimelineBrushes brushes)
     {
         _brushes = brushes;
-        _stripBrush = brushes.CreateFilmstripBrush(_stripShift);
-        _strip.Fill = _stripBrush;
+        _strip.Fill = brushes.Filmstrip;
         _wave.Fill = brushes.Waveform;
         _keys.Fill = brushes.Keyframe;
         _keys.Stroke = brushes.Background;
@@ -134,13 +131,11 @@ internal sealed class ClipVisual
         _envelope.Stroke = brushes.Text;
         _envelopePoints.Fill = brushes.Text;
         _envelopePoints.Stroke = brushes.Background;
-        _fades.Fill = brushes.Scrim;
         _fades.Stroke = brushes.Text;
         _fadeHandles.Fill = brushes.Text;
         _fadeHandles.Stroke = brushes.Background;
-        _name.Foreground = brushes.Text;
-        _badgeText.Foreground = brushes.Text;
-        _badgeCurve.Stroke = brushes.Text;
+        _badgeText.Foreground = brushes.ScrimText;
+        _badgeCurve.Stroke = brushes.ScrimText;
         _badge.Background = brushes.Scrim;
         var badgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         badgeRow.Children.Add(_badgeText);
@@ -174,7 +169,7 @@ internal sealed class ClipVisual
         Root.Children.Add(_badge);
         _sync.Child = _syncText;
         _sync.Background = brushes.Danger;
-        _syncText.Foreground = brushes.Text;
+        _syncText.Foreground = brushes.DangerText;
         Root.Children.Add(_sync);
         _section.Child = _sectionText;
         _sectionText.Foreground = brushes.TagInk;
@@ -242,6 +237,8 @@ internal sealed class ClipVisual
         bool noMedia = title || d.Clip.IsCompound;
         var label = _brushes.Marked(d.Clip.Color);
         _body.Background = label is { } tint ? tint.Line : title ? _brushes.TextClip : _brushes.ClipFill(d.Kind);
+        _name.Foreground = label is null ? _brushes.ClipInk(d.Kind, title) : _brushes.Text;
+        _fades.Fill = label is null ? _brushes.Scrim : _brushes.LabelFade;
         _edge.Width = d.Width;
         _edge.Background = label is { } mark ? mark.Solid : title ? _brushes.TextClipEdge : _brushes.ClipEdge(d.Kind);
         UpdateSync(d);
@@ -563,9 +560,6 @@ internal sealed class ClipVisual
         double tile = Math.Max(24, height * 16 / 9);
         double origin = d.ClipX - d.Left;
 
-        // Un solo rectángulo con un degradado que se repite cada cuadro: sin geometrías nuevas al desplazar o hacer zoom.
-        _stripBrush.EndPoint = new Point(tile, 0);
-        _stripShift.X = origin;
         _strip.Width = d.Width;
         _strip.Height = height;
         Canvas.SetTop(_strip, top);

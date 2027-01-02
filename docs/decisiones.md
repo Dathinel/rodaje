@@ -2,7 +2,7 @@
 
 Este registro guarda el porqué de cada elección importante de Rodaje. Una decisión no se borra cuando cambia: se marca como sustituida y otra explica el cambio.
 
-**Estado.** Vigentes: D-003 a D-014, D-016 a D-029 y D-031 a D-043 (D-017 la amplía D-019; D-028 la corrige D-033 en la parte de 9:16; D-029.1 la amplía D-039). Sustituidas: D-001 (por D-014), D-002 en la licencia y D-030 (por D-032), D-015 en el visor (por D-022) y en la caché (por D-017).
+**Estado.** Vigentes: D-003 a D-014, D-016 a D-029 y D-031 a D-043 (D-017 la amplía D-019; D-028 la corrige D-033 en la parte de 9:16; D-029.1 la amplía D-039). Sustituidas: D-001 (por D-014), D-002 en la licencia y D-030 (por D-032), D-015 en el visor (por D-022) y en la caché (por D-017), D-045 a D-049 (por D-069).
 
 ---
 
@@ -12,14 +12,14 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 
 ## D-002. Repositorio propio y licencia inicial MIT (9 de octubre de 2026). Licencia sustituida por D-032
 
-- **Decisión.** Repositorio `Dathinel/rodaje` con el fondo legal completo desde el principio (`LICENCIAS.md`, `THIRD-PARTY-NOTICES.txt`, `docs/legal.md`). La licencia inicial fue MIT; nunca se publicó con ella.
-- **Vigente.** El código de proyectos GPL ajenos (Kdenlive, Shotcut, Olive) solo se estudia, nunca se copia ([legal.md](legal.md), «Sala limpia»).
+- **Decisión.** Repositorio `Dathinel/rodaje` con el fondo legal completo desde el principio (`LICENCIAS.md`, `THIRD-PARTY-NOTICES.txt`, `docs/legal/legal.md`). La licencia inicial fue MIT; nunca se publicó con ella.
+- **Vigente.** El código de proyectos GPL ajenos (Kdenlive, Shotcut, Olive) solo se estudia, nunca se copia ([legal.md](legal/legal.md), «Sala limpia»).
 
 ## D-003. Stack: .NET 10 LTS con WinUI 3 (9 de octubre de 2026)
 
 - **Decisión.** C# sobre .NET 10 (LTS) con interfaz WinUI 3 (Windows App SDK). Lo decisivo es `SwapChainPanel`, que muestra una cadena de intercambio de Direct3D 11 dentro de la interfaz sin copias. Solo se escribe C++ donde una medición demuestre que C# no alcanza.
 - **Por qué.** WPF integra D3D11 mediante `D3DImage` (pensado para D3D9, con copias); Avalonia presenta D3D11 de forma menos directa y su ventaja multiplataforma no aplica; C++ con Qt 6 rinde más, pero es más lento de escribir para una sola persona y trae las obligaciones de Qt; Rust tiene un ecosistema de interfaz inmaduro en Windows; Python no da el rendimiento ni el empaquetado nativo.
-- **Consecuencia.** El programa queda ligado a Windows. Los binarios del Windows App SDK se redistribuyen bajo los términos de licencia de Microsoft, no bajo la GPLv3 ([legal.md](legal.md), punto b).
+- **Consecuencia.** El programa queda ligado a Windows. Los binarios del Windows App SDK se redistribuyen bajo los términos de licencia de Microsoft, no bajo la GPLv3 ([legal.md](legal/legal.md), punto b).
 
 ## D-004. Entrega autocontenida con Native AOT (9 de octubre de 2026)
 
@@ -37,7 +37,7 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 
 - **Decisión.** Se usan las compilaciones `lgpl-shared` de BtbN (https://github.com/BtbN/FFmpeg-Builds), sin libx264 ni libx265 y con `--enable-version3`: la licencia efectiva es LGPL v3. Las DLL se cargan con FFmpeg.AutoGen (MIT). H.264 y HEVC se codifican por GPU o con Media Foundation, nunca con libx264.
 - **Por qué.** FFmpeg es la única opción realista para leer casi cualquier formato. Una compilación GPL sería compatible con la GPLv3 de Rodaje, pero metería código GPL ajeno en la distribución (lo que impide conceder el permiso para complementos sobre esa parte, D-032) y los codificadores x264 y x265, con su exposición a patentes. Compilar uno propio cuesta mantenimiento; Media Foundation sola cubre menos formatos; libmpv, ver D-012.
-- **Consecuencia.** Hay que cumplir la lista LGPL de [legal.md](legal.md): DLL sin renombrar, fuente exacta u oferta escrita, línea de configuración, créditos y sin prohibir la ingeniería inversa de esa parte. El FFmpeg GPL de gyan.dev es solo herramienta de desarrollo y nunca va a `dist\`.
+- **Consecuencia.** Hay que cumplir la lista LGPL de [legal.md](legal/legal.md): DLL sin renombrar, fuente exacta u oferta escrita, línea de configuración, créditos y sin prohibir la ingeniería inversa de esa parte. El FFmpeg GPL de gyan.dev es solo herramienta de desarrollo y nunca va a `dist\`.
 
 ## D-007. Unidad de tiempo: ticks de 1/705 600 000 s (9 de octubre de 2026)
 
@@ -89,7 +89,7 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 - **Contexto.** «FotoToma» no sonaba a editor de video.
 - **Decisión.** El programa se llama **Rodaje**: repositorio `Dathinel/rodaje`, espacios de nombres `Rodaje.*`, extensión de proyecto `.rodaje` y variables de entorno `RODAJE_*`. Los paquetes de contenido usan la extensión neutral `.paquete`, porque el formato se comparte con otros programas.
 - **Alternativas.** Claqueta se parece a «Claquette», un editor de video para Mac y Windows. Montaje se parece a «Montaj», un editor para Mac e iPhone. Fotograma y Encuadre no tenían conflictos, pero se prefirió Rodaje.
-- **Consecuencia.** El nombre está reservado en `TRADEMARK.md`, pero no registrado; la búsqueda de marcas y el registro están en [pendientes-legales.md](pendientes-legales.md).
+- **Consecuencia.** El nombre está reservado en `TRADEMARK.md`, pero no registrado; la búsqueda de marcas y el registro están en [pendientes-legales.md](legal/pendientes-legales.md).
 
 ## D-015. Conversión de color en shader y caché de 2 × adelanto (9 de octubre de 2026). Visor sustituido por D-022; caché, por D-017
 
@@ -283,7 +283,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   El nombre, el logotipo, el icono y el material gráfico quedan reservados en `TRADEMARK.md`. La app muestra «Código abierto upstream: Rodaje» en la barra de título y el aviso completo en «Ayuda → Acerca de Rodaje» (`UpstreamAttribution`, fijado por una prueba y por la autoprueba).
 - **Por qué.** Se prefiere código abierto de verdad, con atribución obligatoria y marca reservada, a impedir la venta; y que los complementos de terceros (efectos, módulos, extensiones) queden libres del copyleft. El titular es único, así que el cambio no afectó a terceros.
 - **Alternativas descartadas.** PolyForm Noncommercial (D-030): no es código abierto. MIT: no obliga a publicar el código de los derivados ni a conservar un crédito visible. AGPL: el copyleft por red no aporta a una app de escritorio y complica los complementos.
-- **Consecuencias.** Cualquiera puede vender Rodaje o un derivado con su código fuente, la atribución y otro nombre. No se copia código GPL ajeno: el permiso para complementos y los términos de atribución solo los puede dar el titular. Los repositorios de contenido (`rodaje-transiciones`, `rodaje-filtros` y los que vengan) siguen en CC0. Lo que queda por revisar (Windows App SDK, alcance del término 2, activos reservados) está en [legal.md](legal.md), «Compatibilidad con la GPLv3», y en [pendientes-legales.md](pendientes-legales.md).
+- **Consecuencias.** Cualquiera puede vender Rodaje o un derivado con su código fuente, la atribución y otro nombre. No se copia código GPL ajeno: el permiso para complementos y los términos de atribución solo los puede dar el titular. Los repositorios de contenido (`rodaje-transiciones`, `rodaje-filtros` y los que vengan) siguen en CC0. Lo que queda por revisar (Windows App SDK, alcance del término 2, activos reservados) está en [legal.md](legal/legal.md), «Compatibilidad con la GPLv3», y en [pendientes-legales.md](legal/pendientes-legales.md).
 
 ## D-033. Formato del proyecto en la edición, exportar sigue al proyecto y herramientas rápidas (12 de octubre de 2026)
 
@@ -304,7 +304,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   - **JIT** solo en los módulos cuya biblioteca no admita Native AOT: autocontenidos y recortados. La app sigue en AOT.
   - **Traductor:** Qwen3-4B, local y descargado aparte.
   - **Voz:** solo Kokoro en la v1; en portugués, solo pt-BR.
-  - **Quitar fondo:** MODNet por defecto y BiRefNet_lite como «Calidad alta» opcional (pesos MIT entrenados con DIS5K, de uso no comercial: ver [pendientes-legales.md](pendientes-legales.md)).
+  - **Quitar fondo:** MODNet por defecto y BiRefNet_lite como «Calidad alta» opcional (pesos MIT entrenados con DIS5K, de uso no comercial: ver [pendientes-legales.md](legal/pendientes-legales.md)).
   - **CinemaDNG:** se importa a ProRes 422 HQ.
   - **Complemento GPL (`rodaje-codificadores-gpl`):** un `ffmpeg.exe` GPL con x264 y x265, compilado a propósito para que su fuente correspondiente sean pocos tarballs.
   - **Subtítulos sin GPU:** un modelo de Whisper menor solo para CPU.
@@ -427,7 +427,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Consecuencia.** Q sobre un video y su audio enlazados que empiezan en instantes distintos no hace nada con ripple por pista; con «todas las pistas» sí se puede.
 - **Nota (13 de octubre, tarea 144): reversa, curva y comparación por par.** `LinkSync.OffsetBetween` daba «no comparable» a toda pareja con reversa o curva salvo la idéntica, así que el rechazo de arriba no las protegía. Ahora la reversa a velocidad constante se mide exacta, como hacia adelante con el ancla en `SourceOut` y lo recorrido restado; con la misma curva y la misma fase (`Offset − Start`) el desfase es exacto, y con otra fase se da la mayor diferencia en los instantes en que alguno pasa por un nudo de la curva (no depende de los recortes y no se anula aunque empiecen en el mismo cuadro). El congelado sigue sin medirse. Además, `EnsureNoNewDesync` compara cada par de enlazados con su estado de antes (desfase y, con curva, fase) en vez de buscar el tamaño entre los de antes. Lo que cambia: Q/W y el borrado ripple por pista que desfasarían una pareja en reversa o con curva se rechazan; un par que pasa a desfasarse con el tamaño o el signo de otro desfase previo también; el aviso de desfase muestra esas parejas, y «Volver a sincronizar» sigue sin moverlas (pide velocidad normal).
 
-## D-045. Gemini como agente que escribe, con Claude de revisor (14 de octubre de 2026)
+## D-045. Gemini como agente que escribe, con Claude de revisor (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** Para gastar menos cuota de Claude, Gemini (Antigravity CLI, `agy`) escribe tareas pequeñas y Claude las guía, las revisa y las une. Medido en un clon aparte, con `agy` 1.3.4 y Gemini 3.8 Flash:
   - Una corrida exploratoria, con esfuerzo alto y sin nombrar archivos, leyó 42 archivos y gastó el 1,89 % de la cuota semanal. Nombrando el archivo fuente y el destino exactos, con esfuerzo medio, cada corrida gasta entre 0,03 y 0,07 puntos semanales (entre 37 000 y 52 000 tokens, de 38 a 69 s).
@@ -461,7 +461,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   - **Siguiente uso:** cobertura a partir del código fuente, o cazas contra documentos con contratos explícitos (formato de paquetes, protocolo de módulos), siempre con las exclusiones de arriba.
 - **Consecuencia.** Una tarea crea un solo archivo, lo que basta para pruebas y documentación. Las correcciones en `src/` que toquen varios archivos siguen en manos de Claude.
 
-## D-046. Tres carriles de trabajo: Gemini local, sesiones en la nube con crédito y Claude Code local (14 de octubre de 2026)
+## D-046. Tres carriles de trabajo: Gemini local, sesiones en la nube con crédito y Claude Code local (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** El crédito de sesiones en la nube (USD 250, vence el 4 de noviembre) solo cubre las sesiones que se inician a mano, no las rutinas. Por eso la rutina de depuración gastaba los límites del plan. Medido: una sesión pequeña lanzada a mano bajó el crédito de 238 a 237 dólares y no movió ni la barra semanal (86 %) ni la de la sesión (2 %).
 - **Decisión.** El trabajo se reparte en tres carriles:
@@ -490,7 +490,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Unir sin preguntar un PR de «revisar» o «bloqueado» (Daniel, 14-oct)** solo si se cumplen las tres: (a) la única razón es el tamaño, o una aserción cambiada que la tarea pedía; (b) la CI está en verde en Linux y Windows, y se leyeron el diff y la descripción; (c) no toca `build/`, `.github/`, `CLAUDE.md`, `LICENSE`, `TRADEMARK.md`, dependencias ni `UpstreamAttribution.cs`. En cualquier otro caso se le pregunta a Daniel.
 - **Consecuencia.** Las tareas de la cola llevan `Agente` (`gemini-local` o `claude-nube`), y sin él son de la sesión local. Hay pocas tareas que se verifiquen solo en Linux, así que las sesiones en la nube sirven sobre todo para cazas contra documentos con contratos explícitos.
 
-## D-047. Coste medido de Gemini y de Claude dentro de Antigravity (14 de octubre de 2026)
+## D-047. Coste medido de Gemini y de Claude dentro de Antigravity (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** Antigravity tiene dos bolsas separadas, cada una con su límite semanal y su ventana de 5 h: Gemini (Flash y Pro) y «Claude y GPT» (Opus, Sonnet y GPT-OSS). Lo medido a continuación sale del `/usage` de Daniel, con `gemini-cola.ps1` y una sola corrida por caso.
 - **Medido.**
@@ -501,7 +501,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Decisión.** Gemini sigue siendo el que escribe, porque su bolsa rinde mucho más. Sonnet hizo más pruebas con menos tokens y en menos tiempo, pero su bolsa da para unas 12 tareas a la semana y para unas 6 en cada ventana de 5 h. Se reserva para revisiones consultivas acotadas (`build/revisar-pr-agy.ps1`) y para tareas que Gemini no saque adelante. No hay respaldo automático de Gemini a Claude en el lote; si algún día se hace, con un tope de 5 tareas por lote.
 - **Nota sobre las cazas.** Al repetir con las respuestas guardadas las 4 cazas con pruebas descartadas o candidatas, ya con las citas comparadas sin sintaxis Markdown, las 33 descartadas siguen descartadas: citan comentarios del código fuente, no `docs/arquitectura`. Los 4 candidatos de `ManualClock` siguen siendo falsos. Se mantiene: 0 defectos reales en esas 21 cazas.
 
-## D-048. Las sesiones en la nube con crédito son el motor de la depuración para la 1.0.1 (14 de octubre de 2026)
+## D-048. Las sesiones en la nube con crédito son el motor de la depuración para la 1.0.1 (14 de octubre de 2026). Sustituida por D-069
 
 - **Contexto.** El trabajo que sí encontró defectos reales fueron las cazas en la nube contra documentos con contratos explícitos: #298 (contenido de paquetes) y #303 (`CloseAllGaps`). En cambio, el lote de cobertura de Gemini del 14 de octubre intentó 3 tareas, no terminó ninguna, gastó 145 974 tokens y se paró por un `Eligibility check failed: UNAVAILABLE (503)`. Además, la semanal del plan de Daniel está casi agotada hasta el 18 de octubre.
 - **Decisión.**
@@ -516,7 +516,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
     - Reintentos de CI: como máximo 2 por PR, solo con intermitencias conocidas o pruebas ajenas a los archivos del PR, anotadas en `intermitentes.md`.
   - **Frenos:** si main queda en rojo tras una unión y no es una intermitencia conocida, se congelan las uniones, se para y no se revierte nada sin Daniel. También para con 4 sesiones seguidas sin PR útil, si falla `gh` o al llegar a los topes.
 
-## D-049. Gemini audita en solo lectura: uniones y zonas de la interfaz (14 de octubre de 2026)
+## D-049. Gemini audita en solo lectura: uniones y zonas de la interfaz (14 de octubre de 2026). Sustituida por D-069
 
 - **Decisión.** `build/auditar-agy.ps1` usa Gemini 3.8 Flash vía `agy` (modo plan, `--sandbox`, salida JSON con esquema) solo para leer. El material va como archivos de datos y nunca como instrucciones, y los informes van a `.proceso/gemini/`. Hay dos modos:
   - `-Uniones`: audita los PR unidos que todavía no se auditaron, con su diff y su descripción. Devuelve ok o sospechoso; los sospechosos van a `pendientes-revision.md` y nunca se revierte nada.
@@ -702,3 +702,9 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
 - **Alternativas descartadas.** Un complemento `rodaje-agentes` en el catálogo (no es pesado y duplicaría la exportación fuera de la app); un protocolo propio (el de módulos ya da marco, límites, cancelación y AOT); mover la lógica de edición de la interfaz a `Rodaje.Core` (depende de `Rodaje.Media`, `Rodaje.Packages` y Preferencias).
 - **Fuera de la v1.** Linux, un cliente de consola aparte para uso interactivo, la puerta dentro de una sala y las órdenes de las ~140 fábricas restantes, que entran por familias.
 - **Verificación.** Pruebas de `Rodaje.App.Tests` (sin el interruptor no existe ninguna tubería; token erróneo; ruta fuera de carpeta; gesto abierto; sala) y los guiones de `tests/escenarios` con `build\escenarios.ps1`.
+
+## D-069. La coordinación de agentes sale del repositorio (1 de enero de 2027; aprobada por Daniel)
+
+- **Contexto.** D-045 a D-049 repartían el trabajo entre Gemini, la nube y Claude con trece scripts propios en `build/`. Ya no se usan: la delegación la hace T3 Code.
+- **Decisión.** `AGENTS.md` dice cómo se reparte, se revisa y se integra. En `build/` solo queda lo que compila, prueba o publica Rodaje. Los scripts retirados (`gemini-*`, `nube-*`, `generar-cola-*`, `auditar-agy`, `revisar-pr*`) siguen en el historial de Git.
+- **Ramas.** Solo `main` y `test` son permanentes. Daniel autoriza llevar `test` a `main` con las pruebas verificadas; etiquetas, releases y catálogo siguen pidiendo su permiso.

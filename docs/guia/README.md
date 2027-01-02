@@ -17,6 +17,7 @@ Para quien descarga Rodaje y quiere editar. Cada página es corta y va con los m
 | [Plantillas de movimiento](plantillas-de-movimiento.md) | Rótulos y títulos de varias capas con campos para rellenar: usarlas, actualizarlas, guardar las tuyas y compartirlas |
 | [IA local](ia-local.md) | Qué módulo hace qué, cómo se instala, GPU y VRAM |
 | [Exportar](exportar.md) | Preajustes, Avanzado, varias versiones, la cola, rendimiento, verificación |
+| [Versiones del montaje](versiones-del-montaje.md) | Guardar cortes, crear una versión vertical o cuadrada, comparar y recuperar versiones |
 | [Rendimiento](rendimiento.md) | Qué esperar con NVIDIA, AMD, Intel y sin GPU: decodificación, proxies, exportación y copia directa |
 | [Complementos](complementos.md) | Instalar, actualizar, desinstalar y crear los tuyos |
 | [Atajos](atajos.md) | Teclado y ratón en los tres estilos, y cómo cambiarlos |
