@@ -341,20 +341,20 @@ public sealed class RenderCacheStore : IRenderCacheStore
     }
 
     /// <summary>
-    /// Prepara el borrado: saca del índice los fragmentos a desalojar y devuelve sus rutas, sin borrar archivos.
+    /// Borra temporales antiguos, huérfanos y fragmentos inválidos. Si se supera el límite de bytes, desaloja
+    /// los fragmentos menos recientemente usados respetando los protegidos.
     /// </summary>
     /// <param name="options">Opciones de limpieza.</param>
-    /// <returns>Las rutas de los archivos a borrar y el informe parcial.</returns>
-    public (IReadOnlyList<string> FilesToDelete, RenderCacheCleanupReport Report) PrepareCleanup(RenderCacheCleanupOptions? options = null)
+    /// <returns>Informe de la limpieza efectuada.</returns>
+    public RenderCacheCleanupReport Cleanup(RenderCacheCleanupOptions? options = null)
     {
         options ??= new RenderCacheCleanupOptions();
         if (!System.IO.Directory.Exists(Directory))
         {
-            return ([], new RenderCacheCleanupReport(0, 0, 0, 0, 0, 0));
+            return new RenderCacheCleanupReport(0, 0, 0, 0, 0, 0);
         }
 
         DateTime now = _time.GetUtcNow().UtcDateTime;
-        var toDelete = new List<string>();
         int temporary = 0, orphans = 0, evicted = 0, protectedCount = 0;
         long freed = 0;
 
@@ -374,7 +374,7 @@ public sealed class RenderCacheStore : IRenderCacheStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return ([], new RenderCacheCleanupReport(0, 0, 0, 0, 0, TotalBytes()));
+            return new RenderCacheCleanupReport(0, 0, 0, 0, 0, TotalBytes());
         }
 
         // 1. Borrar temporales abandonados (más viejos que TemporaryMaxAge)
@@ -382,9 +382,11 @@ public sealed class RenderCacheStore : IRenderCacheStore
         {
             if (now - file.LastWriteTimeUtc > options.TemporaryMaxAge)
             {
-                temporary++;
-                freed += file.Length;
-                toDelete.Add(file.FullName);
+                if (TryDelete(file.FullName, out long bytes))
+                {
+                    temporary++;
+                    freed += bytes;
+                }
             }
         }
 
@@ -409,9 +411,11 @@ public sealed class RenderCacheStore : IRenderCacheStore
                 // .json sin .mov (huérfano): solo borrar si tiene más de TemporaryMaxAge
                 if (now - jsonFile.LastWriteTimeUtc > options.TemporaryMaxAge)
                 {
-                    orphans++;
-                    freed += jsonFile.Length;
-                    toDelete.Add(jsonFile.FullName);
+                    if (TryDelete(jsonFile.FullName, out long bytes))
+                    {
+                        orphans++;
+                        freed += bytes;
+                    }
                 }
                 continue;
             }
@@ -420,17 +424,21 @@ public sealed class RenderCacheStore : IRenderCacheStore
             if (fragment is null)
             {
                 // .json inválido: se borra
-                orphans++;
-                freed += jsonFile.Length;
-                toDelete.Add(jsonFile.FullName);
+                if (TryDelete(jsonFile.FullName, out long jsonBytes))
+                {
+                    orphans++;
+                    freed += jsonBytes;
+                }
 
                 // El .mov asociado ahora no tiene .json válido (huérfano): borrar si tiene más de TemporaryMaxAge
                 if (now - movieFile.LastWriteTimeUtc > options.TemporaryMaxAge)
                 {
-                    orphans++;
-                    freed += movieFile.Length;
-                    toDelete.Add(movieFile.FullName);
-                    movies.Remove(moviePath);
+                    if (TryDelete(movieFile.FullName, out long movBytes))
+                    {
+                        orphans++;
+                        freed += movBytes;
+                        movies.Remove(moviePath);
+                    }
                 }
                 continue;
             }
@@ -444,9 +452,11 @@ public sealed class RenderCacheStore : IRenderCacheStore
         {
             if (now - orphanMovie.LastWriteTimeUtc > options.TemporaryMaxAge)
             {
-                orphans++;
-                freed += orphanMovie.Length;
-                toDelete.Add(orphanMovie.FullName);
+                if (TryDelete(orphanMovie.FullName, out long bytes))
+                {
+                    orphans++;
+                    freed += bytes;
+                }
             }
         }
 
@@ -461,7 +471,7 @@ public sealed class RenderCacheStore : IRenderCacheStore
             }
         }
 
-        // 5. Tope de disco (MaxTotalBytes): sacar del índice y anotar sus rutas, sin borrarlos aún
+        // 5. Tope de disco (MaxTotalBytes)
         long remaining = TotalBytes();
         if (options.MaxTotalBytes is { } budget && remaining > budget)
         {
@@ -483,28 +493,12 @@ public sealed class RenderCacheStore : IRenderCacheStore
                     continue;
                 }
 
-                long movBytes = 0, jsonBytes = 0;
-                try
-                {
-                    var movInfo = new FileInfo(fragment.MoviePath);
-                    if (movInfo.Exists)
-                    {
-                        movBytes = movInfo.Length;
-                        toDelete.Add(fragment.MoviePath);
-                    }
-
-                    var jsonInfo = new FileInfo(fragment.MetadataPath);
-                    if (jsonInfo.Exists)
-                    {
-                        jsonBytes = jsonInfo.Length;
-                        toDelete.Add(fragment.MetadataPath);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                if (!TryDelete(fragment.MoviePath, out long movBytes))
                 {
                     continue;
                 }
 
+                TryDelete(fragment.MetadataPath, out long jsonBytes);
                 evicted++;
                 freed += movBytes + jsonBytes;
                 remaining -= (movBytes + jsonBytes);
@@ -517,25 +511,7 @@ public sealed class RenderCacheStore : IRenderCacheStore
         }
 
         long finalRemaining = TotalBytes();
-        return (toDelete, new RenderCacheCleanupReport(temporary, orphans, evicted, freed, protectedCount, finalRemaining));
-    }
-
-    /// <summary>
-    /// Borra temporales antiguos, huérfanos y fragmentos inválidos. Si se supera el límite de bytes, desaloja
-    /// los fragmentos menos recientemente usados respetando los protegidos.
-    /// </summary>
-    /// <param name="options">Opciones de limpieza.</param>
-    /// <returns>Informe de la limpieza efectuada.</returns>
-    public RenderCacheCleanupReport Cleanup(RenderCacheCleanupOptions? options = null)
-    {
-        (IReadOnlyList<string> toDelete, RenderCacheCleanupReport report) = PrepareCleanup(options);
-
-        foreach (string path in toDelete)
-        {
-            TryDelete(path, out _);
-        }
-
-        return report;
+        return new RenderCacheCleanupReport(temporary, orphans, evicted, freed, protectedCount, finalRemaining);
     }
 
     internal static bool IsTemporary(string path) =>

@@ -475,7 +475,7 @@ internal sealed partial class MainWindow : Window, IShellHost
     private async Task ShowPreferencesAsync(int? section = null)
     {
         if (Root.XamlRoot is not { } root) return;
-        var view = new PreferencesView { ClearRenderCache = _renderCache.Clear };
+        var view = new PreferencesView { ClearRenderCache = _renderCache.ClearAsync };
         SaveLayout();
         AppSettings current = _settings.Current;
         view.Attach(current, _router.Registry, new WorkspaceProfile

@@ -76,6 +76,7 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     private long _lastCleanup;
     private bool _disposed;
     private long _coverageVersion;
+    private int _clearing;
 
     public RenderCacheHost(IRenderCachePlayer player, RenderCacheMode mode, string? folder, double? capGb, IEffectContent? content,
         Func<IReadOnlyList<string>>? fontFiles, Func<GeneratedContent, bool> fontMissing, Func<FfmpegExecutable?>? findFfmpeg = null,
@@ -250,29 +251,37 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     }
 
     /// <summary>Borra todo lo que no se está leyendo; devuelve los bytes liberados.</summary>
-    public long Clear()
+    public async Task<long> ClearAsync()
     {
-        IReadOnlyList<string> toDelete;
-        long freed;
+        RenderCacheStore store;
         lock (_gate)
         {
             _coverageVersion++;
+            _clearing++;
+            store = _store;
             _service.Cancel();
             if (_scanPlan is { } shown)
             {
                 // Sin cobertura el reproductor suelta los fragmentos que lee; los que aún estén abiertos se borran en la limpieza siguiente.
                 _player.ApplyCoverage(shown.Generation, new CacheCoverage(shown.Revision, []));
             }
-
-            (toDelete, RenderCacheCleanupReport report) = _store.PrepareCleanup(new RenderCacheCleanupOptions { MaxTotalBytes = 0, TemporaryMaxAge = TimeSpan.Zero });
-            freed = report.BytesFreed;
         }
 
-        // Borrar los archivos fuera del bloqueo, en el pool.
-        Task.Run(() => DeleteFiles(toDelete));
+        try
+        {
+            // Borrar decenas de GB tarda: ni en el hilo de la interfaz ni dentro del bloqueo, que ella también toma.
+            return await Task.Run(() => store.Cleanup(new RenderCacheCleanupOptions { MaxTotalBytes = 0, TemporaryMaxAge = TimeSpan.Zero }).BytesFreed)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _clearing--;
+            }
 
-        Rescan();
-        return freed;
+            Rescan();
+        }
     }
 
     /// <summary>Un fragmento del caché no se pudo leer al reproducir: sale del índice y la cobertura se rehace sin él.</summary>
@@ -377,7 +386,8 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     {
         bool refresh = false;
         bool changed;
-        IReadOnlyList<string>? toDelete = null;
+        RenderCacheStore? cleaned = null;
+        RenderCacheCleanupOptions? cleanup = null;
         lock (_gate)
         {
             if (_disposed)
@@ -412,16 +422,11 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
             if (_time.GetElapsedTime(_lastCleanup) >= CleanupInterval && _service.State is RenderCacheState.Idle or RenderCacheState.Waiting)
             {
                 _lastCleanup = _time.GetTimestamp();
-                (toDelete, RenderCacheCleanupReport _) = _store.PrepareCleanup(new RenderCacheCleanupOptions { MaxTotalBytes = _capBytes, ProtectedKeys = _current });
+                cleaned = _store;
+                cleanup = new RenderCacheCleanupOptions { MaxTotalBytes = _capBytes, ProtectedKeys = _current };
             }
 
             changed = StatusCore() != before;
-        }
-
-        // Borrar los archivos fuera del bloqueo, en el pool.
-        if (toDelete is { Count: > 0 })
-        {
-            Task.Run(() => DeleteFiles(toDelete));
         }
 
         if (refresh)
@@ -433,26 +438,15 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
         {
             StatusChanged?.Invoke(this, EventArgs.Empty);
         }
+
+        // Este hilo es el del temporizador: puede tardar lo que tarde el disco, pero sin el bloqueo.
+        if (cleaned?.Cleanup(cleanup).Evicted > 0)
+        {
+            Rescan();
+        }
     }
 
     private RenderCacheStatus StatusCore() => new(_service.State, _service.Current, 0, _service.Pending.Count, _service.Completed, _service.Failed);
-
-    /// <summary>Borra archivos en el pool, fuera del bloqueo y del hilo de interfaz.</summary>
-    private static void DeleteFiles(IReadOnlyList<string> paths)
-    {
-        foreach (string path in paths)
-        {
-            try
-            {
-                File.Delete(path);
-            }
-#pragma warning disable CA1031 // Un fallo al borrar un archivo no impide borrar los demás.
-            catch (Exception)
-#pragma warning restore CA1031
-            {
-            }
-        }
-    }
 
     private async Task ScanAsync(RenderCachePlan plan, CancellationToken token)
     {
@@ -494,13 +488,18 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     {
         RenderCacheStore store;
         long version;
+        bool clearing;
         lock (_gate)
         {
             store = _store;
             version = _coverageVersion;
+            clearing = _clearing > 0;
         }
 
-        CacheCoverage coverage = CacheCoverage.Find(scan.Revision, scan.Keys, store, scan.FrameRate);
+        // Mientras se borra, el índice aún nombra fragmentos que están a punto de desaparecer: nadie debe abrirlos.
+        CacheCoverage coverage = clearing
+            ? new CacheCoverage(scan.Revision, [])
+            : CacheCoverage.Find(scan.Revision, scan.Keys, store, scan.FrameRate);
         IReadOnlyList<CacheStripSpan> strip = scan.Strip(coverage, _player.LateFrames.ToHashSet());
         lock (_gate)
         {
