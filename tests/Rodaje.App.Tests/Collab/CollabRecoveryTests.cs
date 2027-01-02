@@ -416,9 +416,23 @@ public sealed class CollabRecoveryTests
         CollabJournal oldJournal = new(a.Room.RoomFolder);
         JournalEntry separated = Assert.Single(oldJournal.Load(() => Assert.Fail("registro válido"))!.Entries, e => e.Kind == "separated");
         Assert.Equal(author, separated.Patch.Author);
+        // La custodia no se puede guardar mientras otro programa retiene registro.jsonl, y los reenvíos de la conexión llegan
+        // en ese rato. Cuando el reintento la guarda ya no viene ninguno más: el acuse tiene que salir de ahí.
+        CollabJournal winner = new(b.Room.RoomFolder);
+        TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int failedCustody = 0;
+        b.Engine.WaitForJournalRetry = (_, stop) => released.Task.WaitAsync(stop);
+        b.Engine.SaveJournal = s =>
+        {
+            if (released.Task.IsCompleted || !s.Entries.Any(e => e.Kind == "separated")) return winner.Save(s);
+            Interlocked.Increment(ref failedCustody);
+            return false;
+        };
         // Frontera del motor como en las otras pruebas de Superada: Sala hace el traspaso real.
         await a.Room.HandOverAsync(b.Room.State.MyKey);
-        CollabJournal winner = new(b.Room.RoomFolder);
+        await CollabHarness.Until(() => Volatile.Read(ref failedCustody) > 0, "la custodia sin guardar");
+        await Task.Delay(1000);
+        released.SetResult();
         await CollabHarness.Until(() => winner.Load(() => { })?.Entries.Any(e => e.Kind == "separated") == true, "la custodia en el ganador");
         await CollabHarness.Until(() => oldJournal.Load(() => { })?.Entries.All(e => e.Kind != "separated") == true, "el acuse de custodia");
         JsonElement ack = JsonSerializer.SerializeToElement(new { tipo = "cambio-separado-recibido", id = separated.Patch.Id });

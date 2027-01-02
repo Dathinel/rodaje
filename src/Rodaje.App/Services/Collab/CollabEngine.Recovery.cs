@@ -36,6 +36,8 @@ public sealed partial class CollabEngine
     private bool _journalBlocked;
     private bool _recoveryReady;
     private bool _persistRetryScheduled;
+    // Bajo _m. Acuses de lo recibido que aún no está en disco: los manda el reintento que consigue guardarlo.
+    private readonly HashSet<(string Type, string Id, string To)> _owedAcks = [];
 
     public UnsettledChanges Unsettled { get; } = new();
     public event Action? UnsettledChanged;
@@ -104,16 +106,22 @@ public sealed partial class CollabEngine
             for (int wait = 250; ; wait = Math.Min(8000, wait * 2))
             {
                 await WaitForJournalRetry(wait, stop).ConfigureAwait(false);
+                (string Type, string Id, string To)[] owed;
                 lock (_m)
                 {
                     // Un cambio posterior pudo guardarlo ya. Se libera el turno bajo el mismo candado para que un
                     // fallo inmediatamente posterior pueda programar su propio reintento.
-                    if (!_persistenceFailed || _journalBlocked || Volatile.Read(ref _disposed) != 0 || Persist())
-                    {
-                        _persistRetryScheduled = false;
-                        return;
-                    }
+                    if (_persistenceFailed && !_journalBlocked && Volatile.Read(ref _disposed) == 0 && !Persist()) continue;
+                    _persistRetryScheduled = false;
+                    if (_persistenceFailed || Volatile.Read(ref _disposed) != 0) return;
+                    owed = [.. _owedAcks];
+                    _owedAcks.Clear();
                 }
+                // Lo que se calló por el fallo sale ahora. Antes esperaba a la siguiente reconexión: quien mandó un cambio
+                // separado lo conservaba sin acuse y el autor no lo recibía.
+                foreach ((string type, string id, string to) in owed) await SendRecoveryControlAsync(type, id, to).ConfigureAwait(false);
+                await SendSeparatedAsync().ConfigureAwait(false);
+                return;
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
@@ -398,23 +406,33 @@ public sealed partial class CollabEngine
                 JournalEntry? existing = _separated.FirstOrDefault(e => e.Patch.Id == patch.Id);
                 if (existing is not null && PatchWire.ToJson(existing.Patch) != PatchWire.ToJson(patch)) return;
                 AddSeparated(patch);
-                if (!Persist()) return;
+                if (!PersistOwing("cambio-separado-guardado", patch.Id, from)) return;
             }
             UiTask.Run(SendRecoveryControlAsync("cambio-separado-guardado", patch.Id, from));
             UiTask.Run(SendSeparatedAsync());
             return;
         }
         if (patch.Author != state.MyKey) return;
+        string received = relay ? "cambio-separado-guardado" : "cambio-separado-recibido";
         bool saved;
         lock (_m)
         {
             Unsettled.Add(patch, "Otra copia de la sala quedó al mando. Este cambio quedó en la copia anterior. Vuelve a entrar para conservarlo como uno nuevo o descartarlo.");
-            saved = Persist();
+            saved = PersistOwing(received, patch.Id, from);
         }
         _ = _ui(() => UnsettledChanged?.Invoke());
-        // Sin acuse hasta que el registro lo tenga: quien lo mandó conserva su copia y la reenvía al cambiar la conexión.
+        // Sin acuse hasta que el registro lo tenga: quien lo mandó conserva su copia mientras tanto.
         if (!saved) return;
-        UiTask.Run(SendRecoveryControlAsync(relay ? "cambio-separado-guardado" : "cambio-separado-recibido", patch.Id, from));
+        UiTask.Run(SendRecoveryControlAsync(received, patch.Id, from));
+    }
+
+    // Bajo _m. Se apunta antes de guardar, por si el reintento termina antes de volver aquí.
+    private bool PersistOwing(string type, string id, string to)
+    {
+        _owedAcks.Add((type, id, to));
+        if (!Persist()) return false;
+        _owedAcks.Remove((type, id, to));
+        return true;
     }
 
     private async Task SendRecoveryControlAsync(string type, string? id, string target)

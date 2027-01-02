@@ -9,7 +9,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **23. Primer uso del render en caché.** Sin sombreadores guardados, la primera composición tarda hasta 20 s (`render-en-cache.md`).
 - **49. Mover una frase por texto no mueve sus subtítulos.** `MoveWords` no arrastra la pista de subtítulos (D-061).
 - **20. FCPXML con clips solapados pierde la transición.** La importación los separa en dos pistas y la descarta (`intercambio.md`).
-- **3. Pruebas intermitentes.** `FailPathTests` (Sala) no llega a comprobar nada si al pool le sobran hilos: otro hilo se lleva siempre la continuación. Con 4 a 8 hilos pasa; la prueba tendría que ocupar el pool. `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows por esperar un tiempo fijo en lugar de una señal.
+- **3. Pruebas intermitentes.** `FailPathTests` (Sala) no llega a comprobar nada si al pool le sobran hilos: otro hilo se lleva siempre la continuación. Con 4 a 8 hilos pasa; la prueba tendría que ocupar el pool. `ConnectionTests.Closing_the_editor_cancels_running_calls_and_ends_the_host` (Sala) falló una vez en macOS: la cancelación llegó antes que el cierre y la prueba solo espera `ModuleException`. `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows por esperar un tiempo fijo en lugar de una señal.
 
 ## Edición
 
