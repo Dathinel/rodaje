@@ -42,6 +42,20 @@ public sealed class TranscriptPanelModelTests
     }
 
     [Fact]
+    public void RelinkedMediaWithAnotherDurationWarnsOnceThatTheTextMayNotMatch()
+    {
+        Project project = Talk();
+        TranscriptPanelModel model = Model(project);
+        Assert.Null(model.TakeStaleWarning());
+
+        project.Media[0].Duration = S(9);
+        Assert.True(model.Rebuild(project, project.Sequences[0], version: 1));
+        Assert.Contains("puede no coincidir", model.TakeStaleWarning());
+        Assert.True(model.Rebuild(project, project.Sequences[0], version: 2));
+        Assert.Null(model.TakeStaleWarning());
+    }
+
+    [Fact]
     public void SessionRebuildsAfterCommandsOnTheSameSequenceAndSelectsTheWordClips() => UiThread.Run(() =>
     {
         Project sample = Talk();

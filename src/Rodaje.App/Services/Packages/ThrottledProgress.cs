@@ -99,6 +99,11 @@ public sealed class ThrottledProgress<T> : IProgress<T>
             _lastDelivered = Now();
         }
 
-        _handler(value);
+        // Esto corre en el pool o en la interfaz: una excepción del llamador se informa en vez de tumbar el proceso.
+        UiTask.Run(() =>
+        {
+            _handler(value);
+            return Task.CompletedTask;
+        });
     }
 }

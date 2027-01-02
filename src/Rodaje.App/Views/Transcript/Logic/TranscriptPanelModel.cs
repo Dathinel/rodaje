@@ -1,3 +1,4 @@
+using Rodaje.App.Services.Transcripts;
 using Rodaje.Core.Commands;
 using Rodaje.Core.Editing;
 using Rodaje.Core.Model;
@@ -33,6 +34,7 @@ public sealed class TranscriptPanelModel
     private (int First, int Count)? _cut;
     private string _query = "";
     private int _match = -1;
+    private readonly HashSet<(string Project, string Transcript, long Duration)> _warned = [];
 
     public static Time MinimumPause { get; } = Time.FromSeconds(0.6);
     public static Time KeepPause { get; } = Time.FromSeconds(0.15);
@@ -91,6 +93,30 @@ public sealed class TranscriptPanelModel
         Pauses = [.. TranscriptEdits.Pauses(Document, MinimumPause).Select(p => new PauseChoice(p.ClipId, p.Start, p.End))];
         Find(_query);
         return true;
+    }
+
+    /// <summary>
+    /// Aviso de los medios reenlazados a un archivo de otra duración (D-061): los tiempos de su texto ya no valen. Una vez
+    /// por medio y duración; <c>null</c> si no hay nada nuevo que decir.
+    /// </summary>
+    public string? TakeStaleWarning()
+    {
+        if (_project is null || _sequence is null) return null;
+        var names = new List<string>();
+        foreach (MediaTranscript transcript in _transcripts)
+        {
+            if (transcript.Words.Count > 0 && _project.FindMedia(transcript.MediaId) is { } media
+                && !MediaTranscriber.SameDuration(transcript, media)
+                && _sequence.AllTracks.Any(t => t.Clips.Exists(c => c.MediaId == media.Id))
+                && _warned.Add((_project.Id, transcript.Id, media.Duration.Ticks)))
+            {
+                names.Add($"«{Path.GetFileName(media.Path)}»");
+            }
+        }
+
+        return names.Count == 0 ? null
+            : $"El texto de {string.Join(", ", names)} puede no coincidir: el archivo dura distinto que al transcribirlo. "
+                + "Vuelve a transcribirlo desde «Subtítulos automáticos».";
     }
 
     public bool IsSelected(int word) => SelectionFirst >= 0 && word >= SelectionFirst && word < SelectionFirst + SelectionCount;
