@@ -166,12 +166,12 @@ Git la añade automáticamente con el modificador `-s`:
 git commit -s -m "Núcleo: corrige el recorte de clips al inicio de la pista"
 ```
 
-El nombre y el correo deben ser reales y coincidir con los del autor del commit. Un PR con commits sin firmar no se puede unir hasta que se firmen; si lo olvidaste, `git rebase --signoff origin/main` firma los commits de tu rama.
+El nombre y el correo deben ser reales y coincidir con los del autor del commit. Un PR con commits sin firmar no se puede unir hasta que se firmen; si lo olvidaste, `git rebase --signoff origin/test` firma los commits de tu rama.
 
 ## Convención de Pull Requests
 
 1. **Apertura y ramas:**
-   - Haz un *fork* del repositorio y crea una rama descriptiva desde `main` (`area/descripcion-corta`, por ejemplo `export/nearest-aac` o `docs/guia-actualizada`).
+   - Haz un *fork* del repositorio y crea una rama descriptiva desde `test` (`area/descripcion-corta`, por ejemplo `export/nearest-aac` o `docs/guia-actualizada`). El PR va contra `test`; `main` solo recibe versiones ya validadas.
    - Abre el PR como **Borrador (Draft)** mientras se completan las pruebas o la revisión.
    - Un solo tema por PR. No agrupes cambios no relacionados.
 2. **Plantilla de PR:**
@@ -182,7 +182,7 @@ El nombre y el correo deben ser reales y coincidir con los del autor del commit.
    - **Zonas protegidas intocadas:** Un PR estándar **no debe modificar** archivos de infraestructura (`build/`, `.github/`), licencias (`LICENSE`, `LICENSE-EXCEPTION`, `TRADEMARK.md`), dependencias (`packages.lock.json`), ni autoría (`UpstreamAttribution.cs`). Los cambios en estas zonas requieren PRs independientes de revisión especial.
    - **Integridad de pruebas:** Las pruebas no deben debilitar aserciones ni usar `[Skip]` para esconder defectos.
 4. **Estrategia de unión:**
-   - Se unen mediante **Squash and Merge** conservando el mensaje descriptivo y la atribución del autor en el commit resultante sobre `main`.
+   - Se unen mediante **Squash and Merge** conservando el mensaje descriptivo y la atribución del autor en el commit resultante sobre `test`.
    - **Nunca se utiliza `--admin`** para saltar comprobaciones obligatorias ni protecciones de rama.
 
 ## Reglas legales
