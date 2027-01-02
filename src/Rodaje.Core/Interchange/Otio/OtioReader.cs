@@ -711,7 +711,7 @@ public static class OtioReader
 
     /// <summary>
     /// Gasta del presupuesto los objetos que hay en los arreglos de <paramref name="element"/>, a cualquier nivel. Los números
-    /// sueltos no cuentan: una curva o una máscara larga de Rodaje es legítima.
+    /// sueltos, los keyframes y las curvas de título no cuentan: un seguimiento largo de Rodaje tiene cientos de miles.
     /// </summary>
     private static void CountJsonObjects(JsonElement element, ref int count, InterchangeLimits limits)
     {
@@ -731,7 +731,10 @@ public static class OtioReader
         {
             foreach (JsonProperty prop in element.EnumerateObject())
             {
-                CountJsonObjects(prop.Value, ref count, limits);
+                if (!prop.NameEquals("keyframes") && !prop.NameEquals("curves"))
+                {
+                    CountJsonObjects(prop.Value, ref count, limits);
+                }
             }
         }
     }

@@ -98,7 +98,7 @@ public sealed class OtioLimitsTests
             Duration = Time.FromFrames(25, rate),
             SourceIn = Time.Zero,
             SourceOut = Time.FromFrames(25, rate),
-            Effects = [.. Enumerable.Range(0, 20).Select(e => new EffectInstance { Id = $"e{i}-{e}", Type = BuiltInEffects.Crop })],
+            Effects = [.. Enumerable.Range(0, 20).Select(e => new EffectInstance { Id = $"e{i}-{e}", Type = BuiltInEffects.Crop, Parameters = Tracked(rate) })],
         })];
         var sequence = new Sequence { Id = "s", Name = "Test", FrameRate = rate, VideoTracks = [new Track { Id = "t", Kind = TrackKind.Video, Name = "V1", Clips = [.. clips] }] };
         var media = new MediaRef { Id = "m", Path = "C:\\m.mov", HasVideo = true, Duration = Time.FromFrames(25, rate), FrameRate = rate, Width = 1920, Height = 1080 };
@@ -109,7 +109,8 @@ public sealed class OtioLimitsTests
             otio["metadata"]!["rodaje"]!["huella"] = "otra";
         }
 
-        // Lo estándar son unos pocos objetos y cabe en los dos casos; los 60 efectos, solo en el primero.
+        // Lo estándar son unos pocos objetos y cabe en los dos casos; los 60 efectos, solo en el primero. Sus 1500 keyframes
+        // no cuentan: si contaran, un seguimiento largo perdería los ajustes al volver a importarlo.
         foreach ((int limit, int effects) in new[] { (200, 20), (15, 0) })
         {
             var report = new InterchangeReport();
@@ -123,6 +124,11 @@ public sealed class OtioLimitsTests
             Assert.Equal(effects == 0, report.Issues.Any(i => i.Severity == IssueSeverity.Lost));
         }
     }
+
+    private static Dictionary<string, Parameter> Tracked(Rational rate) => new()
+    {
+        ["left"] = new Parameter { Keyframes = [.. Enumerable.Range(0, 25).Select(f => new Keyframe(Time.FromFrames(f, rate), f / 100.0))] },
+    };
 
     [Fact]
     public void Long_text_fields_are_rejected()
