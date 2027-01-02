@@ -61,6 +61,23 @@ public sealed class CommunityArchiveLimitsTests
         Assert.Contains("no coincide", error.Message, StringComparison.Ordinal);
     }
 
+    // Hay programas que escriben el registro ZIP64 aunque no haga falta: entre el directorio y el cierre quedan 76 bytes.
+    [Fact]
+    public void Acepta_un_registro_ZIP64_que_el_cierre_no_necesita()
+    {
+        using var folder = new TempDirectory();
+        string path = folder.File("zip64.paquete");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) zip.CreateEntry("otro.txt");
+        byte[] bytes = File.ReadAllBytes(path);
+        byte[] record = new byte[76];
+        BinaryPrimitives.WriteUInt32LittleEndian(record, 0x06064b50);
+        BinaryPrimitives.WriteUInt32LittleEndian(record.AsSpan(56), 0x07064b50);
+        File.WriteAllBytes(path, [.. bytes[..^22], .. record, .. bytes[^22..]]);
+
+        PackageInstallException error = Assert.Throws<PackageInstallException>(() => CommunityArchive.Inspect(path, null, null, default));
+        Assert.Contains("paquete.json", error.Message, StringComparison.Ordinal); // Pasa el directorio y falla después.
+    }
+
     [Fact]
     public void Rechaza_un_segundo_cierre_escondido_en_el_comentario()
     {
