@@ -264,7 +264,8 @@ public sealed partial class AutosaveService : IDisposable
         }
 
         string suggested = $"{recoverable.ProjectName} (recuperado){ProjectSerializer.FileExtension}";
-        string? target = RecoveredPathNextTo(recoverable.ProjectPath, recoverable.ProjectName);
+        string? target = ReserveRecoveredPathNextTo(recoverable.ProjectPath, recoverable.ProjectName, out IDisposable? held);
+        using IDisposable? reservation = held;
         bool chosen = target is null;
         if (target is null)
         {
@@ -348,11 +349,61 @@ public sealed partial class AutosaveService : IDisposable
     /// <c>«nombre» (recuperado).rodaje</c> en la carpeta del proyecto original, sin pisar nada que exista; <c>null</c>
     /// si el proyecto nunca se guardó o su carpeta ya no está.
     /// </summary>
-    public static string? RecoveredPathNextTo(string? projectPath, string projectName)
+    public static string? RecoveredPathNextTo(string? projectPath, string projectName) =>
+        // Path.Exists y no File.Exists: una carpeta con ese nombre también impide guardar ahí, y elegirla hacía que
+        // «Recuperar» fallara siempre.
+        RecoveredCandidates(projectPath, projectName).FirstOrDefault(c => !Path.Exists(c));
+
+    /// <summary>
+    /// Como <see cref="RecoveredPathNextTo"/>, y aparta el nombre hasta soltar <paramref name="reservation"/>: dos
+    /// ventanas que recuperan a la vez no eligen el mismo. La marca es un archivo aparte que se borra solo; crear vacío el
+    /// destino haría que guardar dejara un «.bak» vacío, o pisara uno anterior.
+    /// </summary>
+    internal static string? ReserveRecoveredPathNextTo(string? projectPath, string projectName, out IDisposable? reservation)
+    {
+        reservation = null;
+        foreach (string candidate in RecoveredCandidates(projectPath, projectName))
+        {
+            if (Path.Exists(candidate))
+            {
+                continue;
+            }
+
+            // No más larga que «.tmp»: así cabe siempre que quepa el temporal del guardado.
+            string mark = candidate + ".res";
+            try
+            {
+                var held = new FileStream(mark, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                // La otra ventana pudo guardar y soltar su marca entre las dos comprobaciones.
+                if (Path.Exists(candidate))
+                {
+                    held.Dispose();
+                    continue;
+                }
+
+                reservation = held;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (Path.Exists(mark) || Path.Exists(candidate))
+                {
+                    continue;
+                }
+
+                // No se puede escribir en la carpeta: el guardado lo dirá con su error.
+            }
+
+            return candidate;
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> RecoveredCandidates(string? projectPath, string projectName)
     {
         if (string.IsNullOrWhiteSpace(projectPath))
         {
-            return null;
+            yield break;
         }
 
         string? folder;
@@ -365,12 +416,12 @@ public sealed partial class AutosaveService : IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return null;
+            yield break;
         }
 
         if (folder is null || !Directory.Exists(folder))
         {
-            return null;
+            yield break;
         }
 
         if (baseName.Length == 0)
@@ -397,19 +448,11 @@ public sealed partial class AutosaveService : IDisposable
             // Al guardar se escribe antes «nombre.rodaje.tmp», que también tiene que caber.
             if (fileName.Length + ProjectSerializer.TempSuffix.Length > 255)
             {
-                return null;
+                yield break;
             }
 
-            string candidate = Path.Combine(folder, fileName);
-            // Path.Exists y no File.Exists: una carpeta con ese nombre también impide guardar ahí, y elegirla hacía que
-            // «Recuperar» fallara siempre.
-            if (!Path.Exists(candidate))
-            {
-                return candidate;
-            }
+            yield return Path.Combine(folder, fileName);
         }
-
-        return null;
     }
 
     /// <summary>Cierre normal de la ventana: borra las copias de esta sesión; lo ofrecido y no decidido se vuelve a ofrecer.</summary>

@@ -19,6 +19,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Agentes.** Al apagar la puerta se espera a que terminen las órdenes en curso: ninguna puede lanzar otro trabajo después del cierre.
 - **Transcripción.** Tras reenlazar un medio transcrito a un archivo de otra duración, el panel avisa de que el texto puede no coincidir.
 - **Estabilidad.** Un fallo al pintar el avance de una descarga se informa en vez de cerrar la aplicación.
+- **Recuperar.** Dos ventanas que recuperan a la vez ya no eligen el mismo nombre ni se reemplazan la copia recuperada.
 
 ## [1.0.9] - 2026-12-30
 
