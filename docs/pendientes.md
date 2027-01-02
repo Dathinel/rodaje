@@ -52,6 +52,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **Diagnóstico.** Revisar rutas locales en los mensajes y registros, y las tareas de interfaz que fallan sin pasar la sesión a fallida (`CollabEngine`).
 - **Estructura.** Mover `OverPublicRelay` a `DirectShare` y unir `Throttled` con `ThrottledProgress`.
 - **Guía.** Falta una página en `docs/guia/` para abrir una sala, invitar y entrar.
+- **Cambios que no entraron.** Si se pierde el acuse del autor, un cambio que ya conservó o descartó vuelve a aparecer al reenviarse: solo se descartan los repetidos que siguen en la lista (`UnsettledChanges.Add`).
 - **Roles.** El validador de Rodaje no comprueba el rol del autor: depende de que Sala corte antes a quien solo mira.
 
 ## Por medir

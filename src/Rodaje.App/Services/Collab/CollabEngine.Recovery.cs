@@ -119,8 +119,8 @@ public sealed partial class CollabEngine
                 }
                 // Lo que se calló por el fallo sale ahora. Antes esperaba a la siguiente reconexión: quien mandó un cambio
                 // separado lo conservaba sin acuse y el autor no lo recibía.
-                foreach ((string type, string id, string to) in owed) await SendRecoveryControlAsync(type, id, to).ConfigureAwait(false);
-                await SendSeparatedAsync().ConfigureAwait(false);
+                foreach ((string type, string id, string to) in owed) UiTask.Run(SendRecoveryControlAsync(type, id, to));
+                UiTask.Run(SendSeparatedAsync());
                 return;
             }
         }
@@ -286,15 +286,21 @@ public sealed partial class CollabEngine
         bool trimmed = false;
         while (_separated.Count(e => e.Patch.Author == patch.Author) > MaxSeparatedPerAuthor)
         {
-            RemoveSeparated(_separated.First(e => e.Patch.Author == patch.Author));
-            trimmed = true;
+            Trim(_separated.First(e => e.Patch.Author == patch.Author));
         }
         while (_separatedBytes > MaxSeparatedBytes || _separated.Count > CollabJournal.MaxEntries / 2)
         {
-            RemoveSeparated(_separated[0]);
-            trimmed = true;
+            Trim(_separated[0]);
         }
         if (trimmed) _ = _ui(() => _notice("Se alcanzó el límite de cambios separados sin entregar. Se descartaron los más antiguos. Conserva una copia del proyecto anterior para recuperarlos.", true));
+
+        void Trim(JournalEntry entry)
+        {
+            RemoveSeparated(entry);
+            // Lo que no llegó a guardarse no se acusa: quien lo mandó todavía lo tiene.
+            _owedAcks.RemoveWhere(a => a.Id == entry.Patch.Id);
+            trimmed = true;
+        }
     }
 
     private static int SeparatedBytes(Patch patch) => Encoding.UTF8.GetByteCount(PatchWire.ToJson(patch)) + 128;
@@ -311,7 +317,8 @@ public sealed partial class CollabEngine
         lock (_m)
         {
             RoomState state = _room.State;
-            if (!_recoveryReady || state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected) || _separated.Count == 0 || !Persist()) return;
+            // Cerrado el motor, otro puede estar usando ya esta carpeta: guardar aquí pisaría su registro.
+            if (Volatile.Read(ref _disposed) != 0 || !_recoveryReady || state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected) || _separated.Count == 0 || !Persist()) return;
             deliveries = [];
             foreach (JournalEntry entry in _separated.Where(e => !state.IsHost || state.Members.Any(m => m.Key == e.Patch.Author && m.Online)))
             {

@@ -416,8 +416,8 @@ public sealed class CollabRecoveryTests
         CollabJournal oldJournal = new(a.Room.RoomFolder);
         JournalEntry separated = Assert.Single(oldJournal.Load(() => Assert.Fail("registro válido"))!.Entries, e => e.Kind == "separated");
         Assert.Equal(author, separated.Patch.Author);
-        // La custodia no se puede guardar mientras otro programa retiene registro.jsonl, y los reenvíos de la conexión llegan
-        // en ese rato. Cuando el reintento la guarda ya no viene ninguno más: el acuse tiene que salir de ahí.
+        // La custodia no se puede guardar mientras otro programa retiene registro.jsonl. Tras ese fallo no llega ningún
+        // reenvío más, así que el acuse solo puede salir del reintento que consigue guardarla.
         CollabJournal winner = new(b.Room.RoomFolder);
         TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int failedCustody = 0;
@@ -428,10 +428,12 @@ public sealed class CollabRecoveryTests
             Interlocked.Increment(ref failedCustody);
             return false;
         };
+        a.Engine.SendRecoveryForTests = (data, target, stop) =>
+            Volatile.Read(ref failedCustody) == 0 ? a.Room.SendDirectAsync(data, target, stop) : Task.CompletedTask;
         // Frontera del motor como en las otras pruebas de Superada: Sala hace el traspaso real.
         await a.Room.HandOverAsync(b.Room.State.MyKey);
         await CollabHarness.Until(() => Volatile.Read(ref failedCustody) > 0, "la custodia sin guardar");
-        await Task.Delay(1000);
+        Assert.Single(oldJournal.Load(() => Assert.Fail("registro válido"))!.Entries, e => e.Kind == "separated");
         released.SetResult();
         await CollabHarness.Until(() => winner.Load(() => { })?.Entries.Any(e => e.Kind == "separated") == true, "la custodia en el ganador");
         await CollabHarness.Until(() => oldJournal.Load(() => { })?.Entries.All(e => e.Kind != "separated") == true, "el acuse de custodia");
@@ -477,6 +479,40 @@ public sealed class CollabRecoveryTests
         Assert.Empty(a.Desyncs);
         Assert.Empty(b.Desyncs);
         Assert.Empty(c.Desyncs);
+    }
+
+    [SalaFact]
+    public async Task Un_cambio_recortado_antes_de_guardarse_no_se_acusa()
+    {
+        (Replica host, Replica guest) = await CollabEngineTests.StartAsync();
+        await using Replica a = host;
+        await using Replica b = guest;
+        Patch sample = AddMarker(b.Live) with { Author = new string('f', 64) };
+        Patch[] patches = [.. Enumerable.Range(0, CollabEngine.MaxSeparatedPerAuthor + 1).Select(_ => sample with { Id = Guid.NewGuid().ToString("N") })];
+        System.Collections.Concurrent.ConcurrentQueue<string> acks = new();
+        a.Room.DirectReceived += (_, data) =>
+        {
+            if (data.TryGetProperty("tipo", out JsonElement type) && type.GetString() == "cambio-separado-guardado") acks.Enqueue(data.GetProperty("id").GetString()!);
+        };
+        await a.Room.HandOverAsync(b.Room.State.MyKey);
+        await CollabHarness.Until(() => b.Room.State.IsHost && b.Room.State.Members.Any(m => m.Key == a.Room.State.MyKey && m.Online), "el traspaso");
+        CollabJournal journal = new(b.Room.RoomFolder);
+        TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        b.Engine.WaitForJournalRetry = (_, stop) => released.Task.WaitAsync(stop);
+        b.Engine.SaveJournal = s => released.Task.IsCompleted && journal.Save(s);
+        foreach (Patch patch in patches)
+            b.Engine.OnRecoveryDirect(a.Room.State.MyKey, JsonSerializer.SerializeToElement(new { tipo = "cambio-separado", patch = JsonSerializer.Deserialize<JsonElement>(PatchWire.ToJson(patch)) }));
+        released.SetResult();
+        await CollabHarness.Until(() => acks.Count >= CollabEngine.MaxSeparatedPerAuthor, "los acuses de lo guardado");
+        Assert.Equal(patches.Skip(1).Select(p => p.Id).Order(), acks.Order());
+        Assert.Equal(acks.Order(), journal.Load(() => Assert.Fail("registro válido"))!.Entries.Where(e => e.Kind == "separated").Select(e => e.Patch.Id).Order());
+
+        // Cerrado el motor, un envío rezagado no vuelve a escribir en una carpeta que ya puede estar usando otro.
+        await b.Ui.Post(b.Engine.Dispose);
+        int late = 0;
+        b.Engine.SaveJournal = _ => Interlocked.Increment(ref late) > 0;
+        await b.Engine.SendSeparatedAsync();
+        Assert.Equal(0, late);
     }
 
     [SalaFact]
