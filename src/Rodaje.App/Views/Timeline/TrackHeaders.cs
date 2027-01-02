@@ -207,7 +207,8 @@ internal sealed class TrackHeaders
             return;
         }
 
-        _signature = signature;
+        // La firma se guarda al acabar: si WinUI falla a medias, la próxima vez se arman todas en vez de darse por hechas.
+        _signature = "";
         _canvas.Children.Clear();
         _gains.Clear();
         _grids.Clear();
@@ -215,6 +216,8 @@ internal sealed class TrackHeaders
         {
             _canvas.Children.Add(Build(row, magnetic, width));
         }
+
+        _signature = signature;
     }
 
     private Grid Build(TrackRow row, bool magnetic, double width)
@@ -456,9 +459,17 @@ internal sealed class TrackHeaders
 
     private static readonly (string Text, int? Height)[] Heights = [("Compacta", 32), ("Normal", null), ("Alta", 96), ("Muy alta", 160)];
 
+    /// <summary>Se arma al abrirlo: las cabeceras se rehacen con cada cambio de pistas y casi ninguna abre su menú.</summary>
     private MenuFlyout Menu(TrackRow row)
     {
         var menu = new MenuFlyout();
+        menu.Opening += (_, _) => Fill(menu, row);
+        return menu;
+    }
+
+    private void Fill(MenuFlyout menu, TrackRow row)
+    {
+        menu.Items.Clear();
         AddAskItem(menu, row.TrackId);
         var height = new MenuFlyoutSubItem { Text = "Alto de la pista", Icon = new FontIcon { Glyph = "" } };
         foreach ((string text, int? value) in Heights)
@@ -531,56 +542,41 @@ internal sealed class TrackHeaders
             menu.Items.Add(effects);
             menu.Items.Add(dynamics);
             Track track = row.Track;
-
-            // Se arma al abrir: la cabecera no se rehace cuando cambian los efectos de la pista.
-            menu.Opening += (_, _) =>
+            effects.IsEnabled = !track.Locked;
+            AudioPreset? current = AudioPresetCommands.Match(track.Effects, out bool has);
+            effects.Items.Add(PresetItem(track.Id, null, "Sin ecualizador ni compresor", !has));
+            effects.Items.Add(new MenuFlyoutSeparator());
+            foreach (AudioPreset preset in AudioPresets.All)
             {
-                effects.Items.Clear();
-                effects.IsEnabled = !track.Locked;
-                AudioPreset? current = AudioPresetCommands.Match(track.Effects, out bool has);
-                effects.Items.Add(PresetItem(track.Id, null, "Sin ecualizador ni compresor", !has));
-                effects.Items.Add(new MenuFlyoutSeparator());
-                foreach (AudioPreset preset in AudioPresets.All)
-                {
-                    effects.Items.Add(PresetItem(track.Id, preset, preset.Name, ReferenceEquals(preset, current)));
-                }
+                effects.Items.Add(PresetItem(track.Id, preset, preset.Name, ReferenceEquals(preset, current)));
+            }
 
-                if (has && current is null)
-                {
-                    effects.Items.Add(new RadioMenuFlyoutItem { Text = "Personalizado", IsChecked = true, IsEnabled = false, GroupName = "preajuste" });
-                }
-            };
+            if (has && current is null)
+            {
+                effects.Items.Add(new RadioMenuFlyoutItem { Text = "Personalizado", IsChecked = true, IsEnabled = false, GroupName = "preajuste" });
+            }
         }
-
-        return menu;
     }
 
-    /// <summary>«Pedir la pista a Ana»: solo se ve al abrir el menú si otra persona de la sala tiene la pista reservada.</summary>
+    /// <summary>«Pedir la pista a Ana»: solo sale si otra persona de la sala tiene la pista reservada al abrir el menú.</summary>
     private void AddAskItem(MenuFlyout menu, string trackId)
     {
-        if (TrackOwnerToAsk is null)
+        if (TrackOwnerToAsk?.Invoke(trackId) is not { } owner)
         {
             return;
         }
 
-        var ask = new MenuFlyoutItem { Text = "Pedir la pista", Icon = new FontIcon { Glyph = "\uE77B" }, Visibility = Visibility.Collapsed };
+        var ask = new MenuFlyoutItem { Text = $"Pedir la pista a {owner}", Icon = new FontIcon { Glyph = "\uE77B" } };
         ask.Click += (_, _) => AskTrackRequested?.Invoke(trackId);
-        var separator = new MenuFlyoutSeparator { Visibility = Visibility.Collapsed };
         menu.Items.Add(ask);
-        menu.Items.Add(separator);
-        menu.Opening += (_, _) =>
-        {
-            string? owner = TrackOwnerToAsk?.Invoke(trackId);
-            ask.Visibility = separator.Visibility = owner is null ? Visibility.Collapsed : Visibility.Visible;
-            ask.Text = owner is null ? "Pedir la pista" : $"Pedir la pista a {owner}";
-        };
+        menu.Items.Add(new MenuFlyoutSeparator());
     }
 
     private void AddOrderItems(MenuFlyout menu, TrackRow row)
     {
         string trackId = row.TrackId;
-        var up = new MenuFlyoutItem { Text = "Subir pista", Icon = new FontIcon { Glyph = "\uE74A" } };
-        var down = new MenuFlyoutItem { Text = "Bajar pista", Icon = new FontIcon { Glyph = "\uE74B" } };
+        var up = new MenuFlyoutItem { Text = "Subir pista", Icon = new FontIcon { Glyph = "\uE74A" }, IsEnabled = !row.Track.Locked && CanStep?.Invoke(trackId, true) == true };
+        var down = new MenuFlyoutItem { Text = "Bajar pista", Icon = new FontIcon { Glyph = "\uE74B" }, IsEnabled = !row.Track.Locked && CanStep?.Invoke(trackId, false) == true };
         var delete = new MenuFlyoutItem { Text = "Eliminar pista", Icon = new FontIcon { Glyph = "\uE74D" }, IsEnabled = !row.IsMain && !row.Track.Locked };
         if (row.IsMain)
         {
@@ -591,11 +587,6 @@ internal sealed class TrackHeaders
         down.Click += (_, _) => Later(() => StepRequested?.Invoke(trackId, false));
         delete.Click += (_, _) => Later(() => DeleteRequested?.Invoke(trackId));
         delete.KeyboardAcceleratorTextOverride = Key(ActionIds.Delete);
-        menu.Opening += (_, _) =>
-        {
-            up.IsEnabled = !row.Track.Locked && CanStep?.Invoke(trackId, true) == true;
-            down.IsEnabled = !row.Track.Locked && CanStep?.Invoke(trackId, false) == true;
-        };
         menu.Items.Add(up);
         menu.Items.Add(down);
         menu.Items.Add(delete);

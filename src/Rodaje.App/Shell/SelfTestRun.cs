@@ -851,6 +851,35 @@ internal static partial class SelfTestRun
         }
     }
 
+    /// <summary>El menú de una cabecera de pista se arma al abrirlo: sale entero la primera vez y al volver a abrirlo.</summary>
+    private static async Task TrackMenuAsync(MainWindow window)
+    {
+        Grid header = ((Canvas)window.TimelinePane.FindName("HeadersCanvas")).Children.OfType<Grid>().Last();
+        var menu = (MenuFlyout)header.ContextFlyout;
+        int first = 0;
+        bool closed = false;
+        menu.Closed += (_, _) => closed = true;
+        foreach (string capture in (string[])["pista-menu", "pista-menu-otra-vez"])
+        {
+            closed = false;
+            menu.ShowAt(header);
+            MenuFlyoutPresenter? shown = null;
+            await WaitForAsync(() => (shown = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(window.XamlRoot)
+                .Select(p => p.Child).OfType<MenuFlyoutPresenter>().FirstOrDefault()) is not null, 5, "el menú de la pista no se abrió");
+            string[] texts = [.. menu.Items.OfType<MenuFlyoutItem>().Select(i => i.Text)];
+            if (!texts.Contains("Subir pista") || !texts.Contains("Eliminar pista") || (first > 0 && texts.Length != first))
+            {
+                throw new InvalidOperationException($"El menú de la pista salió incompleto o repetido: {string.Join(", ", texts)}.");
+            }
+
+            first = texts.Length;
+            await CaptureElementAsync(shown!, capture);
+            menu.Hide();
+            // IsOpen ya es falso mientras se cierra, y abrirlo en ese momento no hace nada.
+            await WaitForAsync(() => closed, 5, "el menú de la pista no se cerró");
+        }
+    }
+
     /// <summary>
     /// Abre Complementos y espera la consulta del catálogo publicado: sin conexión la página sigue y solo lo dice en la nota.
     /// </summary>
