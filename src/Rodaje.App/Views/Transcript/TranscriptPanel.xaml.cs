@@ -131,6 +131,7 @@ internal sealed partial class TranscriptPanel : UserControl, IFocusedShortcutTar
         Scroller.Visibility = Model.Document.Words.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UpdateSummary();
         FollowCursor();
+        if (Model.TakeStaleWarning() is { } warning) session.Notify(NotificationSeverity.Warning, "Transcripción", warning);
     }
 
     private void OnParagraphPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)

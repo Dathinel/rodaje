@@ -17,6 +17,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Audio.** Cambiar la saturación mientras suena ya no da un chasquido.
 - **Paquetes y módulos.** Un paquete que esconde entradas detrás de su índice se rechaza antes de abrirlo, y si falta `paquete.json` se dice así. Una tarea de CPU ya no retiene la memoria de video de un módulo que se está cerrando.
 - **Agentes.** Al apagar la puerta se espera a que terminen las órdenes en curso: ninguna puede lanzar otro trabajo después del cierre.
+- **Transcripción.** Tras reenlazar un medio transcrito a un archivo de otra duración, el panel avisa de que el texto puede no coincidir.
 
 ## [1.0.9] - 2026-12-30
 
