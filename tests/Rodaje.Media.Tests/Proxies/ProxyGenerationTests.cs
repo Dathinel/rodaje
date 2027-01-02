@@ -333,9 +333,11 @@ public sealed class ProxyJobTests(ITestOutputHelper output)
     }
 
     [NvencFact]
+    [Trait("Categoria", "TiempoReal")]
     public async Task Nvenc_generation_speed_for_1080p() => await MeasureSpeed(ProxyTestMedia.H264Ntsc30, verifyFrames: false);
 
     [NvencFact(LongRunning = true)]
+    [Trait("Categoria", "TiempoReal")]
     public async Task Nvenc_generation_speed_for_4k_hevc_10_bit() => await MeasureSpeed(ProxyTestMedia.Uhd, verifyFrames: true);
 
     private async Task MeasureSpeed(MediaSpec spec, bool verifyFrames)
