@@ -21,6 +21,9 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Transcripción.** Tras reenlazar un medio transcrito a un archivo de otra duración, el panel avisa de que el texto puede no coincidir.
 - **Estabilidad.** Un fallo al pintar el avance de una descarga se informa en vez de cerrar la aplicación.
 - **Recuperar.** Dos ventanas que recuperan a la vez ya no eligen el mismo nombre ni se reemplazan la copia recuperada.
+- **Render en caché.** «Borrar el render en caché» y la limpieza periódica ya no traban la ventana mientras se borran los archivos.
+- **Intercambio.** Un OTIO con una cantidad desmedida de objetos se rechaza con su aviso en vez de agotar la memoria.
+- **Procesos.** Un `ffmpeg.exe` o un módulo dañado da su aviso al momento. Antes, una ventana de Windows esperaba un clic y nada más podía arrancar mientras tanto.
 
 ## [1.0.9] - 2026-12-30
 
