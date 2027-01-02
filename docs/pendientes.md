@@ -53,6 +53,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **Estructura.** Mover `OverPublicRelay` a `DirectShare` y unir `Throttled` con `ThrottledProgress`.
 - **Guía.** Falta una página en `docs/guia/` para abrir una sala, invitar y entrar.
 - **Cambios que no entraron.** Si se pierde el acuse del autor, un cambio que ya conservó o descartó vuelve a aparecer al reenviarse: solo se descartan los repetidos que siguen en la lista (`UnsettledChanges.Add`).
+- **Muchos cambios separados.** Sala admite a un invitado 40 mensajes seguidos y luego 20 por segundo, y lo echa si insiste. Entregar o acusar más de unos 100 cambios separados de una vez podría expulsarlo (`SendSeparatedAsync`, `OnRecoveryDirect`). Visto al leer el código, sin reproducir.
 - **Roles.** El validador de Rodaje no comprueba el rol del autor: depende de que Sala corte antes a quien solo mira.
 
 ## Por medir

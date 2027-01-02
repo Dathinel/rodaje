@@ -38,6 +38,8 @@ public sealed partial class CollabEngine
     private bool _persistRetryScheduled;
     // Bajo _m. Acuses de lo recibido que aún no está en disco: los manda el reintento que consigue guardarlo.
     private readonly HashSet<(string Type, string Id, string To)> _owedAcks = [];
+    // Bajo _m. Un guardado fallido dejó entregas sin mandar.
+    private bool _deliveriesHeld;
 
     public UnsettledChanges Unsettled { get; } = new();
     public event Action? UnsettledChanged;
@@ -107,6 +109,7 @@ public sealed partial class CollabEngine
             {
                 await WaitForJournalRetry(wait, stop).ConfigureAwait(false);
                 (string Type, string Id, string To)[] owed;
+                bool held;
                 lock (_m)
                 {
                     // Un cambio posterior pudo guardarlo ya. Se libera el turno bajo el mismo candado para que un
@@ -116,11 +119,17 @@ public sealed partial class CollabEngine
                     if (_persistenceFailed || Volatile.Read(ref _disposed) != 0) return;
                     owed = [.. _owedAcks];
                     _owedAcks.Clear();
+                    held = _deliveriesHeld;
                 }
                 // Lo que se calló por el fallo sale ahora. Antes esperaba a la siguiente reconexión: quien mandó un cambio
                 // separado lo conservaba sin acuse y el autor no lo recibía.
-                foreach ((string type, string id, string to) in owed) UiTask.Run(SendRecoveryControlAsync(type, id, to));
-                UiTask.Run(SendSeparatedAsync());
+                if (held) UiTask.Run(SendSeparatedAsync());
+                foreach ((string type, string id, string to) in owed)
+                {
+                    await SendRecoveryControlAsync(type, id, to).ConfigureAwait(false);
+                    // Sala admite 20 mensajes por segundo de un invitado y echa a quien insiste: una ráfaga no sale de golpe.
+                    if (!_room.State.IsHost) await Task.Delay(60, stop).ConfigureAwait(false);
+                }
                 return;
             }
         }
@@ -318,7 +327,9 @@ public sealed partial class CollabEngine
         {
             RoomState state = _room.State;
             // Cerrado el motor, otro puede estar usando ya esta carpeta: guardar aquí pisaría su registro.
-            if (Volatile.Read(ref _disposed) != 0 || !_recoveryReady || state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected) || _separated.Count == 0 || !Persist()) return;
+            if (Volatile.Read(ref _disposed) != 0 || !_recoveryReady || state.Phase is not (RoomPhase.Hosting or RoomPhase.Connected) || _separated.Count == 0) return;
+            _deliveriesHeld = !Persist();
+            if (_deliveriesHeld) return;
             deliveries = [];
             foreach (JournalEntry entry in _separated.Where(e => !state.IsHost || state.Members.Any(m => m.Key == e.Patch.Author && m.Online)))
             {
@@ -413,6 +424,7 @@ public sealed partial class CollabEngine
                 JournalEntry? existing = _separated.FirstOrDefault(e => e.Patch.Id == patch.Id);
                 if (existing is not null && PatchWire.ToJson(existing.Patch) != PatchWire.ToJson(patch)) return;
                 AddSeparated(patch);
+                _deliveriesHeld = true;
                 if (!PersistOwing("cambio-separado-guardado", patch.Id, from)) return;
             }
             UiTask.Run(SendRecoveryControlAsync("cambio-separado-guardado", patch.Id, from));
