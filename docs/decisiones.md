@@ -12,14 +12,14 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 
 ## D-002. Repositorio propio y licencia inicial MIT (9 de octubre de 2026). Licencia sustituida por D-032
 
-- **Decisión.** Repositorio `Dathinel/rodaje` con el fondo legal completo desde el principio (`LICENCIAS.md`, `THIRD-PARTY-NOTICES.txt`, `docs/legal.md`). La licencia inicial fue MIT; nunca se publicó con ella.
-- **Vigente.** El código de proyectos GPL ajenos (Kdenlive, Shotcut, Olive) solo se estudia, nunca se copia ([legal.md](legal.md), «Sala limpia»).
+- **Decisión.** Repositorio `Dathinel/rodaje` con el fondo legal completo desde el principio (`LICENCIAS.md`, `THIRD-PARTY-NOTICES.txt`, `docs/legal/legal.md`). La licencia inicial fue MIT; nunca se publicó con ella.
+- **Vigente.** El código de proyectos GPL ajenos (Kdenlive, Shotcut, Olive) solo se estudia, nunca se copia ([legal.md](legal/legal.md), «Sala limpia»).
 
 ## D-003. Stack: .NET 10 LTS con WinUI 3 (9 de octubre de 2026)
 
 - **Decisión.** C# sobre .NET 10 (LTS) con interfaz WinUI 3 (Windows App SDK). Lo decisivo es `SwapChainPanel`, que muestra una cadena de intercambio de Direct3D 11 dentro de la interfaz sin copias. Solo se escribe C++ donde una medición demuestre que C# no alcanza.
 - **Por qué.** WPF integra D3D11 mediante `D3DImage` (pensado para D3D9, con copias); Avalonia presenta D3D11 de forma menos directa y su ventaja multiplataforma no aplica; C++ con Qt 6 rinde más, pero es más lento de escribir para una sola persona y trae las obligaciones de Qt; Rust tiene un ecosistema de interfaz inmaduro en Windows; Python no da el rendimiento ni el empaquetado nativo.
-- **Consecuencia.** El programa queda ligado a Windows. Los binarios del Windows App SDK se redistribuyen bajo los términos de licencia de Microsoft, no bajo la GPLv3 ([legal.md](legal.md), punto b).
+- **Consecuencia.** El programa queda ligado a Windows. Los binarios del Windows App SDK se redistribuyen bajo los términos de licencia de Microsoft, no bajo la GPLv3 ([legal.md](legal/legal.md), punto b).
 
 ## D-004. Entrega autocontenida con Native AOT (9 de octubre de 2026)
 
@@ -37,7 +37,7 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 
 - **Decisión.** Se usan las compilaciones `lgpl-shared` de BtbN (https://github.com/BtbN/FFmpeg-Builds), sin libx264 ni libx265 y con `--enable-version3`: la licencia efectiva es LGPL v3. Las DLL se cargan con FFmpeg.AutoGen (MIT). H.264 y HEVC se codifican por GPU o con Media Foundation, nunca con libx264.
 - **Por qué.** FFmpeg es la única opción realista para leer casi cualquier formato. Una compilación GPL sería compatible con la GPLv3 de Rodaje, pero metería código GPL ajeno en la distribución (lo que impide conceder el permiso para complementos sobre esa parte, D-032) y los codificadores x264 y x265, con su exposición a patentes. Compilar uno propio cuesta mantenimiento; Media Foundation sola cubre menos formatos; libmpv, ver D-012.
-- **Consecuencia.** Hay que cumplir la lista LGPL de [legal.md](legal.md): DLL sin renombrar, fuente exacta u oferta escrita, línea de configuración, créditos y sin prohibir la ingeniería inversa de esa parte. El FFmpeg GPL de gyan.dev es solo herramienta de desarrollo y nunca va a `dist\`.
+- **Consecuencia.** Hay que cumplir la lista LGPL de [legal.md](legal/legal.md): DLL sin renombrar, fuente exacta u oferta escrita, línea de configuración, créditos y sin prohibir la ingeniería inversa de esa parte. El FFmpeg GPL de gyan.dev es solo herramienta de desarrollo y nunca va a `dist\`.
 
 ## D-007. Unidad de tiempo: ticks de 1/705 600 000 s (9 de octubre de 2026)
 
@@ -89,7 +89,7 @@ El nombre de trabajo «FotoShot» quedaba a una letra de Photoshop y ya existía
 - **Contexto.** «FotoToma» no sonaba a editor de video.
 - **Decisión.** El programa se llama **Rodaje**: repositorio `Dathinel/rodaje`, espacios de nombres `Rodaje.*`, extensión de proyecto `.rodaje` y variables de entorno `RODAJE_*`. Los paquetes de contenido usan la extensión neutral `.paquete`, porque el formato se comparte con otros programas.
 - **Alternativas.** Claqueta se parece a «Claquette», un editor de video para Mac y Windows. Montaje se parece a «Montaj», un editor para Mac e iPhone. Fotograma y Encuadre no tenían conflictos, pero se prefirió Rodaje.
-- **Consecuencia.** El nombre está reservado en `TRADEMARK.md`, pero no registrado; la búsqueda de marcas y el registro están en [pendientes-legales.md](pendientes-legales.md).
+- **Consecuencia.** El nombre está reservado en `TRADEMARK.md`, pero no registrado; la búsqueda de marcas y el registro están en [pendientes-legales.md](legal/pendientes-legales.md).
 
 ## D-015. Conversión de color en shader y caché de 2 × adelanto (9 de octubre de 2026). Visor sustituido por D-022; caché, por D-017
 
@@ -283,7 +283,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   El nombre, el logotipo, el icono y el material gráfico quedan reservados en `TRADEMARK.md`. La app muestra «Código abierto upstream: Rodaje» en la barra de título y el aviso completo en «Ayuda → Acerca de Rodaje» (`UpstreamAttribution`, fijado por una prueba y por la autoprueba).
 - **Por qué.** Se prefiere código abierto de verdad, con atribución obligatoria y marca reservada, a impedir la venta; y que los complementos de terceros (efectos, módulos, extensiones) queden libres del copyleft. El titular es único, así que el cambio no afectó a terceros.
 - **Alternativas descartadas.** PolyForm Noncommercial (D-030): no es código abierto. MIT: no obliga a publicar el código de los derivados ni a conservar un crédito visible. AGPL: el copyleft por red no aporta a una app de escritorio y complica los complementos.
-- **Consecuencias.** Cualquiera puede vender Rodaje o un derivado con su código fuente, la atribución y otro nombre. No se copia código GPL ajeno: el permiso para complementos y los términos de atribución solo los puede dar el titular. Los repositorios de contenido (`rodaje-transiciones`, `rodaje-filtros` y los que vengan) siguen en CC0. Lo que queda por revisar (Windows App SDK, alcance del término 2, activos reservados) está en [legal.md](legal.md), «Compatibilidad con la GPLv3», y en [pendientes-legales.md](pendientes-legales.md).
+- **Consecuencias.** Cualquiera puede vender Rodaje o un derivado con su código fuente, la atribución y otro nombre. No se copia código GPL ajeno: el permiso para complementos y los términos de atribución solo los puede dar el titular. Los repositorios de contenido (`rodaje-transiciones`, `rodaje-filtros` y los que vengan) siguen en CC0. Lo que queda por revisar (Windows App SDK, alcance del término 2, activos reservados) está en [legal.md](legal/legal.md), «Compatibilidad con la GPLv3», y en [pendientes-legales.md](legal/pendientes-legales.md).
 
 ## D-033. Formato del proyecto en la edición, exportar sigue al proyecto y herramientas rápidas (12 de octubre de 2026)
 
@@ -304,7 +304,7 @@ Se pasó de MIT a una licencia no comercial para impedir la venta por terceros. 
   - **JIT** solo en los módulos cuya biblioteca no admita Native AOT: autocontenidos y recortados. La app sigue en AOT.
   - **Traductor:** Qwen3-4B, local y descargado aparte.
   - **Voz:** solo Kokoro en la v1; en portugués, solo pt-BR.
-  - **Quitar fondo:** MODNet por defecto y BiRefNet_lite como «Calidad alta» opcional (pesos MIT entrenados con DIS5K, de uso no comercial: ver [pendientes-legales.md](pendientes-legales.md)).
+  - **Quitar fondo:** MODNet por defecto y BiRefNet_lite como «Calidad alta» opcional (pesos MIT entrenados con DIS5K, de uso no comercial: ver [pendientes-legales.md](legal/pendientes-legales.md)).
   - **CinemaDNG:** se importa a ProRes 422 HQ.
   - **Complemento GPL (`rodaje-codificadores-gpl`):** un `ffmpeg.exe` GPL con x264 y x265, compilado a propósito para que su fuente correspondiente sean pocos tarballs.
   - **Subtítulos sin GPU:** un modelo de Whisper menor solo para CPU.

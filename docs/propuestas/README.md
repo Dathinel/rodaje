@@ -26,4 +26,14 @@ Daniel prefiere números de versión seguidos: lo que se llamaba 1.1 sale como 1
 - **El flujo óptico, el HDR de 12 bits y la caché comparten intermedios**: la caché se diseña para guardar también los cuadros interpolados y el intermedio del RAW.
 - **Unicomp** comparte con Rodaje la capa `sala` y la `IGpu` con su motor Vulkan; consume el protocolo de módulos, el formato `.paquete`, `KeyframeMath` y el tiempo en ticks por `externo/rodaje`. Coordinación en `D:\Programas de uso libre\coordinacion-rodaje-unicomp.md`.
 
-Las anteriores (`interfaz-*.md`) son las propuestas de organización de la interfaz del 24-oct.
+## Otras propuestas, borradores y revisiones
+
+| Propuesta | Qué cuenta |
+|---|---|
+| [Textos de interfaz para colaboración](colaboracion-textos.md) | Textos de la interfaz de la colaboración en tiempo real y casos de uso confusos |
+| [Editor automático para video vertical](editor-automatico-vertical.md) | Idea guardada de editor automático para video vertical y una interfaz más clara |
+| [`IGpu`: borrador del contrato](igpu-borrador.md) | Contrato de la fase 0, superado por el contrato vigente de `IGpu` |
+| [Menús y diálogos](interfaz-dialogos.md) | Revisión de lectura de la barra de menús, los diálogos, los atajos y la ayuda |
+| [Interfaz de las funciones de IA y los flujos largos](interfaz-flujos-ia.md) | Revisión de cómo se lanzan y muestran avance las funciones de IA |
+| [Interfaz del inspector](interfaz-inspector.md) | Revisión y propuesta del panel derecho (propiedades, filtros, velocidad, máscaras y seguimiento) |
+| [Interfaz de la línea de tiempo](interfaz-linea-de-tiempo.md) | Revisión y propuesta de la línea de tiempo y sus herramientas |

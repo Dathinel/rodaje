@@ -1,6 +1,6 @@
 # Linux y macOS, fase 4: el motor Vulkan
 
-Resultado de la fase 4 de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)), 17-nov. Contrato en [igpu.md](igpu.md); criterio de píxeles en [mac-y-linux-fase0.md](mac-y-linux-fase0.md) (d).
+Resultado de la fase 4 de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md)), 17-nov. Contrato en [igpu.md](../igpu.md); criterio de píxeles en [mac-y-linux-fase0.md](mac-y-linux-fase0.md) (d).
 
 ## Qué quedó
 
@@ -103,7 +103,7 @@ Las 18 excepciones frente a WARP son el filtro bilineal amplificado (ADVANCED, c
 
 ## Decisiones de Daniel (17-nov)
 
-Aceptadas las tres recomendadas: el SPIR-V va dentro del exe de Windows, el criterio (ii) queda en 2e-4 con las excepciones con nombre y el motor exige Vulkan 1.3. **De momento solo Linux**: Mac queda aparcado (pide el registro en Apple); lo que hay de macOS en la CI se queda. Después aceptó la cifra medida en lugar del mismo hash, arreglar aparte la autoprueba y **SkiaSharp** (FreeType con la FTL, el código GIF con MPL 1.1/LGPL 2.1 y el DNG SDK de Adobe con su cláusula; anotado en `LICENCIAS.md` y `docs/legal.md`).
+Aceptadas las tres recomendadas: el SPIR-V va dentro del exe de Windows, el criterio (ii) queda en 2e-4 con las excepciones con nombre y el motor exige Vulkan 1.3. **De momento solo Linux**: Mac queda aparcado (pide el registro en Apple); lo que hay de macOS en la CI se queda. Después aceptó la cifra medida en lugar del mismo hash, arreglar aparte la autoprueba y **SkiaSharp** (FreeType con la FTL, el código GIF con MPL 1.1/LGPL 2.1 y el DNG SDK de Adobe con su cláusula; anotado en `LICENCIAS.md` y `docs/legal/legal.md`).
 
 ## Preguntas ya resueltas
 

@@ -2,7 +2,7 @@
 
 Gracias por tu interés. Rodaje es un editor de video nativo para Windows con un solo mantenedor; estas reglas protegen la licencia del proyecto y la calidad del código, y hacen que una contribución se pueda revisar y unir rápido.
 
-Las contribuciones entran con el **Developer Certificate of Origin 1.1** (ver [DCO](#firma-dco)): no hay acuerdo de contribuidor ni cesión de derechos. Lo aportado queda bajo la misma licencia que Rodaje ([`LICENSE`](LICENSE), GNU GPLv3 con términos adicionales) y con el mismo permiso adicional de la Sección 7 para los componentes de Microsoft ([`LICENSE-EXCEPTION`](LICENSE-EXCEPTION)). El fondo legal está en [`docs/contribuciones.md`](docs/contribuciones.md). Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
+Las contribuciones entran con el **Developer Certificate of Origin 1.1** (ver [DCO](#firma-dco)): no hay acuerdo de contribuidor ni cesión de derechos. Lo aportado queda bajo la misma licencia que Rodaje ([`LICENSE`](LICENSE), GNU GPLv3 con términos adicionales) y con el mismo permiso adicional de la Sección 7 para los componentes de Microsoft ([`LICENSE-EXCEPTION`](LICENSE-EXCEPTION)). El fondo legal está en [`docs/legal/contribuciones.md`](docs/legal/contribuciones.md). Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
 
 ## Índice
 
@@ -12,9 +12,9 @@ Las contribuciones entran con el **Developer Certificate of Origin 1.1** (ver [D
 4. [Compilar y abrir la app](#compilar-y-abrir-la-app)
 5. [Pruebas](#pruebas)
 6. [Estilo de código](#estilo-de-código)
-7. [Commits](#commits)
+7. [Commits](#convención-de-commits)
 8. [Firma (DCO)](#firma-dco)
-9. [Abrir un pull request](#abrir-un-pull-request)
+9. [Abrir un pull request](#convención-de-pull-requests)
 10. [Reglas legales](#reglas-legales)
 11. [Complementos y módulos de terceros](#complementos-y-módulos-de-terceros)
 
@@ -154,7 +154,7 @@ Signed-off-by: Nombre <correo@ejemplo.com>
 
 ## Firma (DCO)
 
-Cada commit de una contribución debe llevar la firma del [Developer Certificate of Origin 1.1](docs/DCO.txt) (https://developercertificate.org/). Al firmar certificas que tienes derecho a aportar ese código bajo la licencia del proyecto. Es una línea al final del mensaje:
+Cada commit de una contribución debe llevar la firma del [Developer Certificate of Origin 1.1](docs/legal/DCO.txt) (https://developercertificate.org/). Al firmar certificas que tienes derecho a aportar ese código bajo la licencia del proyecto. Es una línea al final del mensaje:
 
 ```text
 Signed-off-by: Tu Nombre <tu-correo@ejemplo.com>

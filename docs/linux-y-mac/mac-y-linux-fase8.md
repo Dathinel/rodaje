@@ -1,6 +1,6 @@
 # Linux y macOS, fase 8: la interfaz con Uno en Linux
 
-Resultado de la fase 8 de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)), 17-nov. Solo Linux: Mac sigue aparcado (Daniel, 17-nov).
+Resultado de la fase 8 de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md)), 17-nov. Solo Linux: Mac sigue aparcado (Daniel, 17-nov).
 
 ## Qué quedó
 

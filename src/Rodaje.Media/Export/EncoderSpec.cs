@@ -138,7 +138,7 @@ public sealed record EncoderSpec
 
     /// <summary>
     /// Si puede entrar en una elección automática o un preajuste de fábrica. <c>false</c> en kvazaar y OpenH264: codifican
-    /// H.264/HEVC en software, sin la cobertura de patentes de la GPU o de Windows (<c>docs/legal.md</c>); solo si el
+    /// H.264/HEVC en software, sin la cobertura de patentes de la GPU o de Windows (<c>docs/legal/legal.md</c>); solo si el
     /// usuario los elige.
     /// </summary>
     public bool InDefaults { get; init; } = true;

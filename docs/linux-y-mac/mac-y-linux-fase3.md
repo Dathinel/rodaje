@@ -1,6 +1,6 @@
 # Linux y macOS, fase 3: la capa `IGpu` en Windows
 
-Resultado de la fase 3 de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)), 16-nov. Contrato en [igpu.md](igpu.md); manifiesto de shaders en [shaders-spirv.md](shaders-spirv.md).
+Resultado de la fase 3 de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md)), 16-nov. Contrato en [igpu.md](../igpu.md); manifiesto de shaders en [shaders-spirv.md](../shaders-spirv.md).
 
 ## Qué quedó
 

@@ -1,4 +1,4 @@
-Línea de configure de las DLL de FFmpeg que usa Rodaje (obligación de la LGPL; ver docs/legal.md).
+Línea de configure de las DLL de FFmpeg que usa Rodaje (obligación de la LGPL; ver docs/legal/legal.md).
 
 Compilación: ffmpeg-n9.0.2-17-g2a571b6068-rodaje1-win64-lgpl-shared-9.0.zip (build\compilar-ffmpeg-lgpl.ps1)
 Variante win64-lgpl-shared de BtbN/FFmpeg-Builds (commit 6c9aec5, el de la release autobuild-2026-09-30-13-08)

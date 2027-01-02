@@ -1,76 +1,91 @@
-# Índice de documentación de Rodaje
+# Índice de la documentación de Rodaje
 
-Mapa completo de la documentación técnica, manuales de usuario, arquitectura, formatos y marco legal de Rodaje.
+Mapa de los documentos técnicos y las guías de Rodaje. Cada documento aparece una sola vez y los directorios con varias páginas tienen su propio índice.
 
----
+## Guía de usuario
 
-## 1. Guía de usuario y manuales prácticos
+| Documento | Qué cuenta |
+|---|---|
+| [Guía de Rodaje](guia/README.md) | Índice de las páginas para quien usa la app: instalar, primer proyecto, edición, montaje automático, imagen, audio, títulos, IA local, exportar, complementos, atajos y solución de problemas |
 
-Para editores, creadores de contenido y usuarios finales. Todos los manuales están actualizados con la interfaz moderna de Rodaje 1.0.1:
+## Arquitectura
 
-- **[Guía de inicio rápido](guia/README.md):** Visión global del flujo de trabajo y catálogo de capítulos.
-- **[Instalación y requisitos](guia/instalar.md):** Instalador, versión portable y versión completa con modelos de IA; requisitos de Windows y GPU DirectX 11.
-- **[Tu primer proyecto paso a paso](guia/primer-proyecto.md):** Importar, cortar, música bajo voz, rotulación y exportación a video vertical para redes en 10 minutos.
-- **[Edición en la línea de tiempo](guia/edicion.md):** Operaciones al cuadro exacto, cortes (S), recorte ripple (Q/W), pista principal magnética, clips compuestos y edición de 3/4 puntos.
-- **[Cámara lenta y cuadros intermedios](guia/camara-lenta.md):** Modos de cuadros intermedios (cercano, mezcla, flujo óptico), conformar 24 en 30, límites y marca ≈.
-- **[Color, efectos e imagen](guia/imagen.md):** Corrección con ruedas de 3 vías, curvas, tablas LUT `.cube`, máscaras bezier, transformaciones animadas y modos de mezcla en GPU.
-- **[Seguimiento de movimiento (Tracking)](guia/seguimiento.md):** Rastreo de puntos, esquinas y áreas aplicable a títulos, máscaras o estabilización.
-- **[Audio y mezcla](guia/audio.md):** Volumen por clip, curvas de envolvente, ducking inteligente, ecualización, compresor y voz en off con sonoridad LUFS.
-- **[Títulos y subtítulos](guia/titulos-y-subtitulos.md):** Generador de títulos vectoriales, subtitulado automático local con Whisper palabra a palabra y traducción.
-- **[Inteligencia artificial local](guia/ia-local.md):** Módulos locales de IA (transcripción, eliminación de ruido, reencuadre vertical, quitar fondo) sin enviar datos a internet.
-- **[Personalización](guia/personalizacion.md):** Tema (Grafito, Claro, Alto contraste, propios), acento, escala, editor de temas con contraste AA, espacios de trabajo, proyecto nuevo y perfil `.rodaje-perfil`.
-- **[Exportación y renderizado](guia/exportar.md):** Preajustes de salida, exportación multipropósito, códecs acelerados por hardware y cola persistente.
-- **[Rendimiento y aceleración gráfica](guia/rendimiento.md):** Optimización para GPU NVIDIA, AMD, Intel y perfiles de proxy para equipos modestos.
-- **[Gestor de complementos](guia/complementos.md):** Instalación, actualización y verificación de firmas de paquetes modulares `.paquete`.
-- **[Atajos de teclado y ratón](guia/atajos.md):** Lista completa de atajos para los tres estilos predefinidos (Rodaje, Ágil, Clásico).
-- **[Solución de problemas y preguntas frecuentes](guia/solucion-de-problemas.md):** Diagnóstico ante fallos de inicio, códecs atípicos, volcados `.dmp` y recuperación de autoguardado.
+| Documento | Qué cuenta |
+|---|---|
+| [Arquitectura de Rodaje](arquitectura/README.md) | Capas del código, reglas que las atraviesan, herramientas de compilación y pruebas, con un documento por capa |
+| [`IGpu`: la capa de GPU](igpu.md) | Contrato vigente de la capa de GPU para D3D11 y Vulkan, sincronización y nivel *Raster* de Unicomp |
+| [Manifiesto de variantes de shader y compilación a SPIR-V](shaders-spirv.md) | Variantes de shader, manifiesto centralizado e infraestructura de compilación previa a SPIR-V |
+| [Arranque y distribución](arranque-y-distribucion.md) | Tiempos de arranque, lanzador AOT, entrega portable e instalador, y por qué sigue con WinUI 3 |
 
----
+## Formatos y extensiones
 
-## 2. Arquitectura interna y diseño de capas
+| Documento | Qué cuenta |
+|---|---|
+| [Formato de proyecto `.rodaje`](formato-proyecto.md) | Especificación del archivo JSON, tiempo en ticks racionales y validación |
+| [Formato `.paquete`](formato-paquete.md) | Empaquetado zip para plantillas, filtros, transiciones, tablas LUT y contenido descargable |
+| [Formatos compatibles](formatos.md) | Contenedores, códecs de video, audio e imágenes que se leen y exportan |
+| [HDR, 10 bits y RAW](hdr.md) | Profundidad de color en cada punto de la cadena y plan de HDR, 10 bits y RAW |
+| [Intercambio con otros editores](intercambio.md) | EDL CMX 3600, FCPXML y OpenTimelineIO: qué se conserva, código de tiempo y reenlazado |
+| [Protocolo de módulos de IA](protocolo-modulos.md) | Comunicación con módulos de IA por tuberías nombradas y memoria compartida |
+| [Descarga de complementos y distribución](descarga.md) | Catálogo firmado, paquetes, módulos y publicación de contenido |
+| [Variables de entorno](variables-entorno.md) | Opciones `RODAJE_*` de depuración, carpetas de datos y ajustes de laboratorio |
+| [Resoluciones estándar](resoluciones-estandar.md) | Tamaños estándar, aviso ante formatos raros y ajuste de formato al exportar |
+| [API para agentes](api-agentes.md) | Órdenes para manejar Rodaje sin tocar la pantalla, con permisos y límites |
 
-Detalle de ingeniería de cada subsistema en `src/` (diseño sin dependencias circulares y Native AOT):
+## Rendimiento
 
-- **[Arquitectura por capas](arquitectura/README.md):** Filosofía de diseño, reglas de aislamiento entre capas, pruebas y directrices de compilación.
-  - **[Capa Núcleo (`Rodaje.Core`)](arquitectura/nucleo.md):** Aritmética de tiempo racional (`RationalTime`), modelo de datos inmutable, árbol de pistas y pila multinivel de deshacer (`UndoStack`).
-  - **[Capa Medios (`Rodaje.Media`)](arquitectura/medios.md):** Integración con FFmpeg LGPL, decodificación por hardware (D3D11VA), lectura de fotogramas al cuadro exacto y generador de proxies.
-  - **[Capa Audio (`Rodaje.Audio`)](arquitectura/audio.md):** Motor de sonido WASAPI de baja latencia, reloj maestro de sincronía audiovisual, cambio de velocidad con preservación de tono y mezcla por buses.
-  - **[Capa Reproducción (`Rodaje.Playback`)](arquitectura/reproduccion.md):** Planificador de fotogramas, bucle de sincronización con la tasa de refresco del monitor y gestión de pausas.
-  - **[Capa Motor (`Rodaje.Engine`)](arquitectura/motor.md):** Sesión de línea de tiempo (`TimelineSession`), presupuesto de VRAM, decodificadores dinámicos y pre-roll multicapa.
-  - **[Capa Render (`Rodaje.Render`)](arquitectura/render.md):** Composición acelerada en Direct3D 11, pipeline de color lineal / Rec.709, shaders HLSL, renderizado de máscaras y transformaciones geométricas.
-  - **[Capa Exportación (`Rodaje.Export`)](arquitectura/exportacion.md):** Coordinador de exportación por tuberías, codificadores por GPU (NVENC/AMF/QSV/MF) y software, y verificación con `ffprobe`.
-  - **[Capa Aplicación (`Rodaje.App`)](arquitectura/app.md) y [Vistas](arquitectura/app-vistas.md):** Interfaz gráfica WinUI 3, desacoplamiento de lógica en `Logic/`, diseño de controles y enlace de datos.
-- **[Interpolación de fotogramas](interpolacion.md):** Cuadros intermedios por mezcla o flujo óptico en la GPU para cámara lenta, rampas y otra cadencia (D-063).
-- **[Render en caché](render-en-cache.md):** Tramos pesados precalculados a fragmentos ProRes 422 HQ por huella de cuadro (D-060), con la medición que eligió el códec.
-- **[Arranque y distribución](arranque-y-distribucion.md):** Medición de arranques en frío (215 ms) y caliente (50 ms), recortador AOT, empaquetado portable e instalador.
-- **[Pruebas a mano](pruebas-a-mano.md):** Lo que se repasa con la app abierta antes de dar por buena una función o de publicar, porque depende de la red, de la ventana, del navegador o de medios reales.
+| Documento | Qué cuenta |
+|---|---|
+| [Rendimiento con keyframes y con material de muchos fps](rendimiento-keyframes.md) | Por qué se saturan los títulos con muchos keyframes y el material de alta cadencia, y qué se puede medir |
+| [Rendimiento de la línea de tiempo](rendimiento-linea-tiempo.md) | Costes de indexación y validación en montajes largos y cómo se reducen |
+| [Interpolación de fotogramas](interpolacion.md) | Cuadros intermedios por mezcla o flujo óptico en la GPU para cámara lenta, rampas y otra cadencia |
+| [Render en caché](render-en-cache.md) | Tramos pesados precalculados a fragmentos ProRes 422 HQ por huella de cuadro |
 
----
+## Linux y Mac
 
-## 3. Formatos, protocolos y extensibilidad
+| Documento | Qué cuenta |
+|---|---|
+| [Linux y macOS: resultado de la fase 0](linux-y-mac/mac-y-linux-fase0.md) | Pruebas de concepto medidas en la CI, veredicto y semanas |
+| [Linux y macOS: fases 1 y 2](linux-y-mac/mac-y-linux-fase1.md) | Núcleo portátil, protocolo de módulos por socket Unix, rutas, catálogo por sistema y FFmpeg LGPL |
+| [Linux y macOS: fase 3](linux-y-mac/mac-y-linux-fase3.md) | Render y Export sobre `IGpu` en Windows, huellas de píxeles, rendimiento y arranque |
+| [Linux y macOS: fase 4](linux-y-mac/mac-y-linux-fase4.md) | Motor Vulkan, compilación de shaders y pruebas en Linux y macOS |
+| [Linux y macOS: fases 5, 6 y 7](linux-y-mac/mac-y-linux-fase5-7.md) | Títulos con HarfBuzz, audio con PulseAudio y CoreAudio, y módulos por sistema |
+| [Linux y macOS: fase 8](linux-y-mac/mac-y-linux-fase8.md) | Interfaz con Uno en Linux y criterios de terminado |
 
-- **[Matriz de formatos compatibles](formatos.md):** 37 combinaciones de contenedores, códecs de video, audio e imágenes verificadas de punta a punta.
-- **[HDR, 10 bits y RAW](hdr.md):** Profundidad medida en cada punto de la cadena y plan por fases (HDR → SDR, 10 bits de punta a punta, trabajar en HDR, RAW).
-- **[Formato de proyecto `.rodaje`](formato-proyecto.md):** Especificación del archivo JSON de proyecto, marcas de tiempo en ticks racionales y [esquema JSON](../schema/rodaje-proyecto.v16.schema.json).
-- **[Intercambio con otros editores](intercambio.md):** EDL CMX 3600, FCPXML y OpenTimelineIO: qué se conserva en cada uno, código de tiempo y reenlazado al importar (D-062).
-- **[Linux y macOS: resultado de la fase 0](mac-y-linux-fase0.md):** Pruebas de concepto de D-066 medidas en la CI (Uno con AOT, Vulkan Video, VideoToolbox → Vulkan, HLSL por DXC, módulos en Unix), veredicto y semanas; diseño en [propuestas/mac-y-linux.md](propuestas/mac-y-linux.md).
-- **[Linux y macOS: fases 1 y 2](mac-y-linux-fase1.md):** Núcleo portátil (destinos, protocolo de módulos por socket Unix, rutas, catálogo por sistema), pruebas en Linux y macOS en la CI, `.entorno` en los tres sistemas y FFmpeg LGPL para Linux y macOS.
-- **[Linux y macOS: fase 3](mac-y-linux-fase3.md):** Render y Export sobre `IGpu` en Windows, huellas de píxeles, rendimiento y arranque frente a `main`, revisión de bloque.
-- **[Linux y macOS: fases 5, 6 y 7](mac-y-linux-fase5-7.md):** Títulos maquetados con HarfBuzz igual que DirectWrite (16 casos de aceptación), audio con PulseAudio y CoreAudio (reloj, salto, cambio de salida y captura medidos en la CI) y módulos por sistema (formato 2 con `platform`, CoreML en macOS, `empaquetar-modulo.ps1` en pwsh).
-- **[`IGpu`: la capa de GPU](igpu.md):** El contrato vigente para D3D11 y Vulkan, su sincronización y el nivel *Raster* de Unicomp ([borrador de la fase 0](igpu-borrador.md)).
-- **[Formato modular `.paquete`](formato-paquete.md):** Empaquetado zip para plantillas, filtros, transiciones, tablas LUT y módulos ejecutables.
-- **[Protocolo de módulos de IA](protocolo-modulos.md):** Comunicación interproceso mediante tuberías nombradas y memoria compartida para integrar modelos en cualquier lenguaje.
-- **[Descarga y seguridad del catálogo](descarga.md):** Infraestructura de catálogo firmado mediante claves criptográficas para distribución segura de complementos.
-- **[Variables de entorno](variables-entorno.md):** Opciones de depuración, carpetas de datos personalizadas y ajustes de laboratorio.
-- **[Pruebas a mano](pruebas-a-mano.md):** Lo que se repasa en la app antes de unir o publicar, función por función, con los pasos y lo que debe verse.
+## Legal
 
----
+| Documento | Qué cuenta |
+|---|---|
+| [Fondo legal de Rodaje](legal/legal.md) | Licencia GPLv3, obligaciones de las dependencias y comprobaciones antes de distribuir |
+| [Pendientes legales](legal/pendientes-legales.md) | Tareas legales abiertas antes de publicar o entregar ejecutables |
+| [Crates de Rust en dependencias](legal/crates-ffmpeg.md) | Auditoría de crates incluidos en bibliotecas auxiliares |
+| [Receta de FFmpeg LGPL en Unix](legal/ffmpeg-lgpl-unix.md) | Compilación reproducible de FFmpeg LGPL para Linux y macOS |
+| [Configuración de compilación de FFmpeg](legal/ffmpeg-configure.txt) | Línea de configure exacta de las bibliotecas LGPL (texto plano) |
+| [Developer Certificate of Origin](legal/DCO.txt) | Texto del DCO 1.1 que firman las contribuciones (texto plano) |
+| [Contribuciones y fondo legal](legal/contribuciones.md) | Cómo se aceptan aportes, derechos de autor y DCO |
 
-## 4. Decisiones de diseño y marco legal
+## Decisiones y pendientes
 
-- **[Decisiones de diseño (D-001 a D-051)](decisiones.md):** Bitácora oficial de decisiones técnicas, elecciones de arquitectura y compromisos de estabilidad. Lo aún sin publicar está en el [CHANGELOG](../CHANGELOG.md), sección «Sin publicar».
-- **[Marco legal y licencias](legal.md):** Justificación de la licencia GPLv3, compatibilidad con FFmpeg LGPL y directrices de marcas.
-- **[Guía para contribuir](../CONTRIBUTING.md):** Convención de commits, flujo de Pull Requests y Developer Certificate of Origin ([DCO 1.1](DCO.txt)).
-- **[Configuración de compilación de FFmpeg](ffmpeg-configure.txt):** Opciones exactas de compilación LGPL sin componentes privativos ni no libres.
-- **[Crates de Rust en dependencias](crates-ffmpeg.md):** Auditoría de dependencias estáticas incluidas en bibliotecas auxiliares (rav1e, librsvg).
-- **Textos de licencia en la raíz:** [LICENSE](../LICENSE), [TRADEMARK.md](../TRADEMARK.md), [LICENCIAS.md](../LICENCIAS.md) y [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
+| Documento | Qué cuenta |
+|---|---|
+| [Registro de decisiones](decisiones.md) | Porqué de cada elección importante, con sustituciones cuando cambia |
+| [Hoja de ruta](hoja-de-ruta.md) | Orden de versiones y bloques de trabajo, criterios de terminado y repaso con ratón |
+| [Pendientes](pendientes.md) | Lo que queda abierto en Rodaje, por prioridad |
+| [Propuestas](propuestas/README.md) | Diseños antes de construir: plan aprobado, acuerdos y propuestas de interfaz |
+| [Pruebas a mano](pruebas-a-mano.md) | Lo que se repasa con la app abierta antes de unir o publicar |
+| [Modo caos](caos.md) | Pruebas de estrés con una persona errática contra la app real |
+| [Prueba de colaboración](prueba-colaboracion.md) | Guion para probar una sala entre dos países, con terceros y casos hostiles |
+| [Progreso visible en operaciones largas](progreso-operaciones.md) | Componente común de barras de progreso, fases y cancelación |
+
+## Referencias del repositorio
+
+| Documento | Qué cuenta |
+|---|---|
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | Requisitos, compilación, pruebas, estilo, commits y DCO |
+| [CHANGELOG.md](../CHANGELOG.md) | Cambios de usuario por versión |
+| [LICENCIAS.md](../LICENCIAS.md) | Licencias de las dependencias y componentes de terceros |
+| [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) | Avisos y textos de terceros que acompañan a la distribución |
+| [LICENSE](../LICENSE) | Texto de la GPLv3 con los términos adicionales de Rodaje |
+| [LICENSE-EXCEPTION](../LICENSE-EXCEPTION) | Permiso adicional para los componentes de Microsoft |
+| [TRADEMARK.md](../TRADEMARK.md) | Normas sobre el nombre y los logotipos |
+| [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | Normas de participación en la comunidad |

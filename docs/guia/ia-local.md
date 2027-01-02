@@ -72,7 +72,7 @@ Rodaje recuerda entre sesiones el idioma usado para transcribir, el destino de t
 
 **Reducir ruido.** Selecciona el clip; escucha «A: original» / «B: limpio», elige «Cuánto ruido se quita» (hasta 48 dB) y dónde se guarda el archivo limpio. Crea «<nombre> (sin ruido)» en la biblioteca y el clip pasa a usarlo; el original queda intacto. Límite: una hora.
 
-**Bajar música bajo la voz** (ducking). Ver [Audio](audio.md#bajar-música-bajo-la-voz-ducking). Con «Audio con IA» instalado detecta la voz con Silero; sin él, por la energía del audio.
+**Bajar música bajo la voz** (ducking). Ver [Audio](audio.md#ducking-bajar-la-música-bajo-la-voz). Con «Audio con IA» instalado detecta la voz con Silero; sin él, por la energía del audio.
 
 **Quitar fondo.** Calidad «Normal · personas, rápido (MODNet)» o «Alta · bordes finos y objetos, lento (BiRefNet)». «Empezar» analiza y «Aplicar» deja una máscara de imagen sobre el clip (un video en escala de grises en medios generados). Se ajusta en la pestaña Máscaras (invertir, opacidad).
 

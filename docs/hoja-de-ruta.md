@@ -20,7 +20,7 @@ Orden de trabajo de Rodaje, con el mismo método que Unicomp: bloques en orden, 
 ### B1 · Integración con Sala
 El protocolo de módulos vive en `Dathinel/sala` y Rodaje lo usa por el submódulo `externo/sala` (fase 1d de `propuestas/colaboracion.md` §8).
 1. ◐ `Dathinel/sala#13`: aviso de `chrono` en `cargo deny` y lectura de la identidad con reintentos en Windows.
-2. ☐ `Dathinel/sala#12`: protocolo con su historial. Se une **sin squash**; el historial prueba la autoría que usa `docs/legal.md`.
+2. ☐ `Dathinel/sala#12`: protocolo con su historial. Se une **sin squash**; el historial prueba la autoría que usa `docs/legal/legal.md`.
 3. ◐ `rodaje#618`: submódulo y referencias repuntadas. La CI del trabajo Uno en Linux falló en «Publicar y autoprueba»: se mira el registro antes de unir. No se une antes del paso 2.
 **Hecho cuando:** un clon limpio con `--recurse-submodules` compila y pasa las pruebas en Windows, Linux y macOS, con el submódulo en un commit que está en `main` de Sala.
 
@@ -42,7 +42,7 @@ Reporte de un usuario real: con un texto «tambaleando» y muchos keyframes, el 
 
 ### B4 · SDK de .NET 10.0.403
 Aceptado por Daniel por un aviso de vulnerabilidad del 10.0.12. Empieza cuando B1 esté unido, por los `packages.lock.json`.
-1. ☐ `global.json`, `build\preparar-entorno.ps1` (versión y hashes SHA-512 de los tres RID, de `releases.json` de Microsoft), ILCompiler y paquetes de runtime, locks regenerados, `docs/legal.md` y `LICENCIAS.md` si citan versiones.
+1. ☐ `global.json`, `build\preparar-entorno.ps1` (versión y hashes SHA-512 de los tres RID, de `releases.json` de Microsoft), ILCompiler y paquetes de runtime, locks regenerados, `docs/legal/legal.md` y `LICENCIAS.md` si citan versiones.
 2. ☐ Lo mismo en `Dathinel/sala`.
 **Hecho cuando:** compila sin advertencias, pasan las pruebas y la autoprueba, y la CI sale en verde en los tres sistemas.
 
@@ -57,7 +57,7 @@ En segundo plano y frente a la base de la 1.0.3.
 1. ◐ Versión subida donde la subió la 1.0.3 (`Directory.Build.props`).
 2. ◐ `CHANGELOG.md` de la 1.0.4 en lenguaje de usuario, README y guías al día.
 3. ✔ `pruebas-a-mano.md` con la lista corta y ordenada de lo nuevo que Daniel debe probar con el ratón.
-4. ✔ `docs/publicar-1.0.4.md` con los pasos exactos que quedan, marcando los que usan la clave privada.
+4. ✔ Pasos exactos que quedan, marcando los que usan la clave privada.
 **Hecho cuando:** `build\distribuir.ps1` arma instalador, zip y notas sin errores.
 
 ### B7 · Revisión final
@@ -79,11 +79,11 @@ En segundo plano y frente a la base de la 1.0.3.
 
 ### B9 · Repaso con ratón, repetido hasta que quede bien
 Lo nuevo desde la 1.0.3: render en caché, editar por texto, intercambio EDL/FCPXML/OTIO, flujo óptico, plantillas de movimiento, HDR de 12 bits y los arreglos de B2 y B3. **Daniel, 19-nov: se revisa varias veces hasta que quede bien.** Este bloque va **antes de publicar** (entre B7 y B8) y se repite en vueltas:
-**Vuelta 1 (19-20 nov, exe de `main` del 19-nov, `docs/repaso-raton-19-nov.md`):** 7 ✔, 1 ✘, 4 sin probar. Lo más grave: borrar una frase en el panel Transcripción se llevó 15 palabras (F2, posible pérdida de datos), un error de E/S en el hilo de exportación cierra la app (F5) y el panel no deja seleccionar palabras con el ratón (F4). Arreglos: bloque **B9a**, ✔ **hecho el 20-nov** con 13 PR unidos (#625 a #633 y #635 a #638: F2, F1, F5, F6, F3 y F4, R1 a R8; los de F3, F4 y F2 salieron de leer el código y de la autoprueba, **sin confirmar con ratón real**). Sin tocar: R9 (miniaturas del proyecto anterior; probable artefacto de los proyectos de repro, sin verificar). Lo que queda va a `pendientes.md`.
+**Vuelta 1 (19-20 nov, exe de `main` del 19-nov):** 7 ✔, 1 ✘, 4 sin probar. Lo más grave: borrar una frase en el panel Transcripción se llevó 15 palabras (F2, posible pérdida de datos), un error de E/S en el hilo de exportación cierra la app (F5) y el panel no deja seleccionar palabras con el ratón (F4). Arreglos: bloque **B9a**, ✔ **hecho el 20-nov** con 13 PR unidos (#625 a #633 y #635 a #638: F2, F1, F5, F6, F3 y F4, R1 a R8; los de F3, F4 y F2 salieron de leer el código y de la autoprueba, **sin confirmar con ratón real**). Sin tocar: R9 (miniaturas del proyecto anterior; probable artefacto de los proyectos de repro, sin verificar). Lo que queda va a `pendientes.md`.
 1. Vuelta: una sesión de Claude con control de pantalla recorre `pruebas-a-mano.md` con el exe de `main` actual y escribe `repaso-raton-<fecha>.md` (✔, ✘ y no probado, gravedad y pasos).
 2. Se arreglan todos los ✘ «bloquea» y «molesta» (jefe + Cuadrilla, PR con CI verde) y se publica un exe nuevo de `main`.
 3. Nueva vuelta, empezando por lo que falló y siguiendo con el recorrido completo.
-**Vuelta 2 (20-nov, `main` del 20-nov, `docs/repaso-raton-20-nov.md`): ✔ hecha con ratón (control de pantalla)**: de lo probado, casi todo ✔ (correcciones F1 a F6 salvo lo marcado, R1 a R7 y R9, keyframes y gráficos con 300 y 1000, textos animados y los 4 estilos de subtítulo, exportar = visor) y 1 ✘ leve (R8: el aviso «Faltan medios» sigue tras deshacer la importación). **No pudo probarse con ese control** (y queda para Daniel con ratón real): selección por arrastre en el panel Transcripción y **Supr sobre una frase entera (F2/F4)**, alta de keyframes con la reproducción en marcha, el zoom de la gráfica con la rueda, el recorrido del visor con X e Y, Pulso/Temblor/Flotar (casi no se distinguieron), cancelar una exportación, F6 desde el buscador, importar FCPXML, «Borrar el render en caché», el audio y las mediciones de fluidez sin carga ajena.
+**Vuelta 2 (20-nov, `main` del 20-nov): ✔ hecha con ratón (control de pantalla)**: de lo probado, casi todo ✔ (correcciones F1 a F6 salvo lo marcado, R1 a R7 y R9, keyframes y gráficos con 300 y 1000, textos animados y los 4 estilos de subtítulo, exportar = visor) y 1 ✘ leve (R8: el aviso «Faltan medios» sigue tras deshacer la importación). **No pudo probarse con ese control** (y queda para Daniel con ratón real): selección por arrastre en el panel Transcripción y **Supr sobre una frase entera (F2/F4)**, alta de keyframes con la reproducción en marcha, el zoom de la gráfica con la rueda, el recorrido del visor con X e Y, Pulso/Temblor/Flotar (casi no se distinguieron), cancelar una exportación, F6 desde el buscador, importar FCPXML, «Borrar el render en caché», el audio y las mediciones de fluidez sin carga ajena.
 **Vuelta 3 (☐):** tras arreglar R8 y con lo que salga de la vuelta de Daniel; debe cerrar con una vuelta completa sin ✘ «bloquea» ni «molesta».
 **Hecho cuando:** una vuelta completa sin ✘ «bloquea» ni «molesta» y, como mínimo, dos vueltas hechas. Los ✘ «cosmético» van a `pendientes.md`. Daniel lo repasa al final con el ratón solo para confirmar.
 

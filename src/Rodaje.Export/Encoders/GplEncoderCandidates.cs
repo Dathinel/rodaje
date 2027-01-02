@@ -5,7 +5,7 @@ namespace Rodaje.Export.Encoders;
 /// <summary>
 /// x264 y x265: solo existen en el <c>ffmpeg.exe</c> GPL del complemento <c>rodaje-codificadores-gpl</c>, que se ejecuta
 /// como proceso aparte por la misma tubería que el LGPL. Nunca entran en una elección automática ni en un preajuste:
-/// codifican H.264/HEVC en software, sin la cobertura de patentes de la GPU o de Windows (<c>docs/legal.md</c>).
+/// codifican H.264/HEVC en software, sin la cobertura de patentes de la GPU o de Windows (<c>docs/legal/legal.md</c>).
 /// </summary>
 public static class GplEncoderCandidates
 {

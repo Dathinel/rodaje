@@ -4,7 +4,7 @@ namespace Rodaje.Media.Export;
 /// Catálogo de codificadores de salida (<see cref="EncoderSpec"/>) en orden de preferencia: primero la GPU (NVIDIA, AMD,
 /// Intel), luego Media Foundation de Windows, luego el software LGPL sin patentes de consorcio (AV1, VP9), luego kvazaar y
 /// OpenH264 (solo a mano), los maestros e imágenes, y al final el audio. Solo hay lo que lleva la compilación LGPL de FFmpeg
-/// (<c>docs/ffmpeg-configure.txt</c>); x264 y x265 (GPL) no existen aquí ni deben añadirse.
+/// (<c>docs/legal/ffmpeg-configure.txt</c>); x264 y x265 (GPL) no existen aquí ni deben añadirse.
 /// </summary>
 /// <remarks>
 /// El catálogo solo describe: los argumentos de calidad, tasa, perfil, preset y GOP los arma <c>FfmpegArguments</c> en

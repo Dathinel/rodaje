@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Rodaje.Render.Tests.Export;
 
 /// <summary>
-/// La excepción abierta de la exportación en Vulkan (<c>docs/mac-y-linux-fase4.md</c>): fuera de D3D11 el conversor escala sin mips y
+/// La excepción abierta de la exportación en Vulkan (<c>docs/linux-y-mac/mac-y-linux-fase4.md</c>): fuera de D3D11 el conversor escala sin mips y
 /// con el núcleo ensanchado como mucho 8 veces. Una composición 4K de ruido gris (el peor caso de aliasing) reducida 12 veces a 320×180
 /// frente a la media exacta de cada bloque de 12×12; en Windows, también D3D11 con mips (WARP), para que la diferencia quede en cifras.
 /// </summary>

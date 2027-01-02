@@ -144,7 +144,7 @@ jobs:
           path: experimentos/linux-fase0/shaders/salida
       - name: Vulkan del corredor
         run: vulkaninfo --summary | grep -E "deviceName|driverInfo|apiVersion" || true
-      # El criterio «todos los casos ≤ 1e-3 frente a WARP» no se cumple (docs/mac-y-linux-fase0.md, parte d): ci.sh sale
+      # El criterio «todos los casos ≤ 1e-3 frente a WARP» no se cumple (docs/linux-y-mac/mac-y-linux-fase0.md, parte d): ci.sh sale
       # con 1 por eso. El trabajo comprueba que la comparación corrió entera y que no empeora: 116 de 168 o más.
       - name: Prueba
         run: |
