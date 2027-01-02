@@ -69,7 +69,7 @@ Mapa de los documentos técnicos y las guías de Rodaje. Cada documento aparece 
 | Documento | Qué cuenta |
 |---|---|
 | [Registro de decisiones](decisiones.md) | Porqué de cada elección importante, con sustituciones cuando cambia |
-| [Pendientes](pendientes.md) | Lo que queda abierto en Rodaje, por prioridad |
+| [Pendientes](pendientes.md) | Lo que queda abierto en Rodaje, por área |
 | [Propuestas](propuestas/README.md) | Diseños antes de construir: plan aprobado, acuerdos y propuestas de interfaz |
 | [Pruebas a mano](pruebas-a-mano.md) | Lo que se repasa con la app abierta antes de unir o publicar |
 | [Modo caos](caos.md) | Pruebas de estrés con una persona errática contra la app real |

@@ -69,6 +69,8 @@ El submódulo `externo/sala` trae el protocolo de módulos y el módulo de eco: 
 | Abrir con un archivo | `Rodaje.bat video.mp4` o `Rodaje.bat proyecto.rodaje` |
 | Medir arranque y reproducción | `build\app.ps1 -Medir 10` (`-Escenario efectos`, `velocidad`, `capas` o `rapido`) |
 | Autoprueba del exe publicado | `build\app.ps1 -Autoprueba`; con `RODAJE_AUTOPRUEBA_CAPTURAS=<carpeta>` deja capturas PNG de la interfaz |
+| Recorrer la interfaz y la GPU con una toma generada | `pwsh -NoProfile -File build/probar-interfaz.ps1`: deja capturas, lista de acciones y métricas en `TestResults` (`-PlanoFijo` detiene el movimiento antes del giro) |
+| Recorrer las herramientas MCP y la CLI | Después de compilar, `pwsh -NoProfile -File build/probar-mcp.ps1` |
 | Armar instalador, zips y notas de la versión | `build\distribuir.ps1` (en `dist\distribucion\`) |
 
 Para depurar sin AOT, `build\dotnet-local.cmd run --project src\Rodaje.App` o abrir `Rodaje.slnx` con un IDE apuntando al SDK de `.entorno\dotnet`.
