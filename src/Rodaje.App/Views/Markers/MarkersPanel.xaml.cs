@@ -62,6 +62,8 @@ internal sealed partial class MarkerItem
 
     public string Name { get; }
 
+    public override string ToString() => Name;
+
     public Time At { get; }
 
     public string TimeText { get; }

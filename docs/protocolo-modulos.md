@@ -678,7 +678,7 @@ Rodaje se licencia bajo la GNU GPL versión 3 solamente, con términos adicional
 
 Es decir: un módulo que habla con Rodaje por este protocolo puede llevar **su propia licencia**, también privativa o de pago. El mismo término aclara que la excepción no autoriza modificar ni distribuir el núcleo de Rodaje sin cumplir la atribución y el copyleft de los términos 1 a 3.
 
-Lo que esta guía **no** resuelve, y queda para el autor y el abogado ([legal.md](legal.md)):
+Lo que esta guía **no** resuelve, y queda para el autor y el abogado ([legal.md](legal/legal.md)):
 
 - Si un módulo que **incluye** la biblioteca `Rodaje.Modules.Protocol` cuenta como «conectarse a través de las interfaces públicas» o necesita otro permiso. La biblioteca vive ahora en el repositorio `Dathinel/sala` con licencia MIT (D-067 §10.1), así que incluirla no arrastra la GPLv3 de Rodaje. Un módulo que implementa el protocolo por su cuenta, como el ejemplo en Python, solo se comunica por IPC.
 - Las licencias de los modelos, voces y bibliotecas que use tu módulo son aparte y las cumples tú.

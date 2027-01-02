@@ -20,7 +20,7 @@ namespace Rodaje.Render.Tests.Composition;
 /// El compositor entero sobre el motor Vulkan frente al mismo compositor sobre D3D11 WARP: capas NV12 subidas como texturas propias
 /// (<see cref="GpuTextureSurface"/>), transformaciones, opacidad, mezclas por estado y por shader, efectos y transiciones. En Windows se
 /// compara en el mismo proceso; en Linux, con las salidas de WARP que deja el trabajo de Windows de la CI
-/// (<c>RODAJE_REFERENCIAS_WARP</c>). Criterio (ii) de <c>docs/mac-y-linux-fase0.md</c>: error medio ≤ 2e-4 y p99,9 ≤ 4e-3.
+/// (<c>RODAJE_REFERENCIAS_WARP</c>). Criterio (ii) de <c>docs/linux-y-mac/mac-y-linux-fase0.md</c>: error medio ≤ 2e-4 y p99,9 ≤ 4e-3.
 /// </summary>
 public sealed class CompositorEngineTests(ITestOutputHelper output)
 {
@@ -30,7 +30,7 @@ public sealed class CompositorEngineTests(ITestOutputHelper output)
     private const double P999Limit = 4e-3;
     private static readonly VideoColor Bt709 = VideoColor.Bt709Limited;
 
-    // Como en las variantes (docs/mac-y-linux-fase0.md, d): pasadas por intermedios que leen en fracciones arbitrarias, donde WARP
+    // Como en las variantes (docs/linux-y-mac/mac-y-linux-fase0.md, d): pasadas por intermedios que leen en fracciones arbitrarias, donde WARP
     // trunca el bilineal a 1/256. En lavapipe la media queda en 2,5e-4 a 3,5e-4; en la RTX 3050, por debajo de 1e-7. Cada excepción
     // lleva sus límites (media, p99,9 y máximo): lo peor de lavapipe (registro de la CI) y de la RTX 3050, con un margen de ≈1,5.
     private static readonly Dictionary<string, (string Reason, double Mean, double P999, double Max)> s_exceptions = new(StringComparer.Ordinal)

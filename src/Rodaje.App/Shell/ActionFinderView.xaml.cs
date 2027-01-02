@@ -32,6 +32,8 @@ internal sealed partial class ActionResult
 
     public string Id { get; }
     public string Label { get; }
+
+    public override string ToString() => Label;
     public string Detail { get; }
     public ProjectHit? Hit { get; }
     public Visibility KeyVisibility => Keys.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

@@ -116,22 +116,26 @@ internal sealed partial class MeasurementRun(MainWindow window, PlayerEngine eng
                 $"CPU del proceso en reproducción: {cpu:0.0} % de un núcleo; memoria privada {self.PrivateMemorySize64 / 1048576.0:0} MB, conjunto de trabajo {self.WorkingSet64 / 1048576.0:0} MB"));
         }
 
-        // De fondo no se quita el primer plano a quien usa el equipo: la tecla va por PostMessage (SendSpace).
-        if (!window.RunsInBackground)
+        // La tecla se inyecta con funciones de Windows: en Linux esta parte se salta.
+        if (OperatingSystem.IsWindows())
         {
-            _ = SetForegroundWindow((HWND)window.Hwnd);
-        }
+            // De fondo no se quita el primer plano a quien usa el equipo: la tecla va por PostMessage (SendSpace).
+            if (!window.RunsInBackground)
+            {
+                _ = SetForegroundWindow((HWND)window.Hwnd);
+            }
 
-        window.ExportButton.Focus(FocusState.Keyboard);
-        await Task.Delay(300);
-        int before = _toggles;
-        for (int i = 0; i < 6; i++)
-        {
-            SendSpace();
-            await Task.Delay(400);
-        }
+            window.ExportButton.Focus(FocusState.Keyboard);
+            await Task.Delay(300);
+            int before = _toggles;
+            for (int i = 0; i < 6; i++)
+            {
+                SendSpace();
+                await Task.Delay(400);
+            }
 
-        metrics.Note($"Espacio inyectado 6 veces con el foco en EXPORTAR: {_toggles - before} cambios de reproducción, {_exports} clics en EXPORTAR (debe ser 0); vía: {_inputMode}");
+            metrics.Note($"Espacio inyectado 6 veces con el foco en EXPORTAR: {_toggles - before} cambios de reproducción, {_exports} clics en EXPORTAR (debe ser 0); vía: {_inputMode}");
+        }
 
         if (liveEdit is not null)
         {

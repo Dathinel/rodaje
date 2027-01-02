@@ -91,6 +91,8 @@ internal sealed partial class FilterItem : IEquatable<FilterItem>
 
     public string Name { get; }
 
+    public override string ToString() => Name;
+
     public bool IsEnabled { get; }
 
     public bool IsDisabled { get; }

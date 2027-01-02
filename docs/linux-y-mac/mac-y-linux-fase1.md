@@ -1,6 +1,6 @@
 # Rodaje en Linux y macOS: fases 1 y 2
 
-Fases 1 (núcleo portátil) y 2 (entorno y FFmpeg) de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md) §5). Hechas el 16 de noviembre de 2026 sobre la fase 0 ([mac-y-linux-fase0.md](mac-y-linux-fase0.md)). En el equipo de Daniel no se instaló nada: Linux y macOS corren en GitHub Actions.
+Fases 1 (núcleo portátil) y 2 (entorno y FFmpeg) de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md) §5). Hechas el 16 de noviembre de 2026 sobre la fase 0 ([mac-y-linux-fase0.md](mac-y-linux-fase0.md)). En el equipo de Daniel no se instaló nada: Linux y macOS corren en GitHub Actions.
 
 ## Cómo quedó
 
@@ -42,7 +42,7 @@ Decisiones tomadas por el camino (opción recomendada, sin parar):
 - **Omitidas:** Direct3D 11 (D3D11VA, texturas, WARP), NVENC y la salida de audio, que no existen fuera de Windows; en macOS, además, congelar un módulo (`SIGSTOP` colgaba la corrida) y la instantánea de pilas de ClrMD.
 - **`SoloWindows` nuevas** (Windows las sigue corriendo): borrar un archivo abierto (proxies, caché de render, temporales de exportación), rutas con semántica de Windows, la salida de WARP y una comparación exacta de bytes reservados por Tick que en Linux varía unos bytes.
 
-**Fase 2: cumplido y publicado.** `entorno.yml` reproduce `.entorno` con las huellas fijadas en los tres sistemas ([Ubuntu 24.04](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621632101), [macOS 15](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621631314), [Windows](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621631973)): SDK 10.0.401 por SHA-512 de `releases.json` y FFmpeg por SHA-256 (los tres desde la release `ffmpeg-n9.0.2-17-g2a571b6068-rodaje1`). La auditoría de `ffmpeg-lgpl.yml` (corridas [43943855884](https://github.com/Dathinel/rodaje/actions/runs/43943855884) (Linux) y [43968642464](https://github.com/Dathinel/rodaje/actions/runs/43968642464) (macOS, con zlib)) no encontró nada GPL ni no libre en ninguno de los dos RID; detalle por RID en [legal.md](legal.md), «Linux x64 y macOS arm64». Linux tardó 1 h 27 min en compilar en el corredor; macOS, 8 min.
+**Fase 2: cumplido y publicado.** `entorno.yml` reproduce `.entorno` con las huellas fijadas en los tres sistemas ([Ubuntu 24.04](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621632101), [macOS 15](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621631314), [Windows](https://github.com/Dathinel/rodaje/actions/runs/43959170814/job/133621631973)): SDK 10.0.401 por SHA-512 de `releases.json` y FFmpeg por SHA-256 (los tres desde la release `ffmpeg-n9.0.2-17-g2a571b6068-rodaje1`). La auditoría de `ffmpeg-lgpl.yml` (corridas [43943855884](https://github.com/Dathinel/rodaje/actions/runs/43943855884) (Linux) y [43968642464](https://github.com/Dathinel/rodaje/actions/runs/43968642464) (macOS, con zlib)) no encontró nada GPL ni no libre en ninguno de los dos RID; detalle por RID en [legal.md](../legal/legal.md), «Linux x64 y macOS arm64». Linux tardó 1 h 27 min en compilar en el corredor; macOS, 8 min.
 
 ## Lo que queda
 

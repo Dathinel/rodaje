@@ -1,6 +1,6 @@
 # `IGpu`: la capa de GPU
 
-Contrato vigente de la capa fina de GPU de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)), que comparten Rodaje y Unicomp. Sale del [borrador de la fase 0](igpu-borrador.md) con la revisión de Unicomp. Código en `src/Rodaje.Render/Gpu/` (contrato), `Gpu/D3D11/` (Windows) y `Gpu/Vulkan/` (Linux y macOS; fase 4, [mac-y-linux-fase4.md](mac-y-linux-fase4.md)); las comprobaciones comunes a los dos motores en `tests/Rodaje.Render.Vulkan.Tests/Gpu/GpuEngineChecks.cs`.
+Contrato vigente de la capa fina de GPU de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)), que comparten Rodaje y Unicomp. Sale del [borrador de la fase 0](propuestas/igpu-borrador.md) con la revisión de Unicomp. Código en `src/Rodaje.Render/Gpu/` (contrato), `Gpu/D3D11/` (Windows) y `Gpu/Vulkan/` (Linux y macOS; fase 4, [mac-y-linux-fase4.md](linux-y-mac/mac-y-linux-fase4.md)); las comprobaciones comunes a los dos motores en `tests/Rodaje.Render.Vulkan.Tests/Gpu/GpuEngineChecks.cs`.
 
 ## Forma
 
@@ -54,7 +54,7 @@ D3D11 anula en silencio una entrada que sigue enlazada como salida. El motor pon
 
 ## Decisiones de la fase 3
 
-- **`IGpuFrame` es una interfaz** (llamada virtual por orden). El coste está en el estado, no en la llamada: el motor D3D11 no repite lo que el dibujo anterior del mismo cuadro dejó puesto (canalización, destinos, viewport, constantes, muestreadores y el tramo de `t#` que no cambia) y lo olvida al abrir o cerrar un cuadro de fuera, al cambiar de destino y al despachar cómputo. Cifras en [mac-y-linux-fase3.md](mac-y-linux-fase3.md).
+- **`IGpuFrame` es una interfaz** (llamada virtual por orden). El coste está en el estado, no en la llamada: el motor D3D11 no repite lo que el dibujo anterior del mismo cuadro dejó puesto (canalización, destinos, viewport, constantes, muestreadores y el tramo de `t#` que no cambia) y lo olvida al abrir o cerrar un cuadro de fuera, al cambiar de destino y al despachar cómputo. Cifras en [mac-y-linux-fase3.md](linux-y-mac/mac-y-linux-fase3.md).
 - **Vistas implícitas**: una textura trae las que pide su uso (lectura de todos los mips, escritura del mip 0). Los planos del decodificador las traen del lado de Media.
 - **Lectura siempre en el formato del origen**, como pidió Unicomp.
 - **`GpuTargets` se queda en 4** destinos de color.

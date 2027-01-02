@@ -1,6 +1,8 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Rodaje.App.Services.Settings;
+using Rodaje.App.Theme;
 using Rodaje.Core.Model;
 using Windows.UI;
 
@@ -9,9 +11,6 @@ namespace Rodaje.App.Views.Timeline;
 /// <summary>Los pinceles del tema que usa la línea de tiempo (Palette.xaml); los derivados se recalculan al cambiar de tema.</summary>
 internal sealed class TimelineBrushes
 {
-    private Color _frame;
-    private Color _frameGap;
-
     public TimelineBrushes()
     {
         Background = Get("BackgroundBrush");
@@ -35,8 +34,10 @@ internal sealed class TimelineBrushes
         AudioClip = Get("AudioClipBrush");
         AudioClipEdge = Get("AudioClipEdgeBrush");
         Scrim = Get("ScrimBrush");
+        ScrimText = Get("ScrimTextBrush");
         Transparent = Get("TransparentBrush");
         Danger = Get("DangerBrush");
+        DangerText = Get("DangerTextBrush");
 
         Refresh();
         Theme.ThemeResources.ThemeChanged += (_, _) => Refresh();
@@ -45,10 +46,7 @@ internal sealed class TimelineBrushes
     /// <summary>Vuelve a derivar los translúcidos (onda, banda del nombre, región, fantasma…) de los pinceles de la paleta.</summary>
     private void Refresh()
     {
-        Color edge = Color(VideoClipEdge);
-        Color body = Color(VideoClip);
-        _frame = WithAlpha(edge, 0x58);
-        _frameGap = WithAlpha(body, 0xFF);
+        Filmstrip.Color = WithAlpha(Color(VideoClipEdge), 0x58);
         Waveform.Color = WithAlpha(Color(AudioClipEdge), 0xC0);
         NameBand.Color = WithAlpha(Color(Background), 0x90);
         Region.Color = WithAlpha(Color(Accent), 0x14);
@@ -57,7 +55,14 @@ internal sealed class TimelineBrushes
         TimeRange.Color = WithAlpha(Color(Text), 0x14);
         Ghost.Color = WithAlpha(Color(Accent), 0x50);
         MainLane.Color = WithAlpha(Color(Accent), 0x1A);
+        LabelFade.Color = WithAlpha(Color(Panel), 0xB3);
+        _videoInk.Color = InkOn(VideoClip);
+        _textInk.Color = InkOn(TextClip);
+        _audioInk.Color = InkOn(AudioClip);
     }
+
+    private Color InkOn(Brush clip) =>
+        ThemeResources.ToColor(Personalization.TextOn(ThemeResources.ToArgb(Color(clip)), ThemeResources.ToArgb(Color(Text))));
 
     public Brush Background { get; }
 
@@ -103,30 +108,23 @@ internal sealed class TimelineBrushes
 
     public Brush Scrim { get; }
 
+    public Brush ScrimText { get; }
+
     public Brush Transparent { get; }
 
     /// <summary>Rojo de los avisos (desfase de un enlazado).</summary>
     public Brush Danger { get; }
 
+    public Brush DangerText { get; }
+
+    /// <summary>La zona apagada de un fundido en un clip con etiqueta: su nombre lleva la tinta del tema y no se lee sobre <see cref="Scrim"/>.</summary>
+    public SolidColorBrush LabelFade { get; } = new();
+
     /// <summary>
-    /// Cuadros de la tira de película mientras no hay miniaturas: un degradado horizontal que se repite (un cuadro y su
-    /// separación); cada clip tiene el suyo para alinearlo con su inicio.
+    /// Fondo de la tira de película mientras llegan las miniaturas, y la separación entre ellas. Liso a propósito: un
+    /// degradado con <c>SpreadMethod.Repeat</c> hace que WinUI pinte al 50 % los colores planos de toda la línea de tiempo.
     /// </summary>
-    public LinearGradientBrush CreateFilmstripBrush(Transform shift) => new()
-    {
-        MappingMode = BrushMappingMode.Absolute,
-        SpreadMethod = GradientSpreadMethod.Repeat,
-        StartPoint = new Windows.Foundation.Point(0, 0),
-        EndPoint = new Windows.Foundation.Point(64, 0),
-        Transform = shift,
-        GradientStops =
-        {
-            new GradientStop { Color = _frameGap, Offset = 0 },
-            new GradientStop { Color = _frame, Offset = 0.03 },
-            new GradientStop { Color = _frame, Offset = 0.97 },
-            new GradientStop { Color = _frameGap, Offset = 1 },
-        },
-    };
+    public SolidColorBrush Filmstrip { get; } = new();
 
     public SolidColorBrush Waveform { get; } = new();
 
@@ -145,6 +143,13 @@ internal sealed class TimelineBrushes
     public SolidColorBrush MainLane { get; } = new();
 
     public Brush ClipFill(TrackKind kind) => kind == TrackKind.Audio ? AudioClip : VideoClip;
+
+    private readonly SolidColorBrush _videoInk = new();
+    private readonly SolidColorBrush _textInk = new();
+    private readonly SolidColorBrush _audioInk = new();
+
+    /// <summary>La tinta del nombre de un clip sin etiqueta de color; con etiqueta, el cuerpo es un velo sobre la pista y vale <see cref="Text"/>.</summary>
+    public Brush ClipInk(TrackKind kind, bool title) => title ? _textInk : kind == TrackKind.Audio ? _audioInk : _videoInk;
 
     public Brush TrackFill(TrackKind kind) => kind == TrackKind.Audio ? AudioTrack : VideoTrack;
 

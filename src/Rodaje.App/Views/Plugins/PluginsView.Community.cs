@@ -15,6 +15,8 @@ internal sealed partial class CommunityCard(CommunityPackage package, PackageSca
 {
     public CommunityPackage Package { get; } = package;
     public string Title { get; } = $"{package.Manifest.Name} · {package.Manifest.Version}";
+
+    public override string ToString() => Title;
     public string Author { get; } = $"{package.Manifest.Author} · {package.Manifest.License}";
     public string State { get; } = package.State(installed).Label;
 }

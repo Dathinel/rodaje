@@ -80,7 +80,7 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="JobsButton" ToolTipService.ToolTip="Trabajos en segundo plano">
+                <Button x:Name="JobsButton" AutomationProperties.LabeledBy="{x:Bind JobsButtonText}" ToolTipService.ToolTip="Trabajos en segundo plano">
                     <StackPanel Spacing="3">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE9F5;" FontSize="{StaticResource IconFontSize}" />

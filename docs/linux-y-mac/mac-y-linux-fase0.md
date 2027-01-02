@@ -1,6 +1,6 @@
 # Rodaje en Linux y macOS: resultado de la fase 0
 
-Fase 0 de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md)): las pruebas de concepto que deciden si se sigue con Uno Platform y con Vulkan detrás de `IGpu`. Hecha el 16 de noviembre de 2026 sobre `main` 227883a6. Los prototipos están en [`experimentos/linux-fase0/`](../experimentos/linux-fase0/README.md), fuera de `Rodaje.slnx`, y corren en GitHub Actions con [`linux-fase0.yml`](../.github/workflows/linux-fase0.yml) (a mano o al subir a una rama `linux/fase0*`); en el equipo de Daniel no se instaló nada.
+Fase 0 de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md)): las pruebas de concepto que deciden si se sigue con Uno Platform y con Vulkan detrás de `IGpu`. Hecha el 16 de noviembre de 2026 sobre `main` 227883a6. Los prototipos están en [`experimentos/linux-fase0/`](../../experimentos/linux-fase0/README.md), fuera de `Rodaje.slnx`, y corren en GitHub Actions con [`linux-fase0.yml`](../../.github/workflows/linux-fase0.yml) (a mano o al subir a una rama `linux/fase0*`); en el equipo de Daniel no se instaló nada.
 
 ## Veredicto
 
@@ -98,7 +98,7 @@ Lo que el corredor no deja comprobar, o no se hizo:
 
 ### (d) Un HLSL, dos motores: DXC a SPIR-V frente a D3D11 WARP
 
-Prototipo `shaders/` (detalle, tabla por caso y mapa de registros en su [README](../experimentos/linux-fase0/shaders/README.md)): `compilar` pasa las 77 variantes de `EffectShaders.All` por DXC 1.9.2609.5 (`-spirv -fspv-target-env=vulkan1.1 -O3`, `ps_6_0`), `referencia` dibuja 168 casos (las 77 variantes, entradas por fórmula, 64 × 64 RGBA16F) con D3D11 WARP como hoy, y `ejecutar-vulkan` (C#, `TerraFX.Interop.Vulkan`, AOT) dibuja los mismos casos con los `.spv` y compara.
+Prototipo `shaders/` (detalle, tabla por caso y mapa de registros en su [README](../../experimentos/linux-fase0/shaders/README.md)): `compilar` pasa las 77 variantes de `EffectShaders.All` por DXC 1.9.2609.5 (`-spirv -fspv-target-env=vulkan1.1 -O3`, `ps_6_0`), `referencia` dibuja 168 casos (las 77 variantes, entradas por fórmula, 64 × 64 RGBA16F) con D3D11 WARP como hoy, y `ejecutar-vulkan` (C#, `TerraFX.Interop.Vulkan`, AOT) dibuja los mismos casos con los `.spv` y compara.
 
 **Compilación.**
 
@@ -134,7 +134,7 @@ Consecuencias para las fases 3 y 4:
 
 ### (e) Protocolo de módulos por socket Unix y memoria compartida
 
-Prototipo `eco/` ([README](../experimentos/linux-fase0/eco/README.md)): un ejecutable AOT que hace de editor y de módulo. Usa el marco y los mensajes **reales** del protocolo v1 (`MessageChannel.cs`, `Messages.cs` y `ModuleExceptions.cs` enlazados desde `externo/sala/src/Rodaje.Modules.Protocol/` — antes `src/Rodaje.Modules.Protocol/` —, sin cambios) sobre un socket de dominio Unix, con la región de memoria compartida como archivo mapeado en una carpeta 0700.
+Prototipo `eco/` ([README](../../experimentos/linux-fase0/eco/README.md)): un ejecutable AOT que hace de editor y de módulo. Usa el marco y los mensajes **reales** del protocolo v1 (`MessageChannel.cs`, `Messages.cs` y `ModuleExceptions.cs` enlazados desde `externo/sala/src/Rodaje.Modules.Protocol/` — antes `src/Rodaje.Modules.Protocol/` —, sin cambios) sobre un socket de dominio Unix, con la región de memoria compartida como archivo mapeado en una carpeta 0700.
 
 | Comprobación | Linux (`ubuntu-24.04`) | macOS (`macos-15`, arm64) |
 |---|---|---|
@@ -171,7 +171,7 @@ Qué vale y qué no de esta base:
 
 ## Borrador de `IGpu`
 
-En [igpu-borrador.md](igpu-borrador.md): el contrato (recursos, cuadro de órdenes, cadena de intercambio, superficie del decodificador), el contrato de sincronización en ocho reglas con lo que hace cada motor, las convenciones que Vulkan iguala a D3D11 y lo que pide Unicomp (píxel `R32_UINT`, captura a PNG, MSAA, acumulación). Lo que la fase 0 le añadió: los desplazamientos de registro y el layout único de (d), el candado de cola compartido con FFmpeg y la escritura de vuelta de layout y semáforo de (b), y la importación por plano sin semáforo de (c).
+En [igpu-borrador.md](../propuestas/igpu-borrador.md): el contrato (recursos, cuadro de órdenes, cadena de intercambio, superficie del decodificador), el contrato de sincronización en ocho reglas con lo que hace cada motor, las convenciones que Vulkan iguala a D3D11 y lo que pide Unicomp (píxel `R32_UINT`, captura a PNG, MSAA, acumulación). Lo que la fase 0 le añadió: los desplazamientos de registro y el layout único de (d), el candado de cola compartido con FFmpeg y la escritura de vuelta de layout y semáforo de (b), y la importación por plano sin semáforo de (c).
 
 ## Semanas reajustadas
 

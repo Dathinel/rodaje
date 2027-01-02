@@ -1,17 +1,17 @@
 # Fondo legal de Rodaje
 
-El repositorio de Rodaje (https://github.com/Dathinel/rodaje) es público y la versión 1.0.0 está lista para publicarse. Este documento explica la licencia del programa, qué obligaciones traen sus dependencias y qué hay que comprobar antes de entregar un ejecutable a terceros. No es asesoría legal: resume las licencias y las guías públicas de cada proyecto, con las fuentes citadas. Lo que falta resolver está en [pendientes-legales.md](pendientes-legales.md); las licencias de cada dependencia, en [`LICENCIAS.md`](../LICENCIAS.md).
+El repositorio de Rodaje (https://github.com/Dathinel/rodaje) es público y la versión 1.0.0 está lista para publicarse. Este documento explica la licencia del programa, qué obligaciones traen sus dependencias y qué hay que comprobar antes de entregar un ejecutable a terceros. No es asesoría legal: resume las licencias y las guías públicas de cada proyecto, con las fuentes citadas. Lo que falta resolver está en [pendientes-legales.md](pendientes-legales.md); las licencias de cada dependencia, en [`LICENCIAS.md`](../../LICENCIAS.md).
 
 ## Licencia del código propio
 
-El código de Rodaje se publica bajo la GNU General Public License, **solo versión 3** (`GPL-3.0-only`, también en `Directory.Build.props`), con el texto oficial completo en [`LICENSE`](../LICENSE), la cabecera `Copyright (C) 2026 Dathinel` y la URL oficial https://github.com/Dathinel/rodaje (D-032). Al final de `LICENSE` van los términos adicionales de la Sección 7:
+El código de Rodaje se publica bajo la GNU General Public License, **solo versión 3** (`GPL-3.0-only`, también en `Directory.Build.props`), con el texto oficial completo en [`LICENSE`](../../LICENSE), la cabecera `Copyright (C) 2026 Dathinel` y la URL oficial https://github.com/Dathinel/rodaje (D-032). Al final de `LICENSE` van los términos adicionales de la Sección 7:
 
 1. **Atribución en la interfaz** (7.b y 7.c): toda versión interactiva conserva, visible y con enlace funcional, el aviso «Basado en el editor de video de código abierto de Dathinel / Rodaje (https://github.com/Dathinel/rodaje)». Rodaje lo cumple con el crédito fijo de la barra de título («Código abierto upstream: Rodaje») y el diálogo «Ayuda → Acerca de Rodaje». Las cadenas están en `src/Rodaje.App/Services/UpstreamAttribution.cs`; una prueba las fija contra `LICENSE` y `build\app.ps1 -Autoprueba` falla si el crédito no se ve.
 2. **Aviso en los canales de distribución y venta:** quien ofrezca o venda el programa dice que deriva de un proyecto libre y gratuito y enlaza al repositorio oficial.
 3. **Prohibición de retirar** el crédito y el enlace.
 4. **Permiso adicional para complementos:** lo que se conecta por las interfaces públicas, puntos de extensión o IPC/CLI no se considera obra derivada y puede llevar cualquier licencia, también privativa y de pago.
 
-Es una licencia de código abierto: cualquiera puede usar, estudiar, modificar, redistribuir y vender el programa, con el código fuente y bajo la misma licencia. El nombre «Rodaje», el logotipo, el icono y el material gráfico no se licencian con el código ([`TRADEMARK.md`](../TRADEMARK.md)): un derivado publicado debe usar nombre e íconos propios.
+Es una licencia de código abierto: cualquiera puede usar, estudiar, modificar, redistribuir y vender el programa, con el código fuente y bajo la misma licencia. El nombre «Rodaje», el logotipo, el icono y el material gráfico no se licencian con el código ([`TRADEMARK.md`](../../TRADEMARK.md)): un derivado publicado debe usar nombre e íconos propios.
 
 Que Rodaje sea GPLv3 no permite copiar código GPL ajeno. El permiso para complementos y los términos de atribución solo los puede dar el titular, así que código GPL de terceros dentro de Rodaje los dejaría sin efecto sobre esa parte y rompería la titularidad única. Por eso de los proyectos GPL se estudia el diseño, sin tomar su código.
 
@@ -77,7 +77,7 @@ Van aparte del programa, cada uno en su propio proceso, y se instalan desde el g
 - **Patentes de H.264 y HEVC: pendiente del abogado.** x264 y x265 codifican en software formatos con pools de patentes (Via LA para AVC; Access Advance y Via LA para HEVC), sin la mitigación parcial de la GPU o de Windows. Por eso nunca son la opción por defecto (`InDefaults = false`): solo aparecen en «Avanzado» con la nota «Complemento GPL», y el complemento se instala aparte por decisión de quien lo usa.
 - **Nota de patentes en el paquete** (informativa, no es consejo legal). El `LEEME.md` del paquete y el `LICENCIAS.md` de su repositorio dicen que H.264/AVC y H.265/HEVC son formatos con patentes que se licencian en pools (Via LA; Access Advance), que las licencias de copyright del paquete no conceden licencias de patentes y que codificar con x264 o x265 puede requerir una según el país y el uso, en especial si es comercial; que por eso Rodaje no lo trae por defecto ni lo elige solo y cada quien decide si lo instala y responde por su uso; y que Opus tiene licencias sin regalías declaradas ante la IETF y el programa de licencias de MP3 terminó en 2017, sin que sea una garantía.
 
-**`modulo-raw`:** LibRaw 0.22.2 bajo la LGPL-2.1 (a elegir con la CDDL-1.0), DLL oficial sin modificar, compatible con la GPLv3 (LGPL-2.1, sección 3). Se entregan su `LICENSE.LGPL`, `COPYRIGHT` y su código fuente. Los SDK de Blackmagic RAW, RED y ARRI tienen licencias propias y no entran en la v1; ProRes RAW solo existe en Windows con el decodificador propio de FFmpeg, con una cuestión de patentes de Apple sin revisar ([`modules/Rodaje.Module.Raw/LICENCIAS.md`](../modules/Rodaje.Module.Raw/LICENCIAS.md)).
+**`modulo-raw`:** LibRaw 0.22.2 bajo la LGPL-2.1 (a elegir con la CDDL-1.0), DLL oficial sin modificar, compatible con la GPLv3 (LGPL-2.1, sección 3). Se entregan su `LICENSE.LGPL`, `COPYRIGHT` y su código fuente. Los SDK de Blackmagic RAW, RED y ARRI tienen licencias propias y no entran en la v1; ProRes RAW solo existe en Windows con el decodificador propio de FFmpeg, con una cuestión de patentes de Apple sin revisar ([`modules/Rodaje.Module.Raw/LICENCIAS.md`](../../modules/Rodaje.Module.Raw/LICENCIAS.md)).
 
 ## Exportación: codificadores, licencias y patentes
 
@@ -182,15 +182,15 @@ Los modelos no viajan en el ejecutable base: los instala el gestor de complement
 
 | Modelo | Uso | Licencia | Notas | Módulo |
 |---|---|---|---|---|
-| Whisper large-v3-turbo y small (ggml) | Subtítulos | MIT (pesos de OpenAI) | small para equipos sin GPU | [Subtitles](../modules/Rodaje.Module.Subtitles/LICENCIAS.md) |
-| Qwen3-4B-Instruct-2507 (GGUF Q4_K_M) | Traducción | Apache-2.0 | Se descarga aparte (unos 2,5 GB); huella y URL por fijar a un commit | [Translate](../modules/Rodaje.Module.Translate/LICENCIAS.md) |
-| Kokoro-82M v1.0 y sus voces | Texto a voz | Apache-2.0 | Datos de entrenamiento no todos públicos | [Voice](../modules/Rodaje.Module.Voice/LICENCIAS.md) |
-| DeepFilterNet3 | Reducción de ruido | MIT o Apache-2.0 (se elige MIT) | En CPU | [AudioAi](../modules/Rodaje.Module.AudioAi/LICENCIAS.md) |
-| Silero VAD v6.2.3 | Detección de voz | MIT | | [AudioAi](../modules/Rodaje.Module.AudioAi/LICENCIAS.md) |
-| MODNet | Quitar fondo (por defecto) | Apache-2.0 | | [Vision](../modules/Rodaje.Module.Vision/LICENCIAS.md) |
-| BiRefNet_lite (fp16) | Quitar fondo, «calidad alta» | MIT | Entrenado con DIS5K, de uso no comercial: **pendiente** | [Vision](../modules/Rodaje.Module.Vision/LICENCIAS.md) |
-| YuNet 2023mar | Rostros | MIT | Entrenado con WIDER FACE | [Vision](../modules/Rodaje.Module.Vision/LICENCIAS.md) |
-| RT-DETRv2-R18 | Personas | Apache-2.0 | Entrenado con COCO 2017 | [Vision](../modules/Rodaje.Module.Vision/LICENCIAS.md) |
+| Whisper large-v3-turbo y small (ggml) | Subtítulos | MIT (pesos de OpenAI) | small para equipos sin GPU | [Subtitles](../../modules/Rodaje.Module.Subtitles/LICENCIAS.md) |
+| Qwen3-4B-Instruct-2507 (GGUF Q4_K_M) | Traducción | Apache-2.0 | Se descarga aparte (unos 2,5 GB); huella y URL por fijar a un commit | [Translate](../../modules/Rodaje.Module.Translate/LICENCIAS.md) |
+| Kokoro-82M v1.0 y sus voces | Texto a voz | Apache-2.0 | Datos de entrenamiento no todos públicos | [Voice](../../modules/Rodaje.Module.Voice/LICENCIAS.md) |
+| DeepFilterNet3 | Reducción de ruido | MIT o Apache-2.0 (se elige MIT) | En CPU | [AudioAi](../../modules/Rodaje.Module.AudioAi/LICENCIAS.md) |
+| Silero VAD v6.2.3 | Detección de voz | MIT | | [AudioAi](../../modules/Rodaje.Module.AudioAi/LICENCIAS.md) |
+| MODNet | Quitar fondo (por defecto) | Apache-2.0 | | [Vision](../../modules/Rodaje.Module.Vision/LICENCIAS.md) |
+| BiRefNet_lite (fp16) | Quitar fondo, «calidad alta» | MIT | Entrenado con DIS5K, de uso no comercial: **pendiente** | [Vision](../../modules/Rodaje.Module.Vision/LICENCIAS.md) |
+| YuNet 2023mar | Rostros | MIT | Entrenado con WIDER FACE | [Vision](../../modules/Rodaje.Module.Vision/LICENCIAS.md) |
+| RT-DETRv2-R18 | Personas | Apache-2.0 | Entrenado con COCO 2017 | [Vision](../../modules/Rodaje.Module.Vision/LICENCIAS.md) |
 
 **Descartados por su licencia:** RMBG-1.4 y 2.0 de BRIA (uso no comercial), NLLB-200 (CC-BY-NC), las voces de Piper derivadas de lessac (licencia de sus datos) y espeak-ng (GPL; el español y el portugués usan fonemizadores propios). Los runtimes (ONNX Runtime, Whisper.net y whisper.cpp, LLamaSharp y llama.cpp) son MIT; DirectML, que usa el módulo de visión, se redistribuye bajo la licencia de software de Microsoft. CUDA no se redistribuye.
 
@@ -198,7 +198,7 @@ La licencia de un repositorio no siempre cubre los pesos, y los pesos pueden her
 
 ## Catálogo y descargas
 
-El gestor de complementos lee un índice publicado en `Dathinel/rodaje-catalogo` (público, CC0, sin código) y firmado con ECDSA P-256; la clave pública va dentro del exe y la privada nunca se versiona. Cada entrada solo puede apuntar a releases de `github.com/Dathinel` o a Hugging Face fijado por commit, y cada archivo se comprueba con su SHA-256 antes de instalarse ([descarga.md](descarga.md)). Los paquetes de contenido (`rodaje-transiciones`, `rodaje-filtros`) son CC0. Cada módulo publicado lleva su `LICENCIAS.md`.
+El gestor de complementos lee un índice publicado en `Dathinel/rodaje-catalogo` (público, CC0, sin código) y firmado con ECDSA P-256; la clave pública va dentro del exe y la privada nunca se versiona. Cada entrada solo puede apuntar a releases de `github.com/Dathinel` o a Hugging Face fijado por commit, y cada archivo se comprueba con su SHA-256 antes de instalarse ([descarga.md](../descarga.md)). Los paquetes de contenido (`rodaje-transiciones`, `rodaje-filtros`) son CC0. Cada módulo publicado lleva su `LICENCIAS.md`.
 
 ## Marcas
 
@@ -241,7 +241,7 @@ Se recorre completa antes de entregar un ejecutable a terceros. Cada punto se ma
 - [ ] **Avisos.** `THIRD-PARTY-NOTICES.txt` trae copyright y licencia de cada biblioteca de las DLL (con la cita de FreeType que pide la FTL), el texto completo de la AOM Patent License 1.0, los `PATENTS` de libvpx y libwebp, el crédito a LAME con su enlace, el del Independent JPEG Group y la «Notice Regarding Standards» de AMD.
 - [ ] **Código fuente.** El archivo de la fuente correspondiente incluye FFmpeg y cada biblioteca externa en el commit que fija BtbN, o la oferta escrita los cubre.
 - [ ] **Valores por defecto.** `libkvazaar` y `libopenh264` siguen con `InDefaults = false` y ningún preajuste de fábrica los usa; la elección automática de H.264/HEVC solo toma codificadores de GPU o de Media Foundation y, sin ellos, ofrece AV1 o VP9.
-- [ ] **Patentes.** Hay una decisión escrita en [decisiones.md](decisiones.md) sobre quién cubre las patentes de H.264, HEVC y AAC, tomada con alguien de licencias.
+- [ ] **Patentes.** Hay una decisión escrita en [decisiones.md](../decisiones.md) sobre quién cubre las patentes de H.264, HEVC y AAC, tomada con alguien de licencias.
 - [ ] **Compatibilidad.** Están respondidos los puntos pendientes de «Licencias de patentes» (AOM, Opus, OpenH264) y confirmadas en https://www.gnu.org/licenses/license-list.html las anclas de compatibilidad de `LICENCIAS.md`, incluida la de WebM.
 - [ ] **Marcas de formatos.** ProRes, DNxHR, CineForm, NVENC, Quick Sync y AMF se usan solo para describir el formato o el hardware, sin logotipos ni sugerir respaldo.
 

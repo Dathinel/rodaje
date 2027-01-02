@@ -1,16 +1,16 @@
 # Linux y macOS, fases 5, 6 y 7: títulos, audio y módulos
 
-**Actualización del 17-nov:** los títulos ya se dibujan con SkiaSharp sobre esta maquetación en el motor Vulkan ([fase 4](mac-y-linux-fase4.md)); la decisión de licencias está en `docs/legal.md`.
+**Actualización del 17-nov:** los títulos ya se dibujan con SkiaSharp sobre esta maquetación en el motor Vulkan ([fase 4](mac-y-linux-fase4.md)); la decisión de licencias está en `docs/legal/legal.md`.
 
-Resultado de las fases 5 (títulos), 6 (audio) y 7 (módulos e IA) de D-066 ([propuestas/mac-y-linux.md](propuestas/mac-y-linux.md) §5), 16 y 17 de noviembre de 2026. En el equipo de Daniel no se instaló nada ni se corrieron pruebas en local (Daniel pidió no cargar el PC): todo se probó en GitHub Actions (Ubuntu 24.04 x64, macOS 15 arm64 y Windows).
+Resultado de las fases 5 (títulos), 6 (audio) y 7 (módulos e IA) de D-066 ([propuestas/mac-y-linux.md](../propuestas/mac-y-linux.md) §5), 16 y 17 de noviembre de 2026. En el equipo de Daniel no se instaló nada ni se corrieron pruebas en local (Daniel pidió no cargar el PC): todo se probó en GitHub Actions (Ubuntu 24.04 x64, macOS 15 arm64 y Windows).
 
 ## Fase 5: títulos
 
 **Qué quedó.** `src/Rodaje.Text` arma el texto de un título fuera de Windows igual que el layout de DirectWrite que arma `TitleRasterizer` (mayúsculas, tamaño, ajuste a la caja, saltos por palabra y de emergencia, alineación, interlineado, espaciado entre letras, kerning y rasgos, respaldo de fuentes por familia y por letra) y lo parte en letras, palabras y líneas como `Segment`. Usa solo **HarfBuzzSharp 14.4.0.100** (la versión que trae Uno): una cara por archivo de fuente, sin fontconfig ni CoreText (las del sistema se buscan recorriendo sus carpetas). No toca `src/Rodaje.Render`, que estaba cerrando la fase 3.
 
-**Cómo se comprueba.** Dieciséis casos de aceptación compartidos ([`tests/Rodaje.Text.Tests/TitleLayoutCases.cs`](../tests/Rodaje.Text.Tests/TitleLayoutCases.cs)) con dos fuentes OFL de prueba (Anton y JetBrains Mono, copiadas de `rodaje-fuentes`):
+**Cómo se comprueba.** Dieciséis casos de aceptación compartidos ([`tests/Rodaje.Text.Tests/TitleLayoutCases.cs`](../../tests/Rodaje.Text.Tests/TitleLayoutCases.cs)) con dos fuentes OFL de prueba (Anton y JetBrains Mono, copiadas de `rodaje-fuentes`):
 
-- en Windows, `Rodaje.Render.Tests` los rasteriza con el `TitleRasterizer` real y escribe cada unidad (inicio, fin, línea, palabra y rectángulo) en [`Maquetacion/`](../tests/Rodaje.Text.Tests/Maquetacion); esa es la referencia, y la prueba falla si DirectWrite deja de coincidir con ella;
+- en Windows, `Rodaje.Render.Tests` los rasteriza con el `TitleRasterizer` real y escribe cada unidad (inicio, fin, línea, palabra y rectángulo) en [`Maquetacion/`](../../tests/Rodaje.Text.Tests/Maquetacion); esa es la referencia, y la prueba falla si DirectWrite deja de coincidir con ella;
 - en los tres sistemas, `Rodaje.Text.Tests` maqueta con HarfBuzz y exige las mismas unidades, líneas y palabras y cada borde a ±1 px (±0,5 px en vertical).
 
 **Resultado medido** (HarfBuzz en Linux frente a DirectWrite en Windows, CI del #592):
@@ -90,7 +90,7 @@ Las pruebas omitidas son las que necesitan los modelos o el corpus de `.entorno`
 
 ## Licencias
 
-- **HarfBuzzSharp 14.4.0.100** (MIT) y su biblioteca nativa (HarfBuzz, «Old MIT»): en `LICENCIAS.md` y `docs/legal.md`. Todavía no se distribuye.
+- **HarfBuzzSharp 14.4.0.100** (MIT) y su biblioteca nativa (HarfBuzz, «Old MIT»): en `LICENCIAS.md` y `docs/legal/legal.md`. Todavía no se distribuye.
 - **Fuentes de prueba** Anton y JetBrains Mono: OFL-1.1, con su `OFL-*.txt`; solo pruebas.
 - **BlackHole** (GPL-3.0): solo en el corredor de macOS, no se enlaza ni se distribuye.
 - Los módulos de Linux y macOS llevan las bibliotecas nativas de esos sistemas de los mismos paquetes (ONNX Runtime, Whisper.net, LLamaSharp: MIT, con whisper.cpp y llama.cpp MIT); las licencias no cambian respecto de Windows.

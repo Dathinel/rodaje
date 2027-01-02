@@ -68,6 +68,8 @@ internal static partial class SelfTestRun
             await CaptureAsync(window, "inspector-" + tab.ToString().ToLowerInvariant());
         }
 
+        await CheckClipColorAsync(window);
+
         await ToolsAsync(window);
         await TranscriptAsync(window);
         await PreferencesAsync(window);

@@ -76,7 +76,7 @@ app\modulos\      IA local: procesos aparte con sus modelos
 - **Nada espera en el camino de render.** `Tick` muestra lo mejor que hay; abrir, decodificar y cerrar archivos ocurre en otros hilos.
 - **Un solo dispositivo D3D11** compartido por FFmpeg y el compositor: los cuadros decodificados se muestrean sin copiarlos.
 - **Compatible con Native AOT** desde el primer día: nada de reflexión; JSON e interop COM generados en compilación; advertencias tratadas como errores.
-- **FFmpeg LGPL en proceso**, cargado por ruta absoluta y verificado; los codificadores GPL (x264, x265) solo como `ffmpeg.exe` aparte, en su complemento ([`legal.md`](../legal.md)).
+- **FFmpeg LGPL en proceso**, cargado por ruta absoluta y verificado; los codificadores GPL (x264, x265) solo como `ffmpeg.exe` aparte, en su complemento ([`legal.md`](../legal/legal.md)).
 - **Lo que falta no rompe.** Sin GPU se decodifica en CPU, sin dispositivo de audio el reloj es el del sistema y un medio roto deja su capa vacía; todo con mensajes en español.
 
 ## Herramientas y pruebas
@@ -113,4 +113,4 @@ app\modulos\      IA local: procesos aparte con sus modelos
 - [Arranque y distribución](../arranque-y-distribucion.md)
 - [Variables de entorno](../variables-entorno.md)
 - [Decisiones](../decisiones.md)
-- [Fondo legal](../legal.md)
+- [Fondo legal](../legal/legal.md)

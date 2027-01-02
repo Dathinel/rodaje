@@ -32,6 +32,7 @@ Lo que no cubren las pruebas automáticas ni la autoprueba del exe y conviene re
 | Otros equipos, otros países y discos raros (entorno, 22-nov) | mixta |
 | Medios raros de la vida real (22-nov) | mixta |
 | Robustez en otros equipos (22-nov, PR #709-#715) | mixta |
+| Arreglado sin repasar con el ratón | persona |
 
 ## Lista corta de la 1.0.4 (lo nuevo desde la 1.0.3, por orden)
 
@@ -430,3 +431,15 @@ Las pruebas automáticas (`RealWorldMediaTests`, `ProxyOddSourceTests`, `OddMedi
 5. **Carpeta de red caída** (#712): abre un proyecto de una carpeta compartida (`\otro-pc\...`), desconecta el otro equipo (o el cable) y abre otro proyecto de ahí o pega clips cuyos medios están ahí: la ventana no se congela (como mucho 3 s y un aviso).
 6. **GPU que se reinicia a mitad de reproducción** (#714): reproduciendo, fuerza un reinicio del controlador con `dxcap -forcetdr` (Configuración › Sistema › Características opcionales › «Herramientas de gráficos»; en una consola de administrador). La imagen vuelve sola en unos segundos con «La tarjeta gráfica se reinició; seguimos», en el mismo punto y reproduciendo; el proyecto sigue con sus cambios.
 7. **Tarjeta gráfica** (#715): hoy el portátil tiene la Intel apagada (modo solo NVIDIA de Armoury Crate: Windows solo ve la RTX 3050), así que no se pudo medir con la Intel. Pon Armoury Crate › Modo de GPU en «Estándar» u «Optimizado», reinicia y comprueba: en Preferencias › Rendimiento › Tarjeta gráfica hay «Automática (la más potente)», la Intel y la RTX 3050. Elige la Intel, cierra y abre Rodaje: la barra de título (o Ayuda › Información) dice Intel. Compara la fluidez con `build\app.ps1 -Medir 10 -Escenario efectos` con `RODAJE_ADAPTADOR=Intel` y sin ella (en automática debe ser la RTX). Vuelve a Automática. En Configuración de Windows › Pantalla › Gráficos pon Rodaje en «Ahorro de energía»: con Automática, usa la Intel.
+
+## Arreglado sin repasar con el ratón
+
+**Clase:** persona — Los arreglos salen del código y de pruebas automáticas; falta verlos con el ratón.
+
+1. **Transcripción:** arrastra sobre varias palabras y pulsa Supr: solo se borra lo elegido, y un clic suelto vuelve a elegir una palabra.
+2. **Keyframes:** añade uno con la reproducción en marcha; amplía la gráfica con la rueda; mueve en el visor un recorrido con X e Y.
+3. **Movimiento continuo:** con un título, elige Tambaleo, Temblor, Pulso y Flotar. Cada uno tiene que distinguirse de los otros con la cantidad de fábrica.
+4. **Exportar:** cancela una exportación a medias.
+5. **Teclado:** abre el buscador de acciones y pulsa F6.
+6. **Archivos:** importa un FCPXML y usa «Borrar el render en caché».
+7. **Temas claros (Claro y Crema):** los nombres de los clips, la duración sobre las miniaturas y la barra de pantalla completa se leen.

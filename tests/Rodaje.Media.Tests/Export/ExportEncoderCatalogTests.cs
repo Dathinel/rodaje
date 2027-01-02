@@ -55,7 +55,7 @@ public sealed class ExportEncoderCatalogTests
     [Fact]
     public void Every_external_library_is_enabled_in_the_lgpl_build()
     {
-        string configure = File.ReadAllText(FindRepoFile("docs", "ffmpeg-configure.txt"));
+        string configure = File.ReadAllText(FindRepoFile("docs", "legal", "ffmpeg-configure.txt"));
         var libraries = new Dictionary<string, string>
         {
             ["libsvtav1"] = "--enable-libsvtav1",
@@ -72,7 +72,7 @@ public sealed class ExportEncoderCatalogTests
             ExportEncoderCatalog.All.Where(e => e.Id.StartsWith("lib", StringComparison.Ordinal)).Select(e => e.Id).Order(StringComparer.Ordinal));
         foreach ((string id, string flag) in libraries)
         {
-            Assert.True(configure.Contains(flag, StringComparison.Ordinal), $"{id}: falta {flag} en docs/ffmpeg-configure.txt.");
+            Assert.True(configure.Contains(flag, StringComparison.Ordinal), $"{id}: falta {flag} en docs/legal/ffmpeg-configure.txt.");
         }
 
         Assert.All(new[] { "--enable-amf", "--enable-ffnvcodec", "--enable-libvpl" }, flag => Assert.Contains(flag, configure, StringComparison.Ordinal));

@@ -29,6 +29,8 @@ internal sealed partial class TrackItem(string effectId, string name, string not
 
     public string Name { get; } = name;
 
+    public override string ToString() => Name;
+
     public string Note { get; } = note;
 
     public Brush Swatch { get; } = swatch;

@@ -26,6 +26,8 @@ internal sealed partial class PresetTile(string name, string source, string refe
 
     public string Name { get; } = name;
 
+    public override string ToString() => Name;
+
     public string Source { get; } = source;
 
     public string Reference { get; } = reference;

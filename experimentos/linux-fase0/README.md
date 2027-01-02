@@ -1,6 +1,6 @@
 # Fase 0 de Linux y macOS: pruebas de concepto
 
-Prototipos de la puerta de D-066 (`docs/propuestas/mac-y-linux.md`). No forman parte de `Rodaje.slnx` ni del producto. El resultado medido está en `docs/mac-y-linux-fase0.md`.
+Prototipos de la puerta de D-066 (`docs/propuestas/mac-y-linux.md`). No forman parte de `Rodaje.slnx` ni del producto. El resultado medido está en `docs/linux-y-mac/mac-y-linux-fase0.md`.
 
 | Carpeta | Parte | Qué prueba |
 |---|---|---|
