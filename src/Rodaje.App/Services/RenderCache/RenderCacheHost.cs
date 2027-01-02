@@ -252,6 +252,7 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     /// <summary>Borra todo lo que no se está leyendo; devuelve los bytes liberados.</summary>
     public long Clear()
     {
+        IReadOnlyList<string> toDelete;
         long freed;
         lock (_gate)
         {
@@ -263,8 +264,12 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
                 _player.ApplyCoverage(shown.Generation, new CacheCoverage(shown.Revision, []));
             }
 
-            freed = _store.Cleanup(new RenderCacheCleanupOptions { MaxTotalBytes = 0, TemporaryMaxAge = TimeSpan.Zero }).BytesFreed;
+            (toDelete, RenderCacheCleanupReport report) = _store.PrepareCleanup(new RenderCacheCleanupOptions { MaxTotalBytes = 0, TemporaryMaxAge = TimeSpan.Zero });
+            freed = report.BytesFreed;
         }
+
+        // Borrar los archivos fuera del bloqueo, en el pool.
+        Task.Run(() => DeleteFiles(toDelete));
 
         Rescan();
         return freed;
@@ -372,6 +377,7 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     {
         bool refresh = false;
         bool changed;
+        IReadOnlyList<string>? toDelete = null;
         lock (_gate)
         {
             if (_disposed)
@@ -406,10 +412,16 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
             if (_time.GetElapsedTime(_lastCleanup) >= CleanupInterval && _service.State is RenderCacheState.Idle or RenderCacheState.Waiting)
             {
                 _lastCleanup = _time.GetTimestamp();
-                _store.Cleanup(new RenderCacheCleanupOptions { MaxTotalBytes = _capBytes, ProtectedKeys = _current });
+                (toDelete, RenderCacheCleanupReport _) = _store.PrepareCleanup(new RenderCacheCleanupOptions { MaxTotalBytes = _capBytes, ProtectedKeys = _current });
             }
 
             changed = StatusCore() != before;
+        }
+
+        // Borrar los archivos fuera del bloqueo, en el pool.
+        if (toDelete is { Count: > 0 })
+        {
+            Task.Run(() => DeleteFiles(toDelete));
         }
 
         if (refresh)
@@ -424,6 +436,23 @@ public sealed partial class RenderCacheHost : IRenderCacheWorker, IDisposable
     }
 
     private RenderCacheStatus StatusCore() => new(_service.State, _service.Current, 0, _service.Pending.Count, _service.Completed, _service.Failed);
+
+    /// <summary>Borra archivos en el pool, fuera del bloqueo y del hilo de interfaz.</summary>
+    private static void DeleteFiles(IReadOnlyList<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+#pragma warning disable CA1031 // Un fallo al borrar un archivo no impide borrar los demás.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+        }
+    }
 
     private async Task ScanAsync(RenderCachePlan plan, CancellationToken token)
     {

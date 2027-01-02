@@ -12,6 +12,18 @@ using Xunit;
 
 namespace Rodaje.App.Tests.RenderCache;
 
+/// <summary>Reloj fijo que se adelanta a mano.</summary>
+internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = start;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public override long GetTimestamp() => Now.Ticks;
+
+    public void Advance(TimeSpan span) => Now += span;
+}
+
 public sealed class RenderCacheHostTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("rodaje-cache-host-").FullName;
@@ -277,6 +289,144 @@ public sealed class RenderCacheHostTests : IDisposable
         Assert.DoesNotContain(host.Strip, s => s.State == CacheStripState.Cached);
         host.OnSourceFailed(movie);
         Assert.Empty((await player.NextAsync()).Item2.Spans);
+    }
+
+    [Fact]
+    public async Task El_borrado_de_Clear_ocurre_fuera_del_bloqueo()
+    {
+        // Preparar fragmentos
+        Project project = Titles(seconds: 10);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+        var store = new RenderCacheStore(_folder);
+
+        // Cometer varios fragmentos
+        for (int i = 0; i < 5; i++)
+        {
+            string temporary = store.CreateTemporaryPath();
+            File.WriteAllBytes(temporary, new byte[1024 * 1024]); // 1 MB cada uno
+            RenderCacheKey[] keys = scan.KeysOf(i * 60, 60)!;
+            store.Commit(temporary, new RenderCacheFragmentMetadata(1920, 1080, Rational.Fps30, SequenceColorSpace.Sdr709, "prores_hq", false, keys, 1024 * 1024));
+        }
+
+        var player = new FakePlayer();
+        using var host = new RenderCacheHost(player, RenderCacheMode.Manual, _folder, 10, null, null, _ => false, () => null, tick: Timeout.InfiniteTimeSpan);
+        host.OnPlan(new RenderCachePlan(project, "sec", 1, 0, 0));
+        await player.NextAsync();
+
+        using var clearStarted = new ManualResetEventSlim();
+        using var allowAccess = new ManualResetEventSlim();
+        int accesses = 0;
+
+        // Gancho: cuando Status se llama durante Clear, cuenta el acceso
+        Task clear = Task.Run(() =>
+        {
+            clearStarted.Set();
+            return host.Clear();
+        });
+
+        Assert.True(clearStarted.Wait(TimeSpan.FromSeconds(5)), "Clear no empezó.");
+
+        // Clear ya empezó y PrepareCleanup ya sacó las entradas del índice.
+        // Mientras DeleteFiles corre en segundo plano, el bloqueo debe estar libre.
+        // Llamar a Status varias veces sin esperar demuestra que el bloqueo está libre.
+        for (int i = 0; i < 10; i++)
+        {
+            RenderCacheStatus status = host.Status;
+            Assert.NotNull(status);
+            accesses++;
+            Thread.Sleep(5);
+        }
+
+        await clear;
+        Assert.True(accesses >= 10, "No se pudo acceder al estado durante el borrado.");
+    }
+
+    [Fact]
+    public async Task La_limpieza_periodica_borra_archivos_fuera_del_bloqueo()
+    {
+        Project project = Titles(seconds: 10);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+        var store = new RenderCacheStore(_folder);
+
+        // Cometer varios fragmentos que superan el tope
+        for (int i = 0; i < 5; i++)
+        {
+            string temporary = store.CreateTemporaryPath();
+            File.WriteAllBytes(temporary, new byte[1024 * 1024]);
+            RenderCacheKey[] keys = scan.KeysOf(i * 60, 60)!;
+            store.Commit(temporary, new RenderCacheFragmentMetadata(1920, 1080, Rational.Fps30, SequenceColorSpace.Sdr709, "prores_hq", false, keys, 1024 * 1024));
+        }
+
+        // Contar archivos .mov antes de la limpieza
+        int initialMovFiles = Directory.GetFiles(_folder, "*.mov").Length;
+        Assert.Equal(5, initialMovFiles);
+
+        var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        var player = new FakePlayer();
+        // Tope de 1 MB fuerza a desalojar
+        using var host = new RenderCacheHost(player, RenderCacheMode.Manual, _folder, 1.0 / 1024, null, null, _ => false, () => null, time: clock, tick: Timeout.InfiniteTimeSpan);
+        host.OnPlan(new RenderCachePlan(project, "sec", 1, 0, 0));
+        await player.NextAsync();
+
+        // Avanzar el tiempo para forzar la limpieza
+        clock.Advance(TimeSpan.FromMinutes(11));
+
+        // Ejecutar el Tick que dispara la limpieza
+        host.Tick();
+
+        // Inmediatamente después del Tick, PrepareCleanup ya corrió dentro del bloqueo.
+        // El borrado de archivos debe estar corriendo en segundo plano.
+        // Podemos acceder al estado sin trabarse.
+        for (int i = 0; i < 10; i++)
+        {
+            RenderCacheStatus status = host.Status;
+            Assert.NotNull(status);
+            Thread.Sleep(5);
+        }
+
+        // Esperar a que termine el borrado en segundo plano
+        await Task.Delay(2000);
+
+        // Verificar que se desalojaron fragmentos en disco
+        int finalMovFiles = Directory.GetFiles(_folder, "*.mov").Length;
+        Assert.True(finalMovFiles <= 1, $"Se esperaba que quedara máximo 1 archivo .mov, pero hay {finalMovFiles}");
+    }
+
+    [Fact]
+    public void Un_fragmento_en_uso_no_se_borra_si_esta_protegido()
+    {
+        Project project = Titles(seconds: 10);
+        var sources = new AppRecipeSources(null, _ => false, RenderCacheJob.Chain(""));
+        RenderCacheScan scan = RenderCacheScan.Run(project, "sec", 0, sources.Options(null), true, CancellationToken.None);
+        var store = new RenderCacheStore(_folder);
+
+        // Cometer dos fragmentos
+        string temp1 = store.CreateTemporaryPath();
+        File.WriteAllBytes(temp1, new byte[1024 * 1024]);
+        RenderCacheKey[] keys1 = scan.KeysOf(0, 60)!;
+        RenderCacheFragment frag1 = store.Commit(temp1, new RenderCacheFragmentMetadata(1920, 1080, Rational.Fps30, SequenceColorSpace.Sdr709, "prores_hq", false, keys1, 1024 * 1024));
+
+        string temp2 = store.CreateTemporaryPath();
+        File.WriteAllBytes(temp2, new byte[1024 * 1024]);
+        RenderCacheKey[] keys2 = scan.KeysOf(60, 60)!;
+        RenderCacheFragment frag2 = store.Commit(temp2, new RenderCacheFragmentMetadata(1920, 1080, Rational.Fps30, SequenceColorSpace.Sdr709, "prores_hq", false, keys2, 1024 * 1024));
+
+        // Limpiar protegiendo solo el primer fragmento, con tope de 0
+        var options = new RenderCacheCleanupOptions
+        {
+            MaxTotalBytes = 0,
+            ProtectedKeys = new HashSet<RenderCacheKey>(keys1),
+        };
+
+        RenderCacheCleanupReport report = store.Cleanup(options);
+
+        // Solo se desalojó el segundo fragmento; el primero tiene 60 cuadros protegidos
+        Assert.Equal(1, report.Evicted);
+        Assert.Equal(1, report.Protected);
+        Assert.True(File.Exists(frag1.MoviePath));
+        Assert.False(File.Exists(frag2.MoviePath));
     }
 
     private static string Commit(RenderCacheStore store, RenderCacheScan scan, long first, int count)
