@@ -81,6 +81,7 @@ internal static partial class SelfTestRun
         await MultiShotAsync(window);
         await MontageAsync(window);
         await ShortcutsAsync(window);
+        await TrackMenuAsync(window);
         await ShowCurveAsync(window);
         await ToggleReverseAsync(window);
         await InterpolationAsync(window);

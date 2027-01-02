@@ -9,7 +9,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **23. Primer uso del render en caché.** Sin sombreadores guardados, la primera composición tarda hasta 20 s (`render-en-cache.md`).
 - **49. Mover una frase por texto no mueve sus subtítulos.** `MoveWords` no arrastra la pista de subtítulos (D-061).
 - **20. FCPXML con clips solapados pierde la transición.** La importación los separa en dos pistas y la descarta (`intercambio.md`).
-- **3. Pruebas intermitentes.** `FailPathTests` (Sala) no llega a comprobar nada si al pool le sobran hilos: otro hilo se lleva siempre la continuación. Con 4 a 8 hilos pasa; la prueba tendría que ocupar el pool. `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows por esperar un tiempo fijo en lugar de una señal.
+- **3. Pruebas intermitentes.** `FailPathTests` (Sala) no llega a comprobar nada si al pool le sobran hilos: otro hilo se lleva siempre la continuación. Con 4 a 8 hilos pasa; la prueba tendría que ocupar el pool. `ConnectionTests.Closing_the_editor_cancels_running_calls_and_ends_the_host` (Sala) falló una vez en macOS: la cancelación llegó antes que el cierre y la prueba solo espera `ModuleException`. `RenderCacheJobTests` ha fallado suelta en el ejecutor de Windows por esperar un tiempo fijo en lugar de una señal.
 
 ## Edición
 
@@ -52,6 +52,8 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 - **Diagnóstico.** Revisar rutas locales en los mensajes y registros, y las tareas de interfaz que fallan sin pasar la sesión a fallida (`CollabEngine`).
 - **Estructura.** Mover `OverPublicRelay` a `DirectShare` y unir `Throttled` con `ThrottledProgress`.
 - **Guía.** Falta una página en `docs/guia/` para abrir una sala, invitar y entrar.
+- **Cambios que no entraron.** Si se pierde el acuse del autor, un cambio que ya conservó o descartó vuelve a aparecer al reenviarse: solo se descartan los repetidos que siguen en la lista (`UnsettledChanges.Add`).
+- **Muchos cambios separados.** Sala admite a un invitado 40 mensajes seguidos y luego 20 por segundo, y lo echa si insiste. Entregar o acusar más de unos 100 cambios separados de una vez podría expulsarlo (`SendSeparatedAsync`, `OnRecoveryDirect`). Visto al leer el código, sin reproducir.
 - **Roles.** El validador de Rodaje no comprueba el rol del autor: depende de que Sala corte antes a quien solo mira.
 
 ## Por medir
@@ -75,7 +77,7 @@ Lo que queda abierto en Rodaje. Al cerrar un punto se quita de aquí y pasa a `C
 
 ## Aparcado
 
-- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42) y un 10 % de un núcleo con un clip abierto y quieto.
+- **Linux, fases 9 y 10:** GPU completa y AppImage. Defectos conocidos en [`linux-y-mac/mac-y-linux-fase8.md`](linux-y-mac/mac-y-linux-fase8.md): el tiempo del transporte fijo en 0:00.000, `LineGeometry` sin implementar en Uno (48 usos), tamaño de ventana fijo, diálogos de archivo que congelan el repintado y el visor copiando por la CPU. Medido en un Ryzen 3 3200G: interfaz lista en 0,8-0,9 s, 25 ms por cuadro en 1080p (p95 42), entre 2 y 14 cuadros perdidos al reproducir 20 s, con casi dos núcleos ocupados, y un 10 % de un núcleo con un clip abierto y quieto.
 - **Linux, detalles:** fuentes del sistema sin fontconfig, métricas `hhea` en las fuentes sin `USE_TYPO_METRICS` (`TitleFontSet.cs`), texto solo de izquierda a derecha, nombres de teclas en inglés, leve aliasing al reducir a menos de 0,5× con Vulkan y cierre de PulseAudio sin confirmación.
 - **Mac, fase 11:** exige cuenta de desarrollador de Apple para firmar. El descubrimiento por red local de Sala no se ha probado en un Mac real.
 - **`modulo-raw` en Linux y macOS:** hay que compilar LibRaw en la CI.

@@ -19,8 +19,9 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Paquetes y módulos.** Un paquete que esconde entradas detrás de su índice se rechaza antes de abrirlo, y si falta `paquete.json` se dice así. Una tarea de CPU ya no retiene la memoria de video de un módulo que se está cerrando.
 - **Agentes.** Al apagar la puerta se espera a que terminen las órdenes en curso: ninguna puede lanzar otro trabajo después del cierre.
 - **Transcripción.** Tras reenlazar un medio transcrito a un archivo de otra duración, el panel avisa de que el texto puede no coincidir.
-- **Estabilidad.** Un fallo al pintar el avance de una descarga se informa en vez de cerrar la aplicación.
+- **Estabilidad.** Un fallo al pintar el avance de una descarga se informa en vez de cerrar la aplicación. Si Windows falla al rehacer las cabeceras de las pistas, ya no quedan sin dibujar hasta el siguiente cambio de pistas.
 - **Recuperar.** Dos ventanas que recuperan a la vez ya no eligen el mismo nombre ni se reemplazan la copia recuperada.
+- **Colaboración.** Si el registro de la sala no se puede guardar por un momento, los cambios recuperados de otra copia se avisan y se entregan en cuanto se guarda, sin esperar a la siguiente reconexión.
 - **Render en caché.** «Borrar el render en caché» y la limpieza periódica ya no traban la ventana mientras se borran los archivos.
 - **Intercambio.** Un OTIO con una cantidad desmedida de objetos se rechaza con su aviso en vez de agotar la memoria.
 - **Temas.** Con un tema claro, los avisos de éxito, advertencia y error ya se leen: salían con fondo oscuro y letra oscura. También la advertencia de las herramientas de IA, que iba en amarillo.

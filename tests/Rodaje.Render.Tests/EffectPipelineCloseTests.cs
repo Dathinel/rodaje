@@ -22,7 +22,8 @@ public sealed class EffectPipelineCloseTests
             release.Wait();
         };
         using var pipeline = new EffectPipeline(quad, ShaderCache.Default);
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        // Los shaders se crean en el grupo de hilos, que puede tardar en dar uno con otras pruebas a la vez.
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(60)));
         Task dispose = Task.Factory.StartNew(() => { closing.Set(); pipeline.Dispose(); }, default, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
