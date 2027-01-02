@@ -94,11 +94,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         _revealTimer.Tick += (_, _) => ShowLongActions();
         Program.Metrics.Milestone("ventana_xaml");
         Theme.ThemeResources.ApplyRequestedTheme(Root);
-        Theme.ThemeResources.ThemeChanged += (_, _) =>
-        {
-            Theme.ThemeResources.ApplyRequestedTheme(Root);
-            RefreshNotificationColors();
-        };
+        Theme.ThemeResources.ThemeChanged += (_, _) => Theme.ThemeResources.ApplyRequestedTheme(Root);
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         engine.WindowHandle = _hwnd;
@@ -985,17 +981,6 @@ internal sealed partial class MainWindow : Window, IShellHost
         {
             Session.Notify(NotificationSeverity.Warning, "Atajos", "No se pudieron guardar los atajos: " + ex.Message);
         }
-    }
-
-    /// <summary>
-    /// <see cref="InfoBar"/> solo toma los colores de la severidad al entrar en ella: sin salir y volver, tras cambiar de
-    /// tema quedaba el fondo del anterior con el texto del nuevo, también en los avisos siguientes.
-    /// </summary>
-    private void RefreshNotificationColors()
-    {
-        InfoBarSeverity severity = Notification.Severity;
-        Notification.Severity = severity == InfoBarSeverity.Informational ? InfoBarSeverity.Success : InfoBarSeverity.Informational;
-        Notification.Severity = severity;
     }
 
     private void ShowNotification(EditorNotification notification)

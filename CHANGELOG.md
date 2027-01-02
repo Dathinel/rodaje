@@ -23,7 +23,7 @@ El formato sigue los principios de [Keep a Changelog](https://keepachangelog.com
 - **Recuperar.** Dos ventanas que recuperan a la vez ya no eligen el mismo nombre ni se reemplazan la copia recuperada.
 - **Render en caché.** «Borrar el render en caché» y la limpieza periódica ya no traban la ventana mientras se borran los archivos.
 - **Intercambio.** Un OTIO con una cantidad desmedida de objetos se rechaza con su aviso en vez de agotar la memoria.
-- **Temas.** Al pasar de un tema oscuro a uno claro, o al revés, los avisos de colores ya no quedan ilegibles con el fondo del tema anterior.
+- **Temas.** Con un tema claro, los avisos de éxito, advertencia y error ya se leen: salían con fondo oscuro y letra oscura. También la advertencia de las herramientas de IA, que iba en amarillo.
 - **Procesos.** Un `ffmpeg.exe` o un módulo dañado da su aviso al momento. Antes, una ventana de Windows esperaba un clic y nada más podía arrancar mientras tanto.
 
 ## [1.0.9] - 2026-12-30
