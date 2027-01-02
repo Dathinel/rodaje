@@ -153,12 +153,13 @@ public static class OtioReader
                             }
                             catch (Exception ex) when (ex is ProjectFormatException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException or InterchangeException)
                             {
-                                report.Add(IssueSeverity.Lost, IssueKind.Unknown, "El bloque de Rodaje del archivo está dañado: se importa solo lo estándar de OTIO.");
+                                string why = ex is InterchangeException ? ex.Message : "El bloque de Rodaje del archivo está dañado.";
+                                report.Add(IssueSeverity.Lost, IssueKind.Unknown, $"{why} Se importa solo lo estándar de OTIO.");
                                 return standardDraft;
                             }
                         }
 
-                        RestoreUnchangedClips(standardDraft, clipElements, report);
+                        RestoreUnchangedClips(standardDraft, clipElements, options.Limits, report);
                     }
                 }
 
@@ -678,7 +679,6 @@ public static class OtioReader
         JsonElement mediaJson = rodajeElem.GetProperty("media");
         JsonElement seqsJson = rodajeElem.GetProperty("sequences");
 
-        // Contar objetos en los arrays de metadata.rodaje contra el presupuesto
         int objectCount = 0;
         CountJsonObjects(seqJson, ref objectCount, limits);
         CountJsonObjects(mediaJson, ref objectCount, limits);
@@ -709,14 +709,21 @@ public static class OtioReader
         return new TimelineDraft(restored, mainRestored);
     }
 
-    /// <summary>Cuenta recursivamente los elementos de arrays y objetos contra el presupuesto.</summary>
+    /// <summary>
+    /// Gasta del presupuesto los objetos que hay en los arreglos de <paramref name="element"/>, a cualquier nivel. Los números
+    /// sueltos no cuentan: una curva o una máscara larga de Rodaje es legítima.
+    /// </summary>
     private static void CountJsonObjects(JsonElement element, ref int count, InterchangeLimits limits)
     {
         if (element.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement item in element.EnumerateArray())
             {
-                SpendObject(ref count, limits);
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    SpendObject(ref count, limits);
+                }
+
                 CountJsonObjects(item, ref count, limits);
             }
         }
@@ -729,8 +736,9 @@ public static class OtioReader
         }
     }
 
-    private static void RestoreUnchangedClips(TimelineDraft standardDraft, Dictionary<Clip, JsonElement> clipElements, InterchangeReport report)
+    private static void RestoreUnchangedClips(TimelineDraft standardDraft, Dictionary<Clip, JsonElement> clipElements, InterchangeLimits limits, InterchangeReport report)
     {
+        int objectCount = 0;
         foreach (Track t in standardDraft.Sequence.AllTracks)
         {
             foreach (Clip c in t.Clips)
@@ -751,9 +759,10 @@ public static class OtioReader
                             Clip restoredClip;
                             try
                             {
+                                CountJsonObjects(cClipElem, ref objectCount, limits);
                                 restoredClip = DeserializeClip(cClipElem);
                             }
-                            catch (Exception ex) when (ex is ProjectFormatException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
+                            catch (Exception ex) when (ex is ProjectFormatException or InvalidOperationException or ArgumentException or IndexOutOfRangeException or InterchangeException)
                             {
                                 report.Add(IssueSeverity.Lost, IssueKind.Effect, "Los ajustes de Rodaje de este clip están dañados: se descartan.", mRef?.Name ?? c.Id, c.Id, c.Start);
                                 continue;

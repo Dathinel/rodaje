@@ -1,7 +1,8 @@
+using System.Text.Json.Nodes;
+using Rodaje.Core.Effects;
 using Rodaje.Core.Interchange;
 using Rodaje.Core.Interchange.Otio;
 using Rodaje.Core.Model;
-using Rodaje.Core.Serialization;
 using Rodaje.Core.Timing;
 
 namespace Rodaje.Core.Tests.Interchange;
@@ -82,49 +83,45 @@ public sealed class OtioLimitsTests
         Assert.Contains("objetos", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Metadata_rodaje_arrays_count_against_the_object_budget()
+    /// <summary>Con el bloque entero o clip a clip (la huella general no coincide), lo que pasa del límite se descarta y se dice.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Metadata_rodaje_counts_against_the_object_budget(bool clipByClip)
     {
-        // Crear un OTIO con metadata.rodaje válida que contenga arrays grandes
-        var project = new Project { Id = "p", Media = [], Sequences = [] };
-        var sequence = new Sequence { Id = "s", Name = "Test", FrameRate = new Rational(25, 1) };
-        var track = new Track { Id = "t", Kind = TrackKind.Video, Name = "V1" };
-        
-        // Añadir 15 clips para que sean 15 objetos en el array de metadata.rodaje
-        for (int i = 0; i < 15; i++)
+        Rational rate = Rational.Fps25;
+        Clip[] clips = [.. Enumerable.Range(0, 3).Select(i => new Clip
         {
-            track.Clips.Add(new Clip
-            {
-                Id = $"c{i}",
-                MediaId = "",
-                Start = Time.FromFrames(i * 25, new Rational(25, 1)),
-                Duration = Time.FromFrames(25, new Rational(25, 1)),
-                SourceIn = Time.Zero,
-                SourceOut = Time.FromFrames(25, new Rational(25, 1))
-            });
+            Id = $"c{i}",
+            MediaId = "m",
+            Start = Time.FromFrames(i * 25, rate),
+            Duration = Time.FromFrames(25, rate),
+            SourceIn = Time.Zero,
+            SourceOut = Time.FromFrames(25, rate),
+            Effects = [.. Enumerable.Range(0, 20).Select(e => new EffectInstance { Id = $"e{i}-{e}", Type = BuiltInEffects.Crop })],
+        })];
+        var sequence = new Sequence { Id = "s", Name = "Test", FrameRate = rate, VideoTracks = [new Track { Id = "t", Kind = TrackKind.Video, Name = "V1", Clips = [.. clips] }] };
+        var media = new MediaRef { Id = "m", Path = "C:\\m.mov", HasVideo = true, Duration = Time.FromFrames(25, rate), FrameRate = rate, Width = 1920, Height = 1080 };
+        var project = new Project { Id = "p", Media = [media], Sequences = [sequence] };
+        JsonNode otio = JsonNode.Parse(OtioWriter.Write(project, sequence, null, new InterchangeOptions())[0].Text)!;
+        if (clipByClip)
+        {
+            otio["metadata"]!["rodaje"]!["huella"] = "otra";
         }
-        
-        sequence.VideoTracks.Add(track);
-        project.Sequences.Add(sequence);
 
-        // Exportar el proyecto a OTIO (incluirá metadata.rodaje)
-        IReadOnlyList<InterchangeOutput> outputs = OtioWriter.Write(project, sequence, null, new InterchangeOptions());
-        string otioText = outputs[0].Text;
+        // Lo estándar son unos pocos objetos y cabe en los dos casos; los 60 efectos, solo en el primero.
+        foreach ((int limit, int effects) in new[] { (200, 20), (15, 0) })
+        {
+            var report = new InterchangeReport();
+            var options = new InterchangeOptions { Limits = InterchangeLimits.Default with { MaxObjects = limit } };
 
-        // La lectura estándar (sin metadata.rodaje) cabe en 30 objetos
-        var optionsStandard = new InterchangeOptions { Limits = InterchangeLimits.Default with { MaxObjects = 30 } };
-        TimelineDraft draftStandard = OtioReader.Read(otioText, null, optionsStandard, new InterchangeReport());
-        Assert.NotNull(draftStandard);
+            TimelineDraft draft = OtioReader.Read(otio.ToJsonString(), null, options, report);
 
-        // Con metadata.rodaje completa necesita más objetos por los arrays
-        var optionsWithMeta = new InterchangeOptions { Limits = InterchangeLimits.Default with { MaxObjects = 100 } };
-        TimelineDraft draftWithMeta = OtioReader.Read(otioText, null, optionsWithMeta, new InterchangeReport());
-        Assert.Equal(15, draftWithMeta.Sequence.VideoTracks[0].Clips.Count);
-
-        // Con solo 5 objetos debe fallar muy rápido
-        var optionsLow = new InterchangeOptions { Limits = InterchangeLimits.Default with { MaxObjects = 5 } };
-        Exception ex = Assert.Throws<InterchangeException>(() => OtioReader.Read(otioText, null, optionsLow, new InterchangeReport()));
-        Assert.Contains("objetos", ex.Message, StringComparison.Ordinal);
+            Assert.True(effects == 0 || report.Issues.All(i => i.Severity != IssueSeverity.Lost), report.ToText(x => x.ToString()));
+            Assert.All(draft.Sequence.VideoTracks[0].Clips, c => Assert.Equal(effects, c.Effects.Count));
+            Assert.Equal(3, draft.Sequence.VideoTracks[0].Clips.Count);
+            Assert.Equal(effects == 0, report.Issues.Any(i => i.Severity == IssueSeverity.Lost));
+        }
     }
 
     [Fact]
