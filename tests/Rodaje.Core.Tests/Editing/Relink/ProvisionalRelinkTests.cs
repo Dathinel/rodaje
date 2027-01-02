@@ -100,6 +100,18 @@ public sealed class ProvisionalRelinkTests
     }
 
     [Fact]
+    public void Un_tc_drop_frame_que_no_existe_a_la_tasa_del_archivo_conserva_el_descarte()
+    {
+        MediaRef media = Imported().Media[0];
+        media.FrameRate = Rational.Ntsc60;
+        media.Timecode = "01:01:00;45";
+        var probe = new RelinkProbe(CoreTime.FromSeconds(60), true, true, Rational.Ntsc30, 1920, 1080, 48000, 2,
+            Timecode: "00:59:50;00");
+
+        Assert.Equal(CoreTime.FromFrames(2120, Rational.Ntsc30), MediaRelinkEdits.RebaseShift(media, probe));
+    }
+
+    [Fact]
     public void Media_with_known_data_still_needs_the_same_duration()
     {
         Project project = Imported("toma.mov");

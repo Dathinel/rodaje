@@ -118,6 +118,11 @@ public static partial class SubtitleEdits
         }
 
         IReadOnlyList<WordRange> ranges = WordRanges(generator.Text, words);
+        if (!ranges[index].Found)
+        {
+            ranges = WordRanges(generator.Text, words, SameBareWord);
+        }
+
         long span = Math.Max(0, (old.End - old.Start).Ticks);
         long total = Math.Max(1, parts.Sum(p => p.Length));
         long done = 0;

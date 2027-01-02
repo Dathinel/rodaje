@@ -152,6 +152,20 @@ public sealed class SubtitleWordsContractTests
         Assert.Equal(before[2].At, after[3].At);
     }
 
+    // Lo mismo al corregir una palabra: el texto retocado conserva lo que se escribió a mano.
+    [Fact]
+    public void Corregir_encuentra_la_palabra_aunque_el_texto_lleve_puntuacion_y_conserva_lo_escrito()
+    {
+        TrimFixture f = Subtitle("Hola mundo");
+        f.Clip("s1").Generator!.Text = "Ahora ¡Hola mundo.";
+
+        SubtitleEdits.CorrectWord(f.Ctx, "s1", 0, "Ola");
+
+        Assert.Equal("Ahora Ola mundo.", f.Clip("s1").Generator!.Text);
+        Assert.Equal(["Ola", "mundo"], f.Clip("s1").Generator!.Words!.Select(w => w.Text));
+        f.AssertValid();
+    }
+
     // El texto visible se retocó a mano: una palabra de más y un punto que la transcripción no traía.
     [Fact]
     public void Dividir_encuentra_la_palabra_aunque_el_texto_lleve_puntuacion_y_conserva_lo_escrito()
